@@ -18,6 +18,7 @@ import de.hawhhamburg.sysomat.kernel.Kernel;
 import de.hawhhamburg.sysomat.kernel.Process;
 import de.hawhhamburg.sysomat.kernel.ProcessState;
 import de.hawhhamburg.sysomat.machine.cpu.CpuState;
+import de.hawhhamburg.sysomat.stats.ProcessTiming;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -221,6 +222,14 @@ class SyscallTest {
         assertEquals(0, a.getExitCode());
         assertEquals(CpuState.STOPPED, loader.getCpu().getState());
         assertNotEquals(b.getContext().getCr3(), a.getContext().getCr3());
+
+        // the sleep period counts as blocked time, and the turnaround
+        // still adds up (task T5.3 timing)
+        ProcessTiming ta = loader.getKernel().getTimingTracker().get(1);
+        assertTrue(ta.getBlockedTicks() > 0, "the sleep period is blocked time");
+        assertEquals(ta.getRunTicks() + ta.getWaitTicks()
+                + ta.getBlockedTicks(), ta.getTurnaroundTime(),
+                "A's turnaround adds up");
     }
 
     // --- faults end one process, not the machine ---

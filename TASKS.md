@@ -72,7 +72,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T5.2 (T5.1) Syscalls nach §4.6, Prozessende bei Exceptions, Leerlauf.
   Notiz: exit/write/yield/sleep über 0x80; Fehler (0/6/13/14) beenden nur den Ring-3-Prozess; Timer weckt sleep; Dispatch erzwingt IF, idle() taktet Geräte.
   - Abnahme: Test je Syscall, `sleep` blockiert und weckt korrekt, ein fehlerhafter Prozess beendet nur sich selbst.
-- [ ] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
+- [x] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
+  Notiz: Scheduler-Interface spiegelt den SysC-Upcall `sched_pick`; Timer-Periode ist die Zeitscheibe; ProcessTimingTracker liefert Run-/Warte-/Blockierzeiten in logischer Zeit.
   - Abnahme: Drei Prozesse ergeben die erwartete Reihenfolge; Verweil- und Wartezeit in logischer Zeit korrekt.
 - [ ] T5.4 (T5.3) Vollständiger Snapshot (CPU, RAM, Swap, TLB, Geräte, Kernel-Zustand, Konfiguration) und Ablaufprotokoll.
   - Abnahme: Speichern, Laden und Weiterlaufen ergibt dieselbe Ereignisfolge wie der ununterbrochene Lauf.
@@ -145,6 +146,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T5.2, Unbekannte Syscall-Nummer beendet den Prozess mit exit 0xFF und faultVector 0x80; write mit ungültiger Adresse endet wie ein Seitenfehler (faultVector 14). Konservative Zwischenlösung, Genauigkeit bitte in T5.3/Review klären.)
 - (T5.2, Java-Fehlerhandler für 0/6/13/14 vs. T3.3 PageFaultHandler: der Kernel-Handler gilt nur für Ring-3-Faults, Ring-0-Faults werfen IllegalStateException (Kernel-Bug). IDT-Gast-Handler hätten Vorrang (AGENTS.md 3.3).)
 - (T5.2, idle() taktet die Geräte weiter (ein wartender CPU darf den Timer nicht blockieren); run() bricht bei WAITING ohne ausstehenden Interrupt ab, das Testskript ruft idle() auf.)
+- (T5.3, Zeitscheibe = Timer-Periode: der Loader setzt keinen Default-Reload, Tests konfigurieren `timer.setReload(quantum)` plus enable; jeder Timer-Interrupt preemptet jetzt (Round Robin).)
+- (T5.3, Timing-Attribution: ein Dispatch innerhalb eines Liefer-Schritts bucht dessen Takt dem hereinkommenden Prozess; die Invariante `turnaround = run + wait + blocked` ist getestet, feingranulare Abrechnung folgt mit der UI-Statistik.)
 
 ## Vorschläge
 

@@ -55,6 +55,7 @@ class KernelTest {
 
     private Kernel newKernel(int maxProcesses) {
         return new Kernel(registers, memory, mmu, cpu, new ConsoleDevice(),
+                new de.hawhhamburg.sysomat.scheduler.RoundRobinScheduler(),
                 POOL_START, POOL_SIZE, SWAP_SLOTS, maxProcesses);
     }
 
@@ -242,16 +243,24 @@ class KernelTest {
 
     @Test
     void constructorAndProcessValidateArguments() {
+        de.hawhhamburg.sysomat.scheduler.RoundRobinScheduler sched =
+                new de.hawhhamburg.sysomat.scheduler.RoundRobinScheduler();
         assertThrows(IllegalArgumentException.class,
                 () -> new Kernel(null, memory, mmu, cpu, new ConsoleDevice(),
-                        POOL_START, POOL_SIZE, SWAP_SLOTS, MAX_PROCESSES));
+                        sched, POOL_START, POOL_SIZE, SWAP_SLOTS,
+                        MAX_PROCESSES));
         assertThrows(IllegalArgumentException.class,
                 () -> new Kernel(registers, memory, mmu, null,
-                        new ConsoleDevice(), POOL_START, POOL_SIZE,
+                        new ConsoleDevice(), sched, POOL_START, POOL_SIZE,
                         SWAP_SLOTS, MAX_PROCESSES));
         assertThrows(IllegalArgumentException.class,
                 () -> new Kernel(registers, memory, mmu, cpu, null,
-                        POOL_START, POOL_SIZE, SWAP_SLOTS, MAX_PROCESSES));
+                        sched, POOL_START, POOL_SIZE, SWAP_SLOTS,
+                        MAX_PROCESSES));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Kernel(registers, memory, mmu, cpu,
+                        new ConsoleDevice(), null, POOL_START, POOL_SIZE,
+                        SWAP_SLOTS, MAX_PROCESSES));
         assertThrows(IllegalArgumentException.class,
                 () -> newKernel(0));
         assertThrows(IllegalArgumentException.class,

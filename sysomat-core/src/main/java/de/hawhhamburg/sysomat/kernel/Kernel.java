@@ -20,6 +20,11 @@ import de.hawhhamburg.sysomat.machine.cpu.TrapFrame;
 import de.hawhhamburg.sysomat.machine.devices.ConsoleDevice;
 import de.hawhhamburg.sysomat.machine.mmu.Mmu;
 import de.hawhhamburg.sysomat.machine.mmu.Tlb;
+import de.hawhhamburg.sysomat.scheduler.Scheduler;
+import de.hawhhamburg.sysomat.stats.ProcessTiming;
+import de.hawhhamburg.sysomat.stats.ProcessTimingTracker;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The default operating system of tasks T5.1 and T5.2 (AGENTS.md
@@ -58,7 +63,10 @@ import de.hawhhamburg.sysomat.machine.mmu.Tlb;
  *
  * <p>The kernel also owns the {@link BootInfo} page: it writes the
  * machine shape at construction and records every process's page
- * directory as processes are added.</p>
+ * directory as processes are added. Scheduling decisions come from the
+ * injected {@link Scheduler} (task T5.3: the timer period is the
+ * round-robin quantum), and the {@link ProcessTimingTracker} records
+ * waiting, running and sojourn times in logical time.</p>
  */
 public class Kernel {
 
@@ -86,6 +94,8 @@ public class Kernel {
     private final Tlb tlb;
     private final BootInfo bootInfo;
     private final ProcessTable table;
+    private final Scheduler scheduler;
+    private final ProcessTimingTracker timing = new ProcessTimingTracker();
 
     /**
      * Creates the kernel, writes the boot-info header and clears the
@@ -100,6 +110,7 @@ public class Kernel {
      *                     no process is ready, not {@code null}
      * @param console      the console device the {@code write} syscall
      *                     outputs to, not {@code null}
+     * @param scheduler    the scheduling policy, not {@code null}
      * @param poolStart    the physical address of the first free frame
      * @param poolSize     the frame pool size in bytes
      * @param swapSlots    the number of swap slots
@@ -107,18 +118,20 @@ public class Kernel {
      *                   {@link BootInfo#MAX_PROCESS_LIMIT}
      */
     public Kernel(Registers registers, PhysicalMemory memory, Mmu mmu,
-            Edu32Cpu cpu, ConsoleDevice console,
+            Edu32Cpu cpu, ConsoleDevice console, Scheduler scheduler,
             int poolStart, int poolSize, int swapSlots, int maxProcesses) {
         if (registers == null || memory == null || mmu == null || cpu == null
-                || console == null) {
+                || console == null || scheduler == null) {
             throw new IllegalArgumentException(
-                    "registers, memory, mmu, cpu and console must not be null");
+                    "registers, memory, mmu, cpu, console and scheduler"
+                            + " must not be null");
         }
         this.registers = registers;
         this.memory = memory;
         this.mmu = mmu;
         this.cpu = cpu;
         this.console = console;
+        this.scheduler = scheduler;
         this.tlb = mmu.getTlb();
         this.bootInfo = new BootInfo(memory);
         this.bootInfo.writeHeader(poolStart, poolSize, swapSlots, maxProcesses);
@@ -136,6 +149,7 @@ public class Kernel {
     public Process addProcess(ProcessContext context) {
         Process process = table.add(context);
         bootInfo.setCr3(process.getPid(), context.getCr3());
+        timing.submitted(process.getPid(), (int) cpu.getLogicalTime());
         return process;
     }
 
@@ -177,6 +191,7 @@ public class Kernel {
                 && current.getState() != ProcessState.TERMINATED) {
             captureInto(current, frame);
             current.setState(ProcessState.READY);
+            timing.leftRunning(current.getPid(), (int) cpu.getLogicalTime());
         }
         int oldCr3 = registers.getCr3();
         target.getContext().applyTo(registers);
@@ -191,6 +206,8 @@ public class Kernel {
         // timer can wake sleeping processes (section 4.6).
         int resumedEflags = target.getContext().getEflags() | Registers.FLAG_IF;
         registers.setEflags(resumedEflags);
+        timing.dispatched(target.getPid(), (int) cpu.getLogicalTime(),
+                target.getState() == ProcessState.READY);
         target.setState(ProcessState.RUNNING);
         table.setRunning(target);
         if (frame != null) {
@@ -226,9 +243,13 @@ public class Kernel {
         if (process == null) {
             throw new IllegalArgumentException("process must not be null");
         }
+        if (process.getState() == ProcessState.RUNNING) {
+            timing.leftRunning(process.getPid(), (int) cpu.getLogicalTime());
+        }
         process.setState(ProcessState.TERMINATED);
         process.setExitCode(exitCode);
         process.setFaultVector(faultVector);
+        timing.finished(process.getPid(), (int) cpu.getLogicalTime());
         if (table.getRunning() == process) {
             table.setRunning(null);
         }
@@ -312,8 +333,8 @@ public class Kernel {
     }
 
     private void sysYield(Process current, TrapFrame frame) {
-        Process next = pickNextOther(current);
-        if (next != null) {
+        Process next = pickNext(current);
+        if (next != null && next != current) {
             switchTo(next, frame);
         }
         // Nobody else is ready: the process keeps the CPU.
@@ -326,6 +347,7 @@ public class Kernel {
         captureInto(current, frame);
         current.setState(ProcessState.BLOCKED);
         current.setSleepTicks(ticks);
+        timing.leftRunning(current.getPid(), (int) cpu.getLogicalTime());
         table.setRunning(null);
         dispatchNext(frame);
     }
@@ -339,14 +361,23 @@ public class Kernel {
                 process.setSleepTicks(process.getSleepTicks() - 1);
                 if (process.getSleepTicks() == 0) {
                     process.setState(ProcessState.READY);
+                    timing.becameReady(process.getPid(), (int) cpu.getLogicalTime());
                 }
             }
         }
-        // Task T5.2 does not preempt: the timer only wakes processes;
-        // the running process continues until it yields, sleeps or
-        // exits. The scheduler of task T5.3 decides on preemption.
-        if (table.getRunning() == null) {
+        Process running = table.getRunning();
+        if (running == null) {
             dispatchNext(frame);
+            return;
+        }
+        // Round robin (task T5.3): the timer period is the quantum —
+        // every timer interrupt hands the CPU to the next ready
+        // process, if there is one. Other policies decide here too;
+        // a policy that never preempts simply always returns the
+        // running process.
+        Process next = pickNext(running);
+        if (next != null && next != running) {
+            switchTo(next, frame);
         }
     }
 
@@ -373,7 +404,7 @@ public class Kernel {
      * stops when every process is terminated (AGENTS.md section 4.6).
      */
     private void dispatchNext(TrapFrame frame) {
-        Process next = pickNext();
+        Process next = pickNext(null);
         if (next != null) {
             switchTo(next, frame);
         } else if (allTerminated()) {
@@ -383,22 +414,28 @@ public class Kernel {
         }
     }
 
-    private Process pickNext() {
+    /**
+     * Asks the scheduler for the next process to run.
+     *
+     * @param current the process that holds the CPU, or {@code null}
+     *            when none runs
+     * @return the process to run next, or {@code null} when no process
+     *         is ready
+     */
+    private Process pickNext(Process current) {
+        List<Process> ready = new ArrayList<>();
         for (Process process : table.getAll()) {
             if (process.getState() == ProcessState.READY) {
-                return process;
+                ready.add(process);
             }
         }
-        return null;
-    }
-
-    private Process pickNextOther(Process exclude) {
-        for (Process process : table.getAll()) {
-            if (process != exclude && process.getState() == ProcessState.READY) {
-                return process;
-            }
+        int[] readyPids = new int[ready.size()];
+        for (int i = 0; i < ready.size(); i++) {
+            readyPids[i] = ready.get(i).getPid();
         }
-        return null;
+        int pid = scheduler.pick(current == null ? -1 : current.getPid(),
+                readyPids);
+        return pid == -1 ? null : table.getByPid(pid);
     }
 
     private boolean allTerminated() {
@@ -442,6 +479,16 @@ public class Kernel {
         return bootInfo;
     }
 
+    /** @return the scheduling policy */
+    public Scheduler getScheduler() {
+        return scheduler;
+    }
+
+    /** @return the per-process timing records in logical time */
+    public ProcessTimingTracker getTimingTracker() {
+        return timing;
+    }
+
     /**
      * Drops all processes and clears the per-process entries of the
      * boot-info page; the header stays. The loader calls this when the
@@ -449,6 +496,8 @@ public class Kernel {
      */
     public void reset() {
         table.reset();
+        scheduler.reset();
+        timing.reset();
         int max = bootInfo.getMaxProcesses();
         for (int pid = 1; pid <= max; pid++) {
             bootInfo.setCr3(pid, 0);

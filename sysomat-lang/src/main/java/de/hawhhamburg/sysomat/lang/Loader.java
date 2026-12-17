@@ -24,6 +24,7 @@ import de.hawhhamburg.sysomat.machine.devices.SwapDevice;
 import de.hawhhamburg.sysomat.machine.devices.TimerDevice;
 import de.hawhhamburg.sysomat.machine.mmu.Mmu;
 import de.hawhhamburg.sysomat.machine.mmu.MmuBus;
+import de.hawhhamburg.sysomat.scheduler.RoundRobinScheduler;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -174,7 +175,8 @@ public class Loader {
         this.mmuBus = new MmuBus(deviceBus, registers);
         this.cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
         this.kernel = new Kernel(registers, memory, mmuBus.getMmu(),
-                cpu, console, FIRST_FRAME, ramSize - FIRST_FRAME,
+                cpu, console, new RoundRobinScheduler(),
+                FIRST_FRAME, ramSize - FIRST_FRAME,
                 swapSlots, maxProcesses);
     }
 
