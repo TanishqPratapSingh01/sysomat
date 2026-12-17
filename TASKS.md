@@ -90,7 +90,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T6.3 (T6.2) Codegenerator für Ausdrücke, Variablen, Kontrollfluss; `_start` ruft `main` und danach `exit`.
   Notiz: SyscCodeGenerator erzeugt kommentierten Assembler (`; sysc <Zeile>`); Golden-Test plus End-to-End-Läufe auf der simulierten Maschine prüfen Exit-Codes.
   - Abnahme: Golden-Tests; kommentierter Assembler mit Quellzeilenbezug wird von T4.1 verarbeitet.
-- [ ] T6.4 (T6.3) Codegenerator für Funktionen, Rekursion, Zeiger, Arrays, `char` und Strings; Aufrufkonvention dokumentiert.
+- [x] T6.4 (T6.3) Codegenerator für Funktionen, Rekursion, Zeiger, Arrays, `char` und Strings; Aufrufkonvention dokumentiert.
   - Abnahme: Golden-Tests für Rekursion, Zeigerarithmetik, Array-Indizierung und String-Ausgabe.
 - [ ] T6.5 (T6.4) `__kernel`, `__interrupt(n)` (Register sichern, Fehlercode entfernen, `iret`), `asm`-Blöcke, Laden als Kernel-Modul und IDT-Eintrag.
   - Abnahme: Ein SysC-Timer-Handler ersetzt den Java-Handler und kehrt korrekt zurück.
@@ -158,6 +158,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T6.2, Globale Initialisierer nur als Konstanten (Zahl, Zeichen, String für `char*`, negierte Zahl); `&global` wird abgelehnt. Konservative Zwischenlösung.)
 - (T6.2, Pointer-Arithmetik (`p+1`, `p-q`) ist erlaubt und wird in T6.4 mit Elementgröße skaliert; Vorzeichenlose Pointer-Vergleiche sind eine Codegen-Entscheidung (jb/ja), keine Prüfung.)
 - (T6.3, Lokale Variablen werden nicht null gesetzt (C-Semantik); wer uninitialisierte Locals liest, bekommt Stack-Reste. Golden-Tests lesen nur initisierte Variablen.)
+- (T6.4, Codegen-Fix: lokale Arrays belegen jetzt elementweise Slots (vorher ein Slot, was ebp und die Ret-Adresse überschrieb). Aufrufkonvention und asm-Zugriff auf Globale stehen in `docs/sysc-codegen.md`.)
 
 ## Vorschläge
 

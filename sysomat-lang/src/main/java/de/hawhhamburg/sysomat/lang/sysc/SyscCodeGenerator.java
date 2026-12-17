@@ -210,7 +210,7 @@ public final class SyscCodeGenerator {
                 count += countLocals(inner);
             }
         } else if (statement instanceof LocalDeclaration) {
-            count = 1;
+            count = slotCount(((LocalDeclaration) statement).getType());
         } else if (statement instanceof If) {
             If iff = (If) statement;
             count += countLocals(iff.getThenBranch());
@@ -241,10 +241,21 @@ public final class SyscCodeGenerator {
         scopes.remove(scopes.size() - 1);
     }
 
-    private int allocateSlot() {
-        localSlots++;
-        int offset = -4 * localSlots;
-        return offset;
+    private int allocateSlot(int count) {
+        localSlots += count;
+        return -4 * localSlots;
+    }
+
+    /**
+     * The number of 4-byte slots a local declaration occupies: one for
+     * scalars, the element count for arrays (every element, including
+     * {@code char}, occupies a full slot).
+     */
+    private static int slotCount(SyscType type) {
+        if (type != null && type.isArray()) {
+            return Math.max(1, type.getArraySize());
+        }
+        return 1;
     }
 
     private static boolean isChar(SyscType type) {
@@ -420,7 +431,7 @@ public final class SyscCodeGenerator {
     }
 
     private void emitLocalDeclaration(LocalDeclaration declaration) {
-        int slot = allocateSlot();
+        int slot = allocateSlot(slotCount(declaration.getType()));
         scopes.get(scopes.size() - 1).put(declaration.getName(), slot);
         SyscExpression initializer = declaration.getInitializer();
         if (initializer != null) {
