@@ -15,8 +15,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M1: Maschinenkern
 
-- [ ] T1.1 (T0.2) Physischer Speicher (Default 64 MiB), Byte- und Wortzugriffe, Zugriffslistener, Reset. Die CPU greift nur über eine Speicherbus-Schnittstelle zu, in die später die MMU eingesetzt wird.
+- [x] T1.1 (T0.2) Physischer Speicher (Default 64 MiB), Byte- und Wortzugriffe, Zugriffslistener, Reset. Die CPU greift nur über eine Speicherbus-Schnittstelle zu, in die später die MMU eingesetzt wird.
   - Abnahme: Tests für Grenzfälle (letzte Adresse, Überlauf), Listener feuern bei jedem Zugriff.
+  - Erledigt: `MemoryBus`-Schnittstelle, `PhysicalMemory` (little endian, unaligned zulässig), `MemoryAccessEvent` mit alt/neu, `MemoryRangeException` ohne Teileffekt.
 - [ ] T1.2 (T1.1) Schnittstelle `Cpu`, Register und Flags nach §4.1, Reset, Serialisierung.
   - Abnahme: Tests für Flag-Setzung, Low-Byte-Aliase, Roundtrip der Serialisierung.
 - [ ] T1.3 (T1.2) Befehlskodierung (16 Byte, in `docs/ISA.md` beschrieben), Decode und Execute für Transfer, Arithmetik und Logik mit allen Adressierungsarten. Interpreter, kein JIT. Ereignisse mit alten und neuen Werten.
