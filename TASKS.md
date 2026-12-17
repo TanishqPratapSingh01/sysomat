@@ -9,8 +9,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T0.1 (—) Maven-Multimodulprojekt anlegen (sysomat-core, sysomat-lang, sysomat-ui, sysomat-dist), Java 21 LTS, `release=17` für core und lang, JUnit 5, EUPL-1.2-Lizenztext und Lizenzköpfe, README (Deutsch und Englisch).
   - Abnahme: `mvn -q verify` grün, alle vier Module vorhanden, Lizenzkopf in jeder Java-Datei.
   - Erledigt: Parent-POM mit vier Modulen, JUnit 5 BOM, `-Xlint:all -Werror` für core und lang, Paketgerüst nach §3.1, EUPL-Text und zweisprachige README.
-- [ ] T0.2 (T0.1) Automatisierte Architekturprüfung (z. B. ArchUnit) für die Verbote aus §3.2.
+- [x] T0.2 (T0.1) Automatisierte Architekturprüfung (z. B. ArchUnit) für die Verbote aus §3.2.
   - Abnahme: Prüfung läuft in `verify`. Ein Test belegt mit einer Verstoß-Fixture im Testcode, dass die Regel anschlägt.
+  - Erledigt: ArchUnit-Regeln in core (geteilter Test-Jar für lang) plus UI-Regel gegen `internal`-Pakete; Fixtures belegen AWT, File, Thread, Reflection, Record, sealed.
 
 ## M1: Maschinenkern
 
