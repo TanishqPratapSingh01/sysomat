@@ -81,7 +81,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M6: SysC
 
-- [ ] T6.1 (T5.4) Grammatik (`docs/sysc-grammar.ebnf`), Lexer, Parser, AST.
+- [x] T6.1 (T5.4) Grammatik (`docs/sysc-grammar.ebnf`), Lexer, Parser, AST.
+  Notiz: Paket `lang.sysc` mit SyscLexer/SyscParser/SyscException und AST; asm-Blöcke werden als Rohzeilen erfasst; 64 Positiv-/Negativtests mit Zeile und Spalte.
   - Abnahme: Positiv- und Negativtests je Konstrukt, Fehler mit Zeile und Spalte.
 - [ ] T6.2 (T6.1) Semantikprüfung: Typen, Sichtbarkeit, Array-Grenzen bei konstanten Indizes.
   - Abnahme: Test je Fehlerart mit Position.

@@ -1,0 +1,86 @@
+# SysC Stufe 1 — Grammatik (EBNF)
+
+Verbindlich für Lexer, Parser und Semantik (AGENTS.md Abschnitt 5,
+Aufgabe T6.1). Alle Token tragen Zeile und Spalte für Fehlermeldungen.
+
+```ebnf
+unit          = { global } ;
+
+global        = function | globalDecl ;
+
+(* Attribute: __kernel und __interrupt(n) nur vor Funktionen *)
+attribute     = "__kernel" | "__interrupt" "(" unsigned ")" ;
+
+function      = { attribute } type IDENT "(" [ paramList ] ")" block ;
+paramList     = param { "," param } ;
+param         = type IDENT ;
+
+globalDecl    = type IDENT [ arraySuffix | "=" expr ] ";" ;
+arraySuffix   = "[" unsigned "]" ;
+
+(* Typen: int (32 Bit vorzeichenbehaftet), char (8 Bit), void,
+   Zeiger und eindimensionale Arrays. Kein struct, kein unsigned,
+   kein float. *)
+type          = "void" | "char" | "int" | baseType "*" ;
+baseType      = "char" | "int" ;
+
+block         = "{" { statement } "}" ;
+
+statement     = ifStmt | whileStmt | forStmt | returnStmt
+              | block | asmBlock | localDecl | exprStmt ";"
+              | ";" ;
+
+ifStmt        = "if" "(" expr ")" statement [ "else" statement ] ;
+whileStmt     = "while" "(" expr ")" statement ;
+forStmt       = "for" "(" [ exprStmt ";" ] [ expr ";" ] [ expr ] ")"
+                statement ;
+returnStmt    = "return" [ expr ] ";" ;
+
+(* asm-Block: Rohzeilen des Assemblers (Mnemonik wie in docs/ISA.md).
+   Globale Variablen sind per Name zugreifbar, lokale nicht. *)
+asmBlock      = "asm" "{" { asmLine } "}" ;
+asmLine       = <Zeile bis Zeilenende, nicht leer> ;
+
+localDecl     = type IDENT ( arraySuffix | "=" expr ) ";" ;
+exprStmt      = expr ;
+
+(* Prioritätsleiter, von niedrig nach hoch; Zuweisung ist rechtsassoziativ
+   und steht ganz unten. Zeigervergleiche sind vorzeichenlos
+   (AGENTS.md 5) — das entscheidet die Semantik, nicht die Grammatik. *)
+expr          = assignment ;
+assignment    = logicOr | lvalue "=" assignment ;
+lvalue        = IDENT | postfix "[" expr "]" | unary "*" unary ;
+logicOr       = logicAnd { "||" logicAnd } ;
+logicAnd      = bitor { "&&" bitor } ;
+bitor         = bitxor { "|" bitxor } ;
+bitxor        = bitand { "^" bitand } ;
+bitand        = equality { "&" equality } ;
+equality      = relational { ("==" | "!=") relational } ;
+relational    = additive { ("<" | ">" | "<=" | ">=") additive } ;
+additive      = multiplicative { ("+" | "-") multiplicative } ;
+multiplicative = unary { ("*" | "/" | "%") unary } ;
+unary         = ("!" | "-" | "~" | "*" | "&") unary | postfix ;
+postfix       = primary { "[" expr "]" } ;
+primary       = unsigned | charLiteral | stringLiteral
+              | IDENT [ "(" [ argList ] ")" ]
+              | "(" expr ")" ;
+argList       = expr { "," expr } ;
+
+unsigned      = <Ziffernfolge, Dezimal> ;
+charLiteral   = "'" <ein Zeichen, kein ', kein \> "'" ;
+stringLiteral = "\"" { <Zeichen außer " und \> } "\"" ;
+IDENT         = <Buchstabe | "_"> { <Buchstabe | Ziffer | "_"> } ;
+```
+
+## Hinweise
+
+- `void` nur als Rückgabetyp; keine `void`-Variablen, keine
+  `void`-Ausdrücke.
+- Arrays entstehen nur in Deklarationen (`int a[10];`); im Ausdruck
+  verweist ein Array-Name auf sein erstes Element (`a[2]`,
+  Zeigerarithmetik in der Semantik).
+- String-Literale liegen im Datensegment und verweisen auf `char*`.
+- `__interrupt(n)` markiert eine Funktion als IDT-Handler für Vektor
+  `n` (T6.5); `__kernel` markiert Ring-0-Code (T6.5).
+- Der Codegenerator (T6.3/T6.4) erzeugt kommentierten Assembler, jede
+  Zeile zurückführbar auf eine Quellzeile.
