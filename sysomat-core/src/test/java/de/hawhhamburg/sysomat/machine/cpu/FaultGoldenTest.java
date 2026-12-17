@@ -108,6 +108,38 @@ class FaultGoldenTest extends GoldenTestBase {
         expectFault(0, InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
     }
 
+    // --- #GP: privileged instructions in ring 3 ---
+
+    @Test
+    void hltInRing3RaisesGeneralProtection() {
+        cpu.getRegisters().setCpl(3);
+        CpuFaultException fault = expectFault(13, InstrBuilder.of(OpCodes.HLT).build());
+        assertTrue(fault instanceof GeneralProtectionFault);
+        assertEquals(CpuState.RUNNING, cpu.getState(), "state untouched after #GP");
+    }
+
+    @Test
+    void cliInRing3RaisesGeneralProtection() {
+        cpu.getRegisters().setCpl(3);
+        expectFault(13, InstrBuilder.of(OpCodes.CLI).build());
+        assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
+    }
+
+    @Test
+    void stiInRing3RaisesGeneralProtection() {
+        cpu.getRegisters().setCpl(3);
+        expectFault(13, InstrBuilder.of(OpCodes.STI).build());
+        assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
+    }
+
+    @Test
+    void privilegedInstructionsAllowedInRing0() {
+        execute(InstrBuilder.of(OpCodes.STI).build());
+        assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_IF));
+        execute(InstrBuilder.of(OpCodes.HLT).build());
+        assertEquals(CpuState.WAITING, cpu.getState());
+    }
+
     // --- bus range errors ---
 
     @Test

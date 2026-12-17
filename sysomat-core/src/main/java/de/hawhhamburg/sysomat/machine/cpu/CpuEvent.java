@@ -24,7 +24,9 @@ public interface CpuEvent {
         /** A data memory operand was read. */
         MEMORY_READ,
         /** A data memory operand was written. */
-        MEMORY_WRITE
+        MEMORY_WRITE,
+        /** The CPU execution state changed. */
+        STATE_CHANGE
     }
 
     /**

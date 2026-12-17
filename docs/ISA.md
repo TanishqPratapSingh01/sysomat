@@ -90,7 +90,7 @@ memory operands only. Invalid register codes cause #UD.
 - `lea` requires a memory mode (1-4).
 - Jump targets: mode `REG`/memory modes give an indirect target (the
   operand value is the new `eip`); a jump with the `IMM` bit set is a
-  PC-relative jump: `eip = next instruction address + disp32`.
+  PC-relative jump: `eip = next instruction address + imm32`.
 
 ## 2. Flags (eflags)
 
@@ -220,7 +220,8 @@ values (AGENTS.md section 6). The CPU emits:
 - `RegisterWriteEvent` when a register changes (writes of the same value
   emit no event),
 - `MemoryReadEvent` / `MemoryWriteEvent` for every data memory operand
-  (instruction fetch does not emit events).
+  (instruction fetch does not emit events),
+- `StateChangeEvent` when the CPU execution state changes (`hlt`).
 
 Within one instruction the events appear in execution order: operand
 reads first, then flag updates, then result write-back, and last the

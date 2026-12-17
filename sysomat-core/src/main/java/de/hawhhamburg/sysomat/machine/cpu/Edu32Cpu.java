@@ -147,6 +147,48 @@ public class Edu32Cpu implements Cpu {
             case OpCodes.SHR:
             case OpCodes.SAR:
                 return executeShift(ins);
+            case OpCodes.NOP:
+                return nextEip();
+            case OpCodes.PUSH:
+                return executePush(ins);
+            case OpCodes.POP:
+                return executePop(ins);
+            case OpCodes.JMP:
+                return executeJump(ins, true);
+            case OpCodes.JE:
+                return executeJump(ins, registers.getFlag(Registers.FLAG_ZF));
+            case OpCodes.JNE:
+                return executeJump(ins, !registers.getFlag(Registers.FLAG_ZF));
+            case OpCodes.JL:
+                return executeJump(ins, signedLess());
+            case OpCodes.JG:
+                return executeJump(ins, !registers.getFlag(Registers.FLAG_ZF)
+                        && !signedLess());
+            case OpCodes.JLE:
+                return executeJump(ins, registers.getFlag(Registers.FLAG_ZF)
+                        || signedLess());
+            case OpCodes.JGE:
+                return executeJump(ins, !signedLess());
+            case OpCodes.JA:
+                return executeJump(ins, !registers.getFlag(Registers.FLAG_CF)
+                        && !registers.getFlag(Registers.FLAG_ZF));
+            case OpCodes.JAE:
+                return executeJump(ins, !registers.getFlag(Registers.FLAG_CF));
+            case OpCodes.JB:
+                return executeJump(ins, registers.getFlag(Registers.FLAG_CF));
+            case OpCodes.JBE:
+                return executeJump(ins, registers.getFlag(Registers.FLAG_CF)
+                        || registers.getFlag(Registers.FLAG_ZF));
+            case OpCodes.CALL:
+                return executeCall(ins);
+            case OpCodes.RET:
+                return executeRet();
+            case OpCodes.HLT:
+                return executeHlt();
+            case OpCodes.CLI:
+                return executeCliSti(false);
+            case OpCodes.STI:
+                return executeCliSti(true);
             default:
                 throw new InvalidOpcodeFault("opcode not implemented yet: 0x"
                         + Integer.toHexString(ins.getOpcode()));
@@ -503,6 +545,111 @@ public class Edu32Cpu implements Cpu {
         writeRegister(RegisterId.EFLAGS, eflags);
         writeSingleOperand(ins, 4, result);
         return nextEip();
+    }
+
+    // ------------------------------------------------------------------
+    // control flow and system instructions (task T1.4)
+    // ------------------------------------------------------------------
+
+    /**
+     * @return true when the signed comparison reports "less" (SF != OF)
+     */
+    private boolean signedLess() {
+        return registers.getFlag(Registers.FLAG_SF) != registers.getFlag(Registers.FLAG_OF);
+    }
+
+    /**
+     * Computes the target of a jump or call: with the IMM bit set the
+     * displacement from the imm32 field is PC-relative to the next
+     * instruction, otherwise the operand value is the absolute target
+     * (indirect jump, {@code docs/ISA.md} section 1.4).
+     */
+    private int jumpTarget(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            return registers.getEip() + Decoder.LENGTH + ins.getImm();
+        }
+        return readSingleOperand(ins, 4);
+    }
+
+    private int executeJump(DecodedInstruction ins, boolean taken) {
+        if (!taken) {
+            return nextEip();
+        }
+        return jumpTarget(ins);
+    }
+
+    private int executeCall(DecodedInstruction ins) {
+        int target = jumpTarget(ins);
+        pushValue(registers.getEip() + Decoder.LENGTH);
+        return target;
+    }
+
+    private int executeRet() {
+        int returnAddress = readMem(registers.getEsp(), 4);
+        writeRegister(RegisterId.ESP, registers.getEsp() + 4);
+        return returnAddress;
+    }
+
+    private void pushValue(int value) {
+        int newEsp = registers.getEsp() - 4;
+        writeRegister(RegisterId.ESP, newEsp);
+        writeMem(newEsp, 4, value);
+    }
+
+    private int executePush(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int value = readSingleOperand(ins, 4);
+        pushValue(value);
+        return nextEip();
+    }
+
+    private int executePop(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int value = readMem(registers.getEsp(), 4);
+        writeSingleOperand(ins, 4, value);
+        writeRegister(RegisterId.ESP, registers.getEsp() + 4);
+        return nextEip();
+    }
+
+    private int executeHlt() {
+        requireKernelMode("hlt");
+        CpuState newState = registers.getFlag(Registers.FLAG_IF)
+                ? CpuState.WAITING
+                : CpuState.STOPPED;
+        setState(newState);
+        return nextEip();
+    }
+
+    private int executeCliSti(boolean enable) {
+        requireKernelMode(enable ? "sti" : "cli");
+        int eflags = registers.getEflags();
+        int newEflags = enable
+                ? eflags | Registers.FLAG_IF
+                : eflags & ~Registers.FLAG_IF;
+        writeRegister(RegisterId.EFLAGS, newEflags);
+        return nextEip();
+    }
+
+    /**
+     * Raises #GP when the current privilege level is not kernel (ring 3
+     * executing a privileged instruction, AGENTS.md section 4.2).
+     */
+    private void requireKernelMode(String instruction) {
+        if (registers.getCpl() != 0) {
+            throw new GeneralProtectionFault(instruction + " is privileged, CPL is 3");
+        }
+    }
+
+    private void setState(CpuState newState) {
+        if (state != newState) {
+            CpuState old = state;
+            state = newState;
+            emit(new StateChangeEvent(old, newState));
+        }
     }
 
     // ------------------------------------------------------------------
