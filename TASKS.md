@@ -18,8 +18,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T1.1 (T0.2) Physischer Speicher (Default 64 MiB), Byte- und Wortzugriffe, Zugriffslistener, Reset. Die CPU greift nur über eine Speicherbus-Schnittstelle zu, in die später die MMU eingesetzt wird.
   - Abnahme: Tests für Grenzfälle (letzte Adresse, Überlauf), Listener feuern bei jedem Zugriff.
   - Erledigt: `MemoryBus`-Schnittstelle, `PhysicalMemory` (little endian, unaligned zulässig), `MemoryAccessEvent` mit alt/neu, `MemoryRangeException` ohne Teileffekt.
-- [ ] T1.2 (T1.1) Schnittstelle `Cpu`, Register und Flags nach §4.1, Reset, Serialisierung.
+- [x] T1.2 (T1.1) Schnittstelle `Cpu`, Register und Flags nach §4.1, Reset, Serialisierung.
   - Abnahme: Tests für Flag-Setzung, Low-Byte-Aliase, Roundtrip der Serialisierung.
+  - Erledigt: `Cpu`/`CpuState`, `Registers` mit Flags (CF/ZF/SF/IF/OF), Low-Byte-Aliase, cr0/cr2/cr3/idtr/ksp, CPL-Prüfung, Little-Endian-Serialisierung mit Magic/Version.
 - [ ] T1.3 (T1.2) Befehlskodierung (16 Byte, in `docs/ISA.md` beschrieben), Decode und Execute für Transfer, Arithmetik und Logik mit allen Adressierungsarten. Interpreter, kein JIT. Ereignisse mit alten und neuen Werten.
   - Abnahme: Golden-Test je Instruktion, `div`/`idiv`-Fehlerfälle melden #DE als Kern-Exception, ungültiger Opcode meldet #UD.
 - [ ] T1.4 (T1.3) Sprünge, `call`/`ret`, `push`/`pop`, `nop`, `hlt`, `cli`, `sti`; CPL und Privilegienprüfung.
