@@ -67,10 +67,16 @@ All multi-byte fields are little endian.
 | 9 | `bl` | low byte of `ebx`, 8-bit operands only |
 | 10 | `cl` | low byte of `ecx`, 8-bit operands only |
 | 11 | `dl` | low byte of `edx`, 8-bit operands only |
-| 12-15 | unused | invalid, cause #UD |
+| 12 | `cr0` | control register; privileged, see section 7.4 |
+| 13 | `cr2` | control register; privileged, see section 7.4 |
+| 14 | `cr3` | control register; privileged, see section 7.4 |
+| 15 | `ksp` | control register; privileged, see section 7.4 |
 
 There are no 16-bit register codes; 16-bit `movzx`/`movsx` sources are
-memory operands only. Invalid register codes cause #UD.
+memory operands only. Invalid register codes cause #UD. Codes 12-15 name
+control registers and are reachable through `mov` (task T3.1): reading
+or writing them from ring 3 raises #GP with error code 0. They can never
+serve as an address base or index; doing so raises #UD.
 
 ### 1.4 Operand rules
 
@@ -263,9 +269,11 @@ EDU32 has no cs/ss registers, so the saved values are constants and
 it. The frame base is the `esp` after the pushes.
 
 On a ring switch (CPL 3 to 0) the machine first reloads `esp` with
-`ksp` (the TSS replacement of AGENTS.md section 4.1), then pushes the
-frame onto the kernel stack and sets CPL 0; `ksp` itself is unchanged.
-IF is cleared on entry, the entry eflags live in the frame.
+`ksp` (the TSS replacement of AGENTS.md section 4.1) and switches to
+CPL 0 — the ring switch precedes the pushes, like the 80386, so the
+kernel stack may live in kernel-only pages — then pushes the frame onto
+the kernel stack; `ksp` itself is unchanged. IF is cleared on entry,
+the entry eflags live in the frame.
 
 ### 5.3 Delivery
 
@@ -354,7 +362,79 @@ backlog item: reading the data register returns zero until then. Since
 the console sits behind MMIO, ring-3 code writes it with ordinary
 stores; `out` stays privileged.
 
-## 7. Logical time
+## 7. Paging (MMU)
+
+### 7.1 Enabling paging
+
+`cr0` bit 31 (PG) enables two-level paging (AGENTS.md section 4.4).
+With PG clear, virtual equals physical and no page protection applies.
+With PG set, every access goes through the MMU: `cr3` holds the physical
+base of the page directory, 1024 entries of 4 bytes, each pointing at a
+page table with 1024 entries of 4 bytes; pages are 4 KiB.
+
+Entry bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address
+(31-12). A swapped-out page has P=0, bit 9 set and the swap slot in
+bits 31-12; the MMU treats it as not present until the swap device
+(task T3.3) exists.
+
+Simplifications compared to the 80386 (*deviation*): the leaf entry
+alone decides U/S and R/W, directory entries only need P; there is no
+PWT/PCD caching control.
+
+### 7.2 Protection and the A/D bits
+
+Ring 3 may access a page only when its leaf entry has U/S set; writing
+additionally requires R/W. Ring 0 ignores R/W, like the 80386. Any
+access, instruction fetch included, sets A; a write sets D. Clearing A
+bits requires flushing the TLB (task T3.2); a write of `cr3` flushes it
+and is the only invalidation mechanism, there is no `invlpg` (the
+80486 introduced it).
+
+Device MMIO ranges are mapped like RAM: the entry's frame field holds
+the device address, so U/S and R/W protect devices uniformly. The
+console page is mapped user-accessible (ring-3 output through ordinary
+stores), the timer and swap pages are kernel-only.
+
+### 7.3 Page faults
+
+A failed translation or a protected access raises #PF (vector 14) with
+the error code of AGENTS.md section 4.3: bit 0 protection violation
+(else not present), bit 1 write access, bit 2 from ring 3. The machine
+writes the faulting virtual address to `cr2` before delivery. Faults are
+precise, including a fault on the instruction fetch itself: `eip` still
+points at the faulting instruction and the handler may skip it by
+editing the frame.
+
+A write access faults with the write bit even when the machine's
+old-value read for the write event touches the page first: the read is
+part of the write access.
+
+Accesses that cross a page boundary (word operands at the end of a
+page) are translated byte by byte before the first byte is read or
+written, so a fault leaves no partial effect. Fixed-length instructions
+never cross a page boundary themselves.
+
+### 7.4 Control registers
+
+`cr0` (PG), `cr2` (fault address), `cr3` (page directory base) and
+`ksp` are readable and writable through `mov` with the register codes
+12-15 (section 1.3). All accesses are privileged: ring 3 raises #GP
+with error code 0. A write of `cr3` takes effect for the next access
+and flushes the TLB; a write of `cr0.PG` takes effect immediately, so
+the code after it must already be mapped.
+
+### 7.5 Deviations from the 80386
+
+- The leaf entry alone decides U/S and R/W; directory entries only need P.
+- The IDT is read at the current privilege level: the DPL pre-check of
+  `int n` and the delivery both read the gate before any ring switch.
+  The kernel must map the IDT page user-accessible when ring-3 code
+  delivers through it (the 80386 fetches gates as part of the
+  privileged delivery).
+- #PF error codes and `cr2` follow the 80386; the trap frame layout
+  follows section 5.2.
+
+## 8. Logical time
 
 The logical clock counts executed instructions and idle cycles, never
 wall-clock time (AGENTS.md section 4.7). With the same start state,

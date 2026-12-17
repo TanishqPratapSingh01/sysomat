@@ -1,0 +1,181 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.machine.mmu;
+
+import de.hawhhamburg.sysomat.machine.MemoryBus;
+import de.hawhhamburg.sysomat.machine.cpu.PageFaultException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The two-level paging unit of AGENTS.md section 4.4, shaped like the
+ * 80386: 4 KiB pages, 4-byte entries, page directory at {@code cr3}
+ * with 1024 entries, each pointing at a page table with 1024 entries.
+ *
+ * <p>Entry bits: P (0), R/W (1), U/S (2), A (5), D (6); the frame
+ * address occupies bits 31-12. A swapped-out page has P=0, bit 9 set
+ * and the swap slot in bits 31-12; this unit treats it as not present
+ * (the swap device follows in task T3.3). Device MMIO regions are mapped
+ * like RAM: the entry's frame field holds the device address, so the
+ * U/S and R/W bits protect devices uniformly.</p>
+ *
+ * <p>Ring 0 ignores the R/W bit, like the 80386. Accessing a page sets
+ * A, writing sets D; clearing A bits requires flushing the TLB (task
+ * T3.2). The walk reads and updates page tables through the given bus
+ * without emitting CPU events, like instruction fetch.</p>
+ *
+ * <p>Simplifications compared to the 80386: the leaf entry alone decides
+ * U/S and R/W (directory entries only need P), and there is no PWT/PCD
+ * caching control.</p>
+ */
+public class Mmu {
+
+    /** The page size in bytes. */
+    public static final int PAGE_SIZE = 4096;
+
+    /** The bits of a frame address (31-12). */
+    public static final int FRAME_MASK = 0xFFFFF000;
+
+    /** The offset bits within a page (11-0). */
+    public static final int OFFSET_MASK = 0xFFF;
+
+    /** Entry bit: present. */
+    public static final int ENTRY_PRESENT = 1;
+    /** Entry bit: writable (ignored by ring 0). */
+    public static final int ENTRY_RW = 1 << 1;
+    /** Entry bit: user page (accessible from ring 3). */
+    public static final int ENTRY_US = 1 << 2;
+    /** Entry bit: accessed. */
+    public static final int ENTRY_ACCESSED = 1 << 5;
+    /** Entry bit: dirty. */
+    public static final int ENTRY_DIRTY = 1 << 6;
+    /** Entry bit: the page sits in the swap device (P=0 pages). */
+    public static final int ENTRY_SWAPPED = 1 << 9;
+
+    private static final int ENTRIES_PER_TABLE = 1024;
+
+    private final MemoryBus pageTableBus;
+
+    /**
+     * @param pageTableBus the bus the page tables are read and updated
+     *            through; it serves physical addresses; never
+     *            {@code null}
+     */
+    public Mmu(MemoryBus pageTableBus) {
+        if (pageTableBus == null) {
+            throw new IllegalArgumentException("page table bus must not be null");
+        }
+        this.pageTableBus = pageTableBus;
+    }
+
+    /**
+     * Translates one byte of a virtual address and updates the A and D
+     * bits of its leaf entry.
+     *
+     * @param virtualAddress the virtual address of the byte
+     * @param cpl            the current privilege level, 0 or 3
+     * @param cr3            the page directory base (physical)
+     * @param write          true for a write access
+     * @return the physical address of the byte
+     * @throws PageFaultException if the page is not present or the
+     *             access violates U/S or R/W
+     */
+    public int translateAddress(int virtualAddress, int cpl, int cr3, boolean write) {
+        int directoryBase = cr3 & FRAME_MASK;
+        int directoryEntry = pageTableBus.readWord(
+                directoryBase + ((virtualAddress >>> 22) & 0x3FF) * 4);
+        if ((directoryEntry & ENTRY_PRESENT) == 0) {
+            throw notPresent(virtualAddress, cpl, write, "no page directory entry");
+        }
+        int tableBase = directoryEntry & FRAME_MASK;
+        int leafAddress = tableBase + ((virtualAddress >>> 12) & 0x3FF) * 4;
+        int leafEntry = pageTableBus.readWord(leafAddress);
+        if ((leafEntry & ENTRY_PRESENT) == 0) {
+            throw notPresent(virtualAddress, cpl, write, "page not present");
+        }
+        if (cpl == 3 && (leafEntry & ENTRY_US) == 0) {
+            throw protection(virtualAddress, cpl, write, "kernel page accessed from ring 3");
+        }
+        if (write && cpl != 0 && (leafEntry & ENTRY_RW) == 0) {
+            throw protection(virtualAddress, cpl, write, "read-only page written from ring 3");
+        }
+        if ((leafEntry & ENTRY_ACCESSED) == 0) {
+            leafEntry |= ENTRY_ACCESSED;
+            pageTableBus.writeWord(leafAddress, leafEntry);
+        }
+        if (write && (leafEntry & ENTRY_DIRTY) == 0) {
+            leafEntry |= ENTRY_DIRTY;
+            pageTableBus.writeWord(leafAddress, leafEntry);
+        }
+        return (leafEntry & FRAME_MASK) | (virtualAddress & OFFSET_MASK);
+    }
+
+    /**
+     * The reverse translation for debugging: all virtual page base
+     * addresses of the given page directory whose present leaf entry
+     * maps to the given physical page (AGENTS.md task T3.1: physical to
+     * virtual delivers all hits).
+     *
+     * @param physicalAddress any address inside the physical page
+     * @param cr3             the page directory base (physical)
+     * @return the virtual page base addresses, in ascending order
+     */
+    public List<Integer> findVirtualPages(int physicalAddress, int cr3) {
+        int frame = physicalAddress & FRAME_MASK;
+        List<Integer> result = new ArrayList<>();
+        int directoryBase = cr3 & FRAME_MASK;
+        for (int directory = 0; directory < ENTRIES_PER_TABLE; directory++) {
+            int directoryEntry = pageTableBus.readWord(directoryBase + directory * 4);
+            if ((directoryEntry & ENTRY_PRESENT) == 0) {
+                continue;
+            }
+            int tableBase = directoryEntry & FRAME_MASK;
+            for (int table = 0; table < ENTRIES_PER_TABLE; table++) {
+                int leafEntry = pageTableBus.readWord(tableBase + table * 4);
+                if ((leafEntry & ENTRY_PRESENT) != 0
+                        && (leafEntry & FRAME_MASK) == frame) {
+                    result.add((directory << 22) | (table << 12));
+                }
+            }
+        }
+        return result;
+    }
+
+    private static PageFaultException notPresent(int virtualAddress, int cpl,
+            boolean write, String reason) {
+        return new PageFaultException(errorCode(false, write, cpl), virtualAddress,
+                reason + ": 0x" + Integer.toHexString(virtualAddress));
+    }
+
+    private static PageFaultException protection(int virtualAddress, int cpl,
+            boolean write, String reason) {
+        return new PageFaultException(errorCode(true, write, cpl), virtualAddress,
+                reason + ": 0x" + Integer.toHexString(virtualAddress));
+    }
+
+    /**
+     * The #PF error code of AGENTS.md section 4.3: bit 0 protection
+     * violation (else not present), bit 1 write access, bit 2 from ring 3.
+     */
+    static int errorCode(boolean protectionViolation, boolean write, int cpl) {
+        int code = 0;
+        if (protectionViolation) {
+            code |= 1;
+        }
+        if (write) {
+            code |= 2;
+        }
+        if (cpl == 3) {
+            code |= 4;
+        }
+        return code;
+    }
+}

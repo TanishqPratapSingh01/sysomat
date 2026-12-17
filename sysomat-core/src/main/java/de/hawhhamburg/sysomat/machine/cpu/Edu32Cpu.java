@@ -11,6 +11,7 @@
 package de.hawhhamburg.sysomat.machine.cpu;
 
 import de.hawhhamburg.sysomat.machine.MemoryBus;
+import de.hawhhamburg.sysomat.machine.MemoryRangeException;
 import de.hawhhamburg.sysomat.machine.devices.Device;
 import de.hawhhamburg.sysomat.machine.devices.DeviceSpace;
 import java.util.ArrayList;
@@ -26,8 +27,9 @@ import java.util.TreeSet;
  * and no segmenting (AGENTS.md section 4). This version implements the
  * instruction set of tasks T1.3 and T1.4, the exception, interrupt and
  * IDT machinery of task T2.1 (trap frames, ring switches, Java and guest
- * handlers) and the timer with port I/O of task T2.2; paging-related
- * faults follow with the MMU.
+ * handlers), the timer with port I/O of task T2.2 and the #PF fault of
+ * task T3.1 (the translation itself lives in the MMU bus chain); the TLB
+ * and the swap device follow.
  *
  * <p>The CPU is an interpreter, no JIT. It fetches the 16-byte
  * instruction at {@code eip} through the {@link MemoryBus}, decodes it
@@ -45,7 +47,7 @@ public class Edu32Cpu implements Cpu {
     /** The present bit of an IDT entry's flags word. */
     private static final int IDT_PRESENT = 1;
 
-    private final Registers registers = new Registers();
+    private final Registers registers;
     private final MemoryBus bus;
     private final DeviceSpace deviceSpace;
     private final List<CpuListener> listeners = new ArrayList<>();
@@ -76,14 +78,34 @@ public class Edu32Cpu implements Cpu {
      *                    {@code null}
      */
     public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace) {
+        this(bus, deviceSpace, new Registers());
+    }
+
+    /**
+     * Wiring constructor: the machine builds the bus chain around the
+     * register file before the CPU exists, for example an
+     * {@code MmuBus} that translates through the live {@code cr0},
+     * {@code cr3} and CPL.
+     *
+     * @param bus         the memory bus this CPU fetches and accesses
+     *                    data through; never {@code null}
+     * @param deviceSpace the device registry; never {@code null}
+     * @param registers   the register file the CPU and the bus chain
+     *                    share; never {@code null}
+     */
+    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace, Registers registers) {
         if (bus == null) {
             throw new IllegalArgumentException("memory bus must not be null");
         }
         if (deviceSpace == null) {
             throw new IllegalArgumentException("device space must not be null");
         }
+        if (registers == null) {
+            throw new IllegalArgumentException("registers must not be null");
+        }
         this.bus = bus;
         this.deviceSpace = deviceSpace;
+        this.registers = registers;
     }
 
     @Override
@@ -112,13 +134,19 @@ public class Edu32Cpu implements Cpu {
             logicalTime++;
             return;
         }
-        int eip = registers.getEip();
-        byte[] bytes = fetch(eip);
         try {
+            // The fetch is inside the try: with paging on, fetching from
+            // an unmapped or protected code page is a #PF like any other
+            // fault, and eip still points at the faulting instruction.
+            byte[] bytes = fetch(registers.getEip());
             DecodedInstruction instruction = Decoder.decode(bytes);
             int nextEip = execute(instruction);
             writeRegister(RegisterId.EIP, nextEip);
         } catch (CpuFaultException fault) {
+            if (fault instanceof PageFaultException) {
+                writeRegister(RegisterId.CR2,
+                        ((PageFaultException) fault).getFaultAddress());
+            }
             deliverWithCascade(fault.getVector(), fault.getErrorCode(),
                     registers.getEip());
         }
@@ -960,23 +988,31 @@ public class Edu32Cpu implements Cpu {
      * @return true when a handler accepted the delivery
      */
     private boolean deliver(int vector, int errorCode, int returnEip) {
-        int entryAddress = registers.getIdtr() + vector * 8;
-        int flags = bus.readWord(entryAddress + 4);
-        if ((flags & IDT_PRESENT) != 0) {
-            int handlerAddress = bus.readWord(entryAddress);
-            pushTrapFrame(returnEip, errorCode);
-            writeRegister(RegisterId.EIP, handlerAddress);
-            if (vector == DF_VECTOR) {
-                pendingCrashAfterIret = true;
+        try {
+            int entryAddress = registers.getIdtr() + vector * 8;
+            int flags = bus.readWord(entryAddress + 4);
+            if ((flags & IDT_PRESENT) != 0) {
+                int handlerAddress = bus.readWord(entryAddress);
+                pushTrapFrame(returnEip, errorCode);
+                writeRegister(RegisterId.EIP, handlerAddress);
+                if (vector == DF_VECTOR) {
+                    pendingCrashAfterIret = true;
+                }
+                return true;
             }
-            return true;
+            HandlerRegistration registration = javaHandlers.get(vector);
+            if (registration != null) {
+                deliverToJava(vector, errorCode, returnEip, registration.handler);
+                return true;
+            }
+            return false;
+        } catch (CpuFaultException | MemoryRangeException nested) {
+            // The trap frame could not be built, for example because the
+            // stack is not mapped: the delivery failed and cascades to
+            // the double-fault vector, and the Java application itself
+            // never crashes (AGENTS.md section 3.3).
+            return false;
         }
-        HandlerRegistration registration = javaHandlers.get(vector);
-        if (registration != null) {
-            deliverToJava(vector, errorCode, returnEip, registration.handler);
-            return true;
-        }
-        return false;
     }
 
     /**
@@ -1005,6 +1041,9 @@ public class Edu32Cpu implements Cpu {
         if (ringSwitch) {
             int userEsp = registers.getEsp();
             writeRegister(RegisterId.ESP, registers.getKsp());
+            // 80386 order: the ring switch precedes the frame pushes,
+            // so the kernel stack may live in kernel-only pages.
+            registers.setCpl(0);
             if (errorCode >= 0) {
                 pushValue(errorCode);
             }
@@ -1022,9 +1061,6 @@ public class Edu32Cpu implements Cpu {
             pushValue(returnEip);
         }
         writeRegister(RegisterId.EFLAGS, entryEflags & ~Registers.FLAG_IF);
-        if (ringSwitch) {
-            registers.setCpl(0);
-        }
         return registers.getEsp();
     }
 
@@ -1097,6 +1133,10 @@ public class Edu32Cpu implements Cpu {
             case 3: return registers.getEdx();
             case 4: return registers.getEbp();
             case 5: return registers.getEsp();
+            case 12: requireKernelMode("read of cr0"); return registers.getCr0();
+            case 13: requireKernelMode("read of cr2"); return registers.getCr2();
+            case 14: requireKernelMode("read of cr3"); return registers.getCr3();
+            case 15: requireKernelMode("read of ksp"); return registers.getKsp();
             default:
                 throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
         }
@@ -1110,6 +1150,10 @@ public class Edu32Cpu implements Cpu {
             case 3: writeRegister(RegisterId.EDX, value); break;
             case 4: writeRegister(RegisterId.EBP, value); break;
             case 5: writeRegister(RegisterId.ESP, value); break;
+            case 12: requireKernelMode("write to cr0"); writeRegister(RegisterId.CR0, value); break;
+            case 13: requireKernelMode("write to cr2"); writeRegister(RegisterId.CR2, value); break;
+            case 14: requireKernelMode("write to cr3"); writeRegister(RegisterId.CR3, value); break;
+            case 15: requireKernelMode("write to ksp"); writeRegister(RegisterId.KSP, value); break;
             default:
                 throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
         }
@@ -1189,10 +1233,13 @@ public class Edu32Cpu implements Cpu {
             case DecodedInstruction.MODE_ABS:
                 return ins.getDisp();
             case DecodedInstruction.MODE_BASE:
+                requireAddressBase(ins.getBase());
                 return readReg32(ins.getBase());
             case DecodedInstruction.MODE_BASE_DISP:
+                requireAddressBase(ins.getBase());
                 return readReg32(ins.getBase()) + ins.getDisp();
             case DecodedInstruction.MODE_INDEX: {
+                requireAddressBase(ins.getBase());
                 int indexCode = ins.getIndex();
                 if (indexCode < 0 || indexCode > 5) {
                     throw new InvalidOpcodeFault("invalid index register code: " + indexCode);
@@ -1205,6 +1252,17 @@ public class Edu32Cpu implements Cpu {
             }
             default:
                 throw new InvalidOpcodeFault("invalid addressing mode: " + ins.getMode());
+        }
+    }
+
+    /**
+     * Control register codes (12-15) name registers, never address
+     * bases; only general purpose registers may form an effective
+     * address.
+     */
+    private static void requireAddressBase(int code) {
+        if (code < 0 || code > 5) {
+            throw new InvalidOpcodeFault("invalid base register code: " + code);
         }
     }
 
@@ -1222,19 +1280,38 @@ public class Edu32Cpu implements Cpu {
     }
 
     private void writeMem(int address, int size, int value) {
-        int oldValue;
+        int oldValue = readOldValue(address, size);
         if (size == 1) {
-            oldValue = bus.readByte(address);
             bus.writeByte(address, value);
         } else if (size == 2) {
-            oldValue = bus.readByte(address) | (bus.readByte(address + 1) << 8);
             bus.writeByte(address, value);
             bus.writeByte(address + 1, value >>> 8);
         } else {
-            oldValue = bus.readWord(address);
             bus.writeWord(address, value);
         }
         emit(new MemoryWriteEvent(address, size, oldValue, value));
+    }
+
+    /**
+     * Reads the old value of a memory operand for the write event. The
+     * read is part of the write access: when the page cannot be read,
+     * the fault is re-raised as a write fault (#PF with the write bit),
+     * because the write itself would fault the same way or stricter.
+     */
+    private int readOldValue(int address, int size) {
+        try {
+            if (size == 1) {
+                return bus.readByte(address);
+            }
+            if (size == 2) {
+                return bus.readByte(address) | (bus.readByte(address + 1) << 8);
+            }
+            return bus.readWord(address);
+        } catch (PageFaultException fault) {
+            throw new PageFaultException(fault.getErrorCode() | 2,
+                    fault.getFaultAddress(),
+                    "write access: the old-value read faulted, plus the write bit");
+        }
     }
 
     // ------------------------------------------------------------------

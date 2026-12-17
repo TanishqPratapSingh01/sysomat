@@ -45,8 +45,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M3: MMU und Paging
 
-- [ ] T3.1 (T2.3) Zweistufiges Paging nach §4.4 mit `cr0`, `cr2`, `cr3`; Übersetzung in beide Richtungen für das Debugging (physisch → virtuell liefert alle Treffer).
+- [x] T3.1 (T2.3) Zweistufiges Paging nach §4.4 mit `cr0`, `cr2`, `cr3`; Übersetzung in beide Richtungen für das Debugging (physisch → virtuell liefert alle Treffer).
   - Abnahme: Tests für gültige Übersetzung, #PF mit Fehlercode und `cr2`, U/S und R/W (inklusive Ring-0-Verhalten), A/D-Bits, Zugriff über eine Seitengrenze ohne Teileffekt, Konsole per MMIO aus Ring 3 erlaubt, Timer nicht.
+  - Notiz: Mmu/MmuBus, #PF mit Fehlercode+cr2, Fetch-Fault präzise, Straddling ohne Teileffekt, MMIO-Schutz wie gefordert. IDT-Seite muss user-zugreifbar sein (ISA.md §7.5); 265 Tests grün.
 - [ ] T3.2 (T3.1) TLB nach §4.4: konfigurierbare Größe, Zähler, Ereignisse, injizierbare Fehlschläge (feste Zeitpunkte oder Wahrscheinlichkeit mit Seed).
   - Abnahme: Kapazitätsgrenzen, Zähler, Leeren durch `cr3`-Schreiben, veralteter Eintrag bleibt ohne Leeren wirksam.
 - [ ] T3.3 (T3.2) Rahmenpool, Swap-Gerät und Java-Page-Fault-Handler mit FIFO. Alle nicht fest eingelagerten Seiten beginnen im Swap; Code- und Stackseiten sind per Default fest eingelagert und zählen nicht zum Pool.
