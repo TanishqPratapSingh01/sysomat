@@ -1,0 +1,120 @@
+# TASKS.md: Sys-O-Mat
+
+Arbeitsliste für den Coding-Agenten. Spezifikation und Arbeitsregeln stehen in `AGENTS.md`; Verweise wie „§4.2“ meinen diese Datei. Meilensteine werden der Reihe nach bearbeitet, innerhalb eines Meilensteins nach den Abhängigkeiten. Eine Aufgabe gilt erst als erledigt, wenn alle Abnahmekriterien und die Definition of Done erfüllt sind.
+
+Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeutet keine.
+
+## M0: Projektgerüst
+
+- [ ] T0.1 (—) Maven-Multimodulprojekt anlegen (sysomat-core, sysomat-lang, sysomat-ui, sysomat-dist), Java 21 LTS, `release=17` für core und lang, JUnit 5, EUPL-1.2-Lizenztext und Lizenzköpfe, README (Deutsch und Englisch).
+  - Abnahme: `mvn -q verify` grün, alle vier Module vorhanden, Lizenzkopf in jeder Java-Datei.
+- [ ] T0.2 (T0.1) Automatisierte Architekturprüfung (z. B. ArchUnit) für die Verbote aus §3.2.
+  - Abnahme: Prüfung läuft in `verify`. Ein Test belegt mit einer Verstoß-Fixture im Testcode, dass die Regel anschlägt.
+
+## M1: Maschinenkern
+
+- [ ] T1.1 (T0.2) Physischer Speicher (Default 64 MiB), Byte- und Wortzugriffe, Zugriffslistener, Reset. Die CPU greift nur über eine Speicherbus-Schnittstelle zu, in die später die MMU eingesetzt wird.
+  - Abnahme: Tests für Grenzfälle (letzte Adresse, Überlauf), Listener feuern bei jedem Zugriff.
+- [ ] T1.2 (T1.1) Schnittstelle `Cpu`, Register und Flags nach §4.1, Reset, Serialisierung.
+  - Abnahme: Tests für Flag-Setzung, Low-Byte-Aliase, Roundtrip der Serialisierung.
+- [ ] T1.3 (T1.2) Befehlskodierung (16 Byte, in `docs/ISA.md` beschrieben), Decode und Execute für Transfer, Arithmetik und Logik mit allen Adressierungsarten. Interpreter, kein JIT. Ereignisse mit alten und neuen Werten.
+  - Abnahme: Golden-Test je Instruktion, `div`/`idiv`-Fehlerfälle melden #DE als Kern-Exception, ungültiger Opcode meldet #UD.
+- [ ] T1.4 (T1.3) Sprünge, `call`/`ret`, `push`/`pop`, `nop`, `hlt`, `cli`, `sti`; CPL und Privilegienprüfung.
+  - Abnahme: Golden-Tests je Instruktion, Zusammenspiel mit `esp`, privilegierte Instruktionen melden in Ring 3 #GP, präzise Exceptions (kein Teileffekt).
+- [ ] T1.5 (T1.4) Ausführungssteuerung ohne eigene Threads: `step`, `run(n)`, Zustände laufend/wartend/gestoppt/crashed, Haltepunkte, logische Zeit, Reset.
+  - Abnahme: Tests für Steuersignale und Haltepunkte; zwei Läufe desselben Programms ergeben dieselbe Ereignisfolge.
+
+## M2: Interrupts, Privilegien, Geräte
+
+- [ ] T2.1 (T1.5) IDT, Exceptions, `int`, `iret`, `lidt`, `ksp`, Ringwechsel, Trap-Frame und Dispatch Gast vor Java nach §3.3 und §4.3.
+  - Abnahme: Golden-Test eines `int`/`iret`-Zyklus mit Ringwechsel; DPL-Prüfung; Fehlercodes; unbesetzter Vektor; #DF und „crashed“; identischer Frame für Java- und Gast-Handler.
+- [ ] T2.2 (T2.1) Timer mit Reload, enable/disable, Vektor 32, nächste Fälligkeit abfragbar; Port- und MMIO-Zugriff, `in`/`out`.
+  - Abnahme: Tests für Konfiguration und Auslösung über beide Zugriffswege, ausstehender Interrupt bei IF=0, `hlt` mit IF=1 wird geweckt.
+- [ ] T2.3 (T2.2) Konsole mit beobachtbarem Ausgabepuffer, Port und MMIO.
+  - Abnahme: Testprogramm schreibt über beide Wege; `out` aus Ring 3 löst #GP aus. (Der Seitenschutz der MMIO-Bereiche folgt in T3.1.)
+
+## M3: MMU und Paging
+
+- [ ] T3.1 (T2.3) Zweistufiges Paging nach §4.4 mit `cr0`, `cr2`, `cr3`; Übersetzung in beide Richtungen für das Debugging (physisch → virtuell liefert alle Treffer).
+  - Abnahme: Tests für gültige Übersetzung, #PF mit Fehlercode und `cr2`, U/S und R/W (inklusive Ring-0-Verhalten), A/D-Bits, Zugriff über eine Seitengrenze ohne Teileffekt, Konsole per MMIO aus Ring 3 erlaubt, Timer nicht.
+- [ ] T3.2 (T3.1) TLB nach §4.4: konfigurierbare Größe, Zähler, Ereignisse, injizierbare Fehlschläge (feste Zeitpunkte oder Wahrscheinlichkeit mit Seed).
+  - Abnahme: Kapazitätsgrenzen, Zähler, Leeren durch `cr3`-Schreiben, veralteter Eintrag bleibt ohne Leeren wirksam.
+- [ ] T3.3 (T3.2) Rahmenpool, Swap-Gerät und Java-Page-Fault-Handler mit FIFO. Alle nicht fest eingelagerten Seiten beginnen im Swap; Code- und Stackseiten sind per Default fest eingelagert und zählen nicht zum Pool.
+  - Abnahme: Mehr virtuelle Seiten als Rahmen laufen ohne Datenverlust, Rahmen werden wiederverwendet, die Instruktion wird wiederholt, ungültiger Zugriff liefert eine typisierte Ursache.
+
+## M4: Assembler und Loader
+
+- [ ] T4.1 (T3.3) Zweidurchlauf-Assembler und Disassembler nach §5, Fehlerdiagnose mit Zeile, symbolisches Listing.
+  - Abnahme: Roundtrip-Tests, Fehlermeldungen mit Zeilennummer, Vorwärts- und Rückwärtsreferenzen, jede Direktive getestet.
+- [ ] T4.2 (T4.1) Loader: Binärformat laden, Adressraum nach §4.4 aufbauen, Startzustand herstellen.
+  - Abnahme: Testprogramm läuft in Ring 3 bis zum `int 0x80`, Speicherinhalte und Seitenrechte stimmen.
+
+## M5: Prozesse und Scheduling
+
+- [ ] T5.1 (T4.2) Prozesstabelle, Kontext, Zustände ready/running/blocked/terminated, Kontextwechsel über den Trap-Frame inklusive `ksp` und `cr3`, Boot-Info-Seite.
+  - Abnahme: Golden-Test eines Kontextwechsels mit vollständiger Zustandsprüfung, zwei Prozesse mit getrennten Adressräumen.
+- [ ] T5.2 (T5.1) Syscalls nach §4.6, Prozessende bei Exceptions, Leerlauf.
+  - Abnahme: Test je Syscall, `sleep` blockiert und weckt korrekt, ein fehlerhafter Prozess beendet nur sich selbst.
+- [ ] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
+  - Abnahme: Drei Prozesse ergeben die erwartete Reihenfolge; Verweil- und Wartezeit in logischer Zeit korrekt.
+- [ ] T5.4 (T5.3) Vollständiger Snapshot (CPU, RAM, Swap, TLB, Geräte, Kernel-Zustand, Konfiguration) und Ablaufprotokoll.
+  - Abnahme: Speichern, Laden und Weiterlaufen ergibt dieselbe Ereignisfolge wie der ununterbrochene Lauf.
+
+## M6: SysC
+
+- [ ] T6.1 (T5.4) Grammatik (`docs/sysc-grammar.ebnf`), Lexer, Parser, AST.
+  - Abnahme: Positiv- und Negativtests je Konstrukt, Fehler mit Zeile und Spalte.
+- [ ] T6.2 (T6.1) Semantikprüfung: Typen, Sichtbarkeit, Array-Grenzen bei konstanten Indizes.
+  - Abnahme: Test je Fehlerart mit Position.
+- [ ] T6.3 (T6.2) Codegenerator für Ausdrücke, Variablen, Kontrollfluss; `_start` ruft `main` und danach `exit`.
+  - Abnahme: Golden-Tests; kommentierter Assembler mit Quellzeilenbezug wird von T4.1 verarbeitet.
+- [ ] T6.4 (T6.3) Codegenerator für Funktionen, Rekursion, Zeiger, Arrays, `char` und Strings; Aufrufkonvention dokumentiert.
+  - Abnahme: Golden-Tests für Rekursion, Zeigerarithmetik, Array-Indizierung und String-Ausgabe.
+- [ ] T6.5 (T6.4) `__kernel`, `__interrupt(n)` (Register sichern, Fehlercode entfernen, `iret`), `asm`-Blöcke, Laden als Kernel-Modul und IDT-Eintrag.
+  - Abnahme: Ein SysC-Timer-Handler ersetzt den Java-Handler und kehrt korrekt zurück.
+- [ ] T6.6 (T6.5) Ersatzpunkte nach §3.3: Upcalls für `sched_pick` und `page_victim`, Gast-Handler für Vektor 14.
+  - Abnahme: SysC-Round-Robin steuert drei Prozesse; SysC-FIFO erzeugt dieselben Seitenfehler wie Java-FIFO; ein SysC-Page-Fault-Handler lagert korrekt ein und aus; ungültiges Ergebnis, Exception und Endlosschleife im Upcall führen zum Java-Fallback mit Ereignis.
+
+## M7: Swing-Oberfläche (Maschinenansichten)
+
+- [ ] T7.1 (T6.6) Hauptfenster mit Menü, Sprachumschaltung zur Laufzeit, Session laden/speichern (Snapshot aus T5.4 plus Ansichtseinstellungen), helles und dunkles Theme.
+  - Abnahme: Sprachwechsel ohne Neustart, kein hartkodierter sichtbarer Text.
+- [ ] T7.2 (T7.1) Register und Flags, Hexdump mit virtuellen und physischen Adressen, Disassembly mit `eip`-Hervorhebung, Stack-Ansicht.
+  - Abnahme: ViewModel-Tests, Aktualisierung bei jedem Schritt, bei 10.000 Hexdump-Zeilen Scrollen und Aktualisieren unter 100 ms (virtualisierte Darstellung).
+- [ ] T7.3 (T7.2) Step, Mikroschritt, Run, Pause, Temporegler (Instruktionen pro Sekunde), Reset, Haltepunkte, filterbare Ereignisliste (Ringpuffer, Default 100.000 Einträge).
+  - Abnahme: Kern läuft in einem eigenen Executor des UI-Moduls, UI bleibt während Run bedienbar.
+
+## M8: Speicher-Labor
+
+- [ ] T8.1 (T7.3) Seitentabellen als Baum je Prozess, editierbare Eintragsbits, TLB-Inhalt mit Statistik, Schaltfläche „TLB leeren“. Während Run mindestens fünf Aktualisierungen pro Sekunde.
+  - Abnahme: Löschen von P bei einer geladenen Seite und Leeren des TLB führt beim nächsten Zugriff zum #PF und zum Prozessende mit angezeigter Ursache; Ansicht nach Kontextwechsel konsistent.
+- [ ] T8.2 (T8.1) FIFO, LRU und Clock wählbar, Rahmenzahl konfigurierbar, Seitenfehlerstatistik je Prozess und global, Belady-Experiment, Kurve Seitenfehler über Rahmenzahl. Clock: Zeiger startet bei Rahmen 0, neu geladene Seiten haben A=1, beim Löschen von A wird der TLB geleert.
+  - Abnahme: Referenzfolge 1,2,3,4,1,2,5,1,2,3,4,5 ergibt mit FIFO 9 Fehler (3 Rahmen) und 10 (4 Rahmen), mit LRU 10 und 8; Clock-Golden-Test.
+- [ ] T8.3 (T8.2) Working-Set-Größe je Prozess über ein konfigurierbares Fenster in logischer Zeit, Seitenfehlerrate über Zeit, Export als CSV und PNG.
+  - Abnahme: Diagramm entspricht den Kernstatistiken, CSV enthält alle Einzelpunkte, PNG-Erzeugung liegt im UI-Modul.
+
+## M9: Dokumentation und Beispiele
+
+- [ ] T9.1 (T8.3) Mindestens zwölf Beispiele (Assembler und SysC): Hello World, Schleifen, Funktionsaufruf, Seitenfehler, Belady, TLB-Verhalten, Timer-Interrupt, Kontextwechsel, Round Robin in SysC, Seitenersatz in SysC, Page-Fault-Handler in SysC, Zugriffskonflikt in Ring 3.
+  - Abnahme: Jedes Beispiel läuft reproduzierbar bis zum dokumentierten Endzustand (`exit`, `hlt` oder Prozessabbruch) und beschreibt das erwartete Verhalten.
+- [ ] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
+  - Abnahme (Agent): Alle Abschnitte vorhanden, Beispiele und Befehle geprüft.
+  - Abnahme (Mensch): Eine dritte Person nutzt die Software allein mit dem Handbuch; Review-Notiz liegt vor.
+- [ ] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
+  - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
+
+## Backlog (nicht in dieser Ausbaustufe; bei Erreichen von M9 mit dem Auftraggeber abstimmen)
+
+- Profil I386: korrekt simulierter 80386 als zweite `Cpu`-Implementierung (originale Befehlskodierung, Segmentierung, GDT, TSS, Gate-Format, `esi`/`edi`, vollständige Register und Flags).
+- Synchronisation: sichtbare Interleavings, Test-and-Set/Compare-and-Swap, Semaphoren in SysC, Erzeuger-Verbraucher, Leser-Schreiber, speisende Philosophen, Deadlock-Ansicht, Bankier-Algorithmus.
+- Weitere Scheduler: FCFS, SJF, SRTF, Prioritäten, MLFQ.
+- SysC: `struct`, `unsigned`.
+- Tastatureingabe, Web-Auslieferung mit TeaVM, Touch-Bedienung, CI-Pipeline, Disk-Gerät und einfaches Dateisystem.
+
+## Offene Fragen des Agenten
+
+- (Aufgabe, Frage, gewählte konservative Zwischenlösung)
+
+## Vorschläge
+
+- (Aufgabe, Vorschlag, Begründung)
