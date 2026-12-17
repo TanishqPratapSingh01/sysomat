@@ -48,9 +48,63 @@ public interface Cpu {
 
     /**
      * Resets the CPU to its power-on state: all registers zero, CPL 0,
-     * state {@link CpuState#RUNNING}. Memory is not touched here.
+     * state {@link CpuState#RUNNING}, logical time zero. Memory and
+     * breakpoints are not touched here.
      */
     void reset();
+
+    /**
+     * Executes instructions until {@code maxInstructions} have run, the
+     * CPU leaves {@link CpuState#RUNNING} (for example {@code hlt} moves
+     * it to waiting or stopped), or {@code eip} reaches a breakpoint
+     * (checked before the instruction executes). Faults propagate as
+     * typed {@link CpuFaultException}s and leave the machine unchanged.
+     *
+     * <p>This never blocks and never uses a thread of its own: the
+     * caller decides how often and when to call it (AGENTS.md task
+     * T1.5). A CPU that is not running makes no progress and returns
+     * {@code 0}.</p>
+     *
+     * @param maxInstructions the maximum number of instructions to
+     *            execute, not negative
+     * @return the number of instructions executed in this call
+     * @throws IllegalArgumentException if {@code maxInstructions} is
+     *             negative
+     */
+    int run(int maxInstructions);
+
+    /**
+     * The logical time of this CPU in instruction ticks and idle cycles,
+     * never wall-clock time (AGENTS.md section 4.7). Every executed
+     * instruction advances it by one; {@link #idle()} adds idle cycles.
+     *
+     * @return the logical time, zero after {@link #reset()}
+     */
+    long getLogicalTime();
+
+    /**
+     * Advances the logical time by one idle cycle. The caller uses this
+     * when the machine has no work to do, for example while the CPU
+     * waits for an interrupt that has not arrived yet.
+     */
+    void idle();
+
+    /**
+     * Adds a breakpoint: {@link #run(int)} stops before executing the
+     * instruction at {@code address}. Adding the same address twice has
+     * no further effect. {@link #step()} ignores breakpoints.
+     *
+     * @param address the instruction address
+     */
+    void addBreakpoint(int address);
+
+    /**
+     * Removes a breakpoint.
+     *
+     * @param address the instruction address
+     * @throws IllegalArgumentException if no breakpoint is set there
+     */
+    void removeBreakpoint(int address);
 
     /**
      * Registers an event listener. The same instance may only be

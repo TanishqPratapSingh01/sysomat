@@ -12,13 +12,15 @@ package de.hawhhamburg.sysomat.machine.cpu;
 
 import de.hawhhamburg.sysomat.machine.MemoryBus;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
- * and no segmenting (AGENTS.md section 4). This version executes the
- * transfer, arithmetic and logic instructions of task T1.3; jumps, stack
- * operations and privileged instructions follow in T1.4, interrupts in
+ * and no segmenting (AGENTS.md section 4). This version implements the
+ * instruction set of tasks T1.3 and T1.4 (transfer, arithmetic, logic,
+ * control flow, stack and privileged instructions); interrupts follow in
  * T2.1.
  *
  * <p>The CPU is an interpreter, no JIT. It fetches the 16-byte
@@ -33,7 +35,9 @@ public class Edu32Cpu implements Cpu {
     private final Registers registers = new Registers();
     private final MemoryBus bus;
     private final List<CpuListener> listeners = new ArrayList<>();
+    private final Set<Integer> breakpoints = new HashSet<>();
     private CpuState state = CpuState.RUNNING;
+    private long logicalTime;
 
     /**
      * @param bus the memory bus this CPU fetches and accesses data
@@ -63,12 +67,52 @@ public class Edu32Cpu implements Cpu {
         DecodedInstruction instruction = Decoder.decode(bytes);
         int nextEip = execute(instruction);
         writeRegister(RegisterId.EIP, nextEip);
+        logicalTime++;
+    }
+
+    @Override
+    public int run(int maxInstructions) {
+        if (maxInstructions < 0) {
+            throw new IllegalArgumentException(
+                    "maxInstructions must not be negative: " + maxInstructions);
+        }
+        int executed = 0;
+        while (executed < maxInstructions
+                && state == CpuState.RUNNING
+                && !breakpoints.contains(registers.getEip())) {
+            step();
+            executed++;
+        }
+        return executed;
+    }
+
+    @Override
+    public long getLogicalTime() {
+        return logicalTime;
+    }
+
+    @Override
+    public void idle() {
+        logicalTime++;
+    }
+
+    @Override
+    public void addBreakpoint(int address) {
+        breakpoints.add(address);
+    }
+
+    @Override
+    public void removeBreakpoint(int address) {
+        if (!breakpoints.remove(address)) {
+            throw new IllegalArgumentException("no breakpoint at address " + address);
+        }
     }
 
     @Override
     public void reset() {
         registers.reset();
         state = CpuState.RUNNING;
+        logicalTime = 0;
     }
 
     @Override

@@ -27,8 +27,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T1.4 (T1.3) Sprünge, `call`/`ret`, `push`/`pop`, `nop`, `hlt`, `cli`, `sti`; CPL und Privilegienprüfung.
   - Abnahme: Golden-Tests je Instruktion, Zusammenspiel mit `esp`, privilegierte Instruktionen melden in Ring 3 #GP, präzise Exceptions (kein Teileffekt).
   - Notiz: Sprungziele PC-relativ über imm32 oder indirekt (ISA.md §1.4); `hlt` setzt WAITING/STOPPED und meldet `StateChangeEvent`; #GP über `GeneralProtectionFault` (Vektor 13).
-- [ ] T1.5 (T1.4) Ausführungssteuerung ohne eigene Threads: `step`, `run(n)`, Zustände laufend/wartend/gestoppt/crashed, Haltepunkte, logische Zeit, Reset.
+- [x] T1.5 (T1.4) Ausführungssteuerung ohne eigene Threads: `step`, `run(n)`, Zustände laufend/wartend/gestoppt/crashed, Haltepunkte, logische Zeit, Reset.
   - Abnahme: Tests für Steuersignale und Haltepunkte; zwei Läufe desselben Programms ergeben dieselbe Ereignisfolge.
+  - Notiz: `run(n)` stoppt bei Zustandwechsel, Haltepunkt (geprüft vor der Instruktion) oder Maximalzahl; logische Zeit zählt ausgeführte Instruktionen plus `idle()`-Takte; Determinismus-Goldentest (Countdown-Programm, 22 Instruktionen) abgesichert.
 
 ## M2: Interrupts, Privilegien, Geräte
 
