@@ -54,6 +54,16 @@ import java.util.Map;
  */
 public final class SyscCodeGenerator {
 
+    /**
+     * The virtual address a kernel module's {@code .text} starts at
+     * (task T6.5). The region sits above the largest kernel direct
+     * map (0xC0000000 + 256 MiB = 0xD0000000) and below the MMIO
+     * pages (0xF0000000), so module code and data never alias the
+     * direct map or a device. {@code .data} follows at the next page
+     * boundary, as for user programs.
+     */
+    public static final int KERNEL_MODULE_VA = 0xE0000000;
+
     private final StringBuilder out = new StringBuilder();
     private final List<String> dataLines = new ArrayList<>();
     private final Map<String, SyscGlobal> globals = new LinkedHashMap<>();
@@ -63,6 +73,7 @@ public final class SyscCodeGenerator {
     private int labelCounter;
     private int localSlots;
     private int stringCounter;
+    private boolean currentFunctionIsHandler;
 
     private SyscCodeGenerator() {
     }
@@ -95,7 +106,16 @@ public final class SyscCodeGenerator {
             generator.functions.put(function.getName(), function);
         }
         if (emitStart) {
+            for (SyscFunction function : unit.getFunctions()) {
+                if (function.isKernel() || function.getInterruptVector() >= 0) {
+                    throw new SyscException("__kernel and __interrupt"
+                            + " functions require kernel module mode",
+                            function.getLine(), function.getColumn());
+                }
+            }
             generator.emitStart(unit);
+        } else {
+            generator.emitModuleHeader();
         }
         for (SyscFunction function : unit.getFunctions()) {
             generator.emitFunction(function);
@@ -168,12 +188,33 @@ public final class SyscCodeGenerator {
         emit("hlt");
     }
 
+    /**
+     * The header of a kernel module (task T6.5): {@code .text} at the
+     * kernel module address, no {@code _start} entry. The loader maps
+     * the segments at their virtual addresses with kernel permissions.
+     */
+    private void emitModuleHeader() {
+        out.append("section .text\n");
+        out.append("org 0x").append(Integer.toHexString(KERNEL_MODULE_VA))
+                .append('\n');
+    }
+
     // ------------------------------------------------------------------
     // Functions
     // ------------------------------------------------------------------
 
     private void emitFunction(SyscFunction function) {
         out.append(function.getName()).append(":\n");
+        currentFunctionIsHandler = function.getInterruptVector() >= 0;
+        if (currentFunctionIsHandler) {
+            // The trap frame holds eip, eflags and, on a ring switch,
+            // the user stack; the scratch registers of the interrupted
+            // context are not saved by the machine, so the handler
+            // saves them itself (AGENTS.md section 4.3).
+            emit("push eax", function.getLine());
+            emit("push ecx", function.getLine());
+            emit("push edx", function.getLine());
+        }
         emit("push ebp", function.getLine());
         emit("mov ebp, esp", function.getLine());
         parameters.clear();
@@ -199,7 +240,19 @@ public final class SyscCodeGenerator {
     private void emitEpilogue(int sourceLine) {
         emit("mov esp, ebp", sourceLine);
         emit("pop ebp", sourceLine);
-        emit("ret", sourceLine);
+        if (currentFunctionIsHandler) {
+            // Undo the register saves, then return through the trap
+            // frame; iret restores eflags and eip and, on a ring
+            // switch, the user stack. The machine's iret adjusts esp
+            // past the frame, which discards an exception error code
+            // as well (AGENTS.md section 4.3).
+            emit("pop edx", sourceLine);
+            emit("pop ecx", sourceLine);
+            emit("pop eax", sourceLine);
+            emit("iret", sourceLine);
+        } else {
+            emit("ret", sourceLine);
+        }
     }
 
     /** Counts every local declaration in a statement tree. */

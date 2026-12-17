@@ -278,8 +278,15 @@ public final class Assembler {
     // ------------------------------------------------------------------
 
     private static final class Layout {
-        int textCounter = -1;
-        int dataCounter = -1;
+        /**
+         * The location counters start unset; a negative value alone
+         * cannot be the sentinel, because kernel addresses such as
+         * 0xE0000000 are negative ints.
+         */
+        int textCounter;
+        boolean textCounterSet;
+        int dataCounter;
+        boolean dataCounterSet;
         int dataBase = -1;
         int textEnd = DEFAULT_TEXT_VA;
         final Map<String, Integer> symbols = new HashMap<>();
@@ -294,8 +301,9 @@ public final class Assembler {
         for (RawLine line : raw) {
             if (line.keyword == null) {
                 if (line.label != null && section.equals(".text")) {
-                    if (layout.textCounter < 0) {
+                    if (!layout.textCounterSet) {
                         layout.textCounter = DEFAULT_TEXT_VA;
+                        layout.textCounterSet = true;
                     }
                     define(line.label, layout.textCounter, line.number, layout);
                 }
@@ -308,18 +316,19 @@ public final class Assembler {
             if (!section.equals(".text")) {
                 continue;
             }
-            if (layout.textCounter < 0) {
+            if (!layout.textCounterSet) {
                 layout.textCounter = DEFAULT_TEXT_VA;
+                layout.textCounterSet = true;
             }
             if (line.label != null) {
                 define(line.label, layout.textCounter, line.number, layout);
             }
             advance(line, layout, true);
-            if (layout.textCounter > layout.textEnd) {
+            if (Integer.compareUnsigned(layout.textCounter, layout.textEnd) > 0) {
                 layout.textEnd = layout.textCounter;
             }
         }
-        layout.dataBase = (layout.textEnd + PAGE - 1) / PAGE * PAGE;
+        layout.dataBase = pageAlignUp(layout.textEnd);
     }
 
     private void assignDataAddresses(List<RawLine> raw, Layout layout)
@@ -328,8 +337,9 @@ public final class Assembler {
         for (RawLine line : raw) {
             if (line.keyword == null) {
                 if (line.label != null && section.equals(".data")) {
-                    if (layout.dataCounter < 0) {
+                    if (!layout.dataCounterSet) {
                         layout.dataCounter = layout.dataBase;
+                        layout.dataCounterSet = true;
                     }
                     define(line.label, layout.dataCounter, line.number, layout);
                 }
@@ -342,8 +352,9 @@ public final class Assembler {
             if (!section.equals(".data")) {
                 continue;
             }
-            if (layout.dataCounter < 0) {
+            if (!layout.dataCounterSet) {
                 layout.dataCounter = layout.dataBase;
+                layout.dataCounterSet = true;
             }
             if (line.label != null) {
                 define(line.label, layout.dataCounter, line.number, layout);
@@ -352,20 +363,41 @@ public final class Assembler {
         }
     }
 
+    /**
+     * Aligns an address up to a page boundary, treating the address as
+     * unsigned 32-bit: kernel addresses such as 0xE0000000 parse to a
+     * negative {@code int}, and signed division would round the wrong
+     * way.
+     */
+    private static int pageAlignUp(int address) {
+        long end = address & 0xFFFFFFFFL;
+        return (int) ((end + PAGE - 1) / PAGE * PAGE);
+    }
+
     /** Moves the location counter of the current section past one line. */
     private void advance(RawLine line, Layout layout, boolean text)
             throws AssemblerException {
         if (line.keyword.equals("org")) {
-            int value = evalTokens(line.operands.get(0), layout, true);
-            if (value < 0) {
-                throw new AssemblerException(line.number,
-                        AssemblerException.Reason.INVALID_DIRECTIVE,
-                        "org needs a non-negative address");
+            List<Token> operand = line.operands.get(0);
+            int value;
+            if (operand.size() == 1 && operand.get(0).kind == KIND_NUMBER) {
+                // A single literal names any 32-bit address; kernel
+                // addresses such as 0xE0000000 parse to a negative int.
+                value = operand.get(0).value;
+            } else {
+                value = evalTokens(operand, layout, true);
+                if (value < 0) {
+                    throw new AssemblerException(line.number,
+                            AssemblerException.Reason.INVALID_DIRECTIVE,
+                            "org needs a non-negative address");
+                }
             }
             if (text) {
                 layout.textCounter = value;
+                layout.textCounterSet = true;
             } else {
                 layout.dataCounter = value;
+                layout.dataCounterSet = true;
             }
         } else if (line.keyword.equals("db") || line.keyword.equals("dw")
                 || line.keyword.equals("dd")) {
@@ -555,8 +587,14 @@ public final class Assembler {
     private static final class ByteSegment {
         final String name;
         final int flags;
-        int base = -1;
-        int maxUsed = -1;
+        int base;
+        boolean baseSet;
+        /**
+         * Starts at the lowest possible value so that the first write
+         * wins even at kernel addresses, which parse to a negative
+         * {@code int}.
+         */
+        int maxUsed = Integer.MIN_VALUE;
         byte[] bytes = new byte[64];
 
         ByteSegment(String name, int flags) {
@@ -566,8 +604,9 @@ public final class Assembler {
 
         void put(int virtualAddress, byte[] data, int lineNumber)
                 throws AssemblerException {
-            if (base < 0) {
+            if (!baseSet) {
                 base = virtualAddress;
+                baseSet = true;
             }
             if (virtualAddress < base) {
                 throw new AssemblerException(lineNumber,
@@ -587,7 +626,7 @@ public final class Assembler {
         }
 
         Segment finish() {
-            if (base < 0) {
+            if (!baseSet) {
                 return new Segment(name, 0, flags, new byte[0]);
             }
             return new Segment(name, base, flags, Arrays.copyOf(bytes, maxUsed - base));

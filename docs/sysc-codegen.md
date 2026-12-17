@@ -103,3 +103,50 @@ passing that address to a syscall means dereferencing the global:
 Every generated instruction line carries a `; sysc <line>` comment
 with the one-based SysC source line, so the symbolic listing of the
 assembler (T4.1) shows the origin of each instruction.
+
+## 10. Kernel modules (T6.5)
+
+`generate(unit, false)` produces a kernel module: no `_start`, no
+`main` check, and `__kernel`/`__interrupt` functions are allowed
+(they are rejected in user-program mode).
+
+**Layout.** `.text` starts at `KERNEL_MODULE_VA` (0xE0000000) via an
+`org` directive; the region sits above the largest kernel direct map
+(0xC0000000 + 256 MiB = 0xD0000000) and below the MMIO pages
+(0xF0000000), so module code and data never alias machine
+infrastructure. `.data` follows at the next page boundary, as for user
+programs.
+
+**`__kernel` functions** are ordinary functions (`ret` epilogue).
+
+**`__interrupt(n)` functions** are handlers. On delivery the machine
+pushes the trap frame (on a ring switch: `ss`, user stack, `eflags`,
+`cs`, `eip`; otherwise `eflags`, `cs`, `eip`; exceptions 8, 13 and 14
+push an error code innermost) and jumps to the handler in ring 0 with
+IF cleared. The frame does not save general-purpose registers, so the
+handler saves the scratch registers itself: the prologue is
+`push eax; push ecx; push edx` before the usual frame, the epilogue
+`mov esp, ebp; pop ebp; pop edx; pop ecx; pop eax; iret`. `iret`
+restores `eflags`, `eip` and, on a ring switch, the user stack; its
+stack adjustment past the frame discards an error code as well, so the
+handler never removes it by hand.
+
+**Installation.** Three steps after `Loader.load(program)`:
+
+1. `Loader.loadKernelModule(program)` copies the segments into fresh
+   frames and maps them at their virtual addresses with kernel
+   permissions in the shared tables; page tables created for the
+   module are linked into the directories of the processes that
+   already exist, and into every future process.
+2. `SyscKernelModules.installInterruptHandlers(loader, unit, program)`
+   resolves every `__interrupt(n)` function to its label address and
+   marks the IDT entry (8 bytes: handler address; flags with bit 0
+   present and bits 1 to 2 DPL, here 0) through
+   `Loader.setIdtHandler(vector, address, dpl)`.
+3. The machine dispatches: a present IDT entry wins over a Java
+   handler, a Java handler wins over #GP (AGENTS.md section 3.3).
+
+A SysC timer handler that replaces the Java handler also takes over
+the duties the Java handler had: sleep wakeups and preemption. Until
+the upcalls of task T6.6 restore them, such a module must not run
+programs that rely on `sleep` or on round-robin preemption.

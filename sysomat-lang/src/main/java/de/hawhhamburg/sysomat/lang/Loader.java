@@ -26,7 +26,9 @@ import de.hawhhamburg.sysomat.machine.mmu.Mmu;
 import de.hawhhamburg.sysomat.machine.mmu.MmuBus;
 import de.hawhhamburg.sysomat.scheduler.RoundRobinScheduler;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The loader of task T4.2 (AGENTS.md section 4.4): it takes loaded
@@ -95,6 +97,8 @@ public class Loader {
     private static final int FIRST_FRAME = 0x2000;
     /** The loader needs room for page tables, stacks and the direct map. */
     private static final int MIN_RAM_SIZE = 1024 * 1024;
+    /** The first MMIO page: nothing of a kernel module may reach it. */
+    private static final int MMIO_BASE = 0xF0000000;
 
     private final PhysicalMemory memory;
     private final DeviceSpace deviceSpace;
@@ -260,6 +264,90 @@ public class Loader {
         buildingTables = null;
         buildingDirectory = -1;
         return process;
+    }
+
+    /**
+     * Maps a kernel module (task T6.5): every segment is copied into
+     * fresh physical frames and mapped at its own virtual address with
+     * kernel permissions (present, writable, never user). The module
+     * must live in kernel space and may not overlap the kernel direct
+     * map or the MMIO pages; the SysC generator places modules at
+     * {@code SyscCodeGenerator.KERNEL_MODULE_VA}. The mappings land in
+     * the shared tables, so every process directory sees them and
+     * ring-0 code reaches the module from any process context.
+     *
+     * <p>Call after {@link #load(Program)}: loading rebuilds the
+     * machine and drops the mappings. The module's interrupt handlers
+     * take effect once {@link #setIdtHandler(int, int, int)} marks
+     * their vectors.</p>
+     *
+     * @param module the assembled kernel module, not {@code null}
+     * @throws IllegalArgumentException if the module has no segments or
+     *         a segment leaves kernel space or overlaps the direct map
+     *         or MMIO
+     */
+    public void loadKernelModule(Program module) {
+        if (module == null) {
+            throw new IllegalArgumentException("module must not be null");
+        }
+        if (module.getSegments().isEmpty()) {
+            throw new IllegalArgumentException("module has no segments");
+        }
+        Set<Integer> knownDirectories = new HashSet<>(sharedTables.keySet());
+        buildingTables = sharedTables;
+        buildingDirectory = -1;
+        for (Segment segment : module.getSegments()) {
+            mapKernelSegment(segment);
+        }
+        buildingTables = null;
+        // Mapping may have created page tables; the directories of the
+        // processes that already exist must link them, or they would
+        // never see the module.
+        for (Map.Entry<Integer, Integer> entry : sharedTables.entrySet()) {
+            if (knownDirectories.contains(entry.getKey())) {
+                continue;
+            }
+            for (Process process : kernel.getTable().getAll()) {
+                int directory = process.getContext().getCr3();
+                memory.writeWord(directory + entry.getKey() * 4,
+                        entry.getValue() | Mmu.ENTRY_PRESENT);
+            }
+        }
+    }
+
+    /**
+     * Marks an IDT entry present (task T6.5): the vector now delivers
+     * to {@code handlerAddress} as a guest handler, ahead of any Java
+     * handler registered on the CPU (AGENTS.md section 3.3). The entry
+     * is 8 bytes: the handler address and the flags (bit 0 present,
+     * bits 1 to 2 DPL). Device interrupts and exceptions ignore the
+     * DPL; only {@code int} from ring 3 checks it.
+     *
+     * <p>Call after {@link #load(Program)}: loading rebuilds the
+     * machine and clears the IDT frame.</p>
+     *
+     * @param vector         the interrupt vector, 0 to 255
+     * @param handlerAddress the guest handler's virtual address
+     * @param dpl            the entry's DPL, 0 to 3
+     * @throws IllegalArgumentException if the vector or the DPL is out
+     *         of range, or the machine is not loaded
+     */
+    public void setIdtHandler(int vector, int handlerAddress, int dpl) {
+        if (vector < 0 || vector > 255) {
+            throw new IllegalArgumentException(
+                    "interrupt vector out of range: " + vector);
+        }
+        if (dpl < 0 || dpl > 3) {
+            throw new IllegalArgumentException("dpl out of range: " + dpl);
+        }
+        if (idtFrame < 0) {
+            throw new IllegalStateException(
+                    "the machine is not loaded; call load() first");
+        }
+        int entry = idtFrame + vector * 8;
+        memory.writeWord(entry, handlerAddress);
+        // Bit 0 present, bits 1 to 2 the DPL (AGENTS.md section 4.3).
+        memory.writeWord(entry + 4, 1 | (dpl << 1));
     }
 
     // --- accessors ---------------------------------------------------
@@ -449,6 +537,15 @@ public class Loader {
     }
 
     private void mapSegment(Segment segment) {
+        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_US;
+        if ((segment.getFlags() & Segment.FLAG_WRITABLE) != 0) {
+            permissions |= Mmu.ENTRY_RW;
+        }
+        mapSegmentAt(segment, permissions);
+    }
+
+    /** Copies a segment into fresh frames and maps it at its virtual address. */
+    private void mapSegmentAt(Segment segment, int permissions) {
         int virtual = segment.getVirtualAddress();
         int size = segment.getSize();
         byte[] data = segment.getData();
@@ -461,10 +558,6 @@ public class Loader {
         int frameBase = allocator.allocatePages(pages);
         for (int i = 0; i < size; i++) {
             memory.writeByte(frameBase + offsetInPage + i, data[i] & 0xFF);
-        }
-        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_US;
-        if ((segment.getFlags() & Segment.FLAG_WRITABLE) != 0) {
-            permissions |= Mmu.ENTRY_RW;
         }
         for (int page = 0; page < pages; page++) {
             mapPage(pageStart + page * Mmu.PAGE_SIZE,
@@ -502,6 +595,29 @@ public class Loader {
     private int mapKernelStack() {
         int frameBase = allocator.allocatePages(kernelStackPages);
         return KERNEL_MAP_VA + frameBase + kernelStackPages * Mmu.PAGE_SIZE;
+    }
+
+    /**
+     * Maps one segment of a kernel module with kernel permissions; the
+     * segment must stay in kernel space and clear the direct map and
+     * the MMIO pages, so it cannot alias machine infrastructure.
+     */
+    private void mapKernelSegment(Segment segment) {
+        int virtual = segment.getVirtualAddress();
+        int size = Math.max(segment.getSize(), 1);
+        // Addresses are 32-bit patterns: kernel addresses such as
+        // 0xE0000000 are negative ints, so the ranges compare as longs.
+        long v = virtual & 0xFFFFFFFFL;
+        long end = v + size;
+        long kernelMap = KERNEL_MAP_VA & 0xFFFFFFFFL;
+        if (v < kernelMap || end > (MMIO_BASE & 0xFFFFFFFFL)
+                || (v < kernelMap + ramSize && end > kernelMap)) {
+            throw new IllegalArgumentException(String.format(
+                    "kernel module segment 0x%08X..0x%08X leaves kernel"
+                            + " space or overlaps the direct map or MMIO",
+                    virtual, virtual + size));
+        }
+        mapSegmentAt(segment, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
     }
 
     private void establishSystemState() {

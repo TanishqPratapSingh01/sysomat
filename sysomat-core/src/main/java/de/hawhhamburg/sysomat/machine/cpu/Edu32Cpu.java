@@ -1003,10 +1003,15 @@ public class Edu32Cpu implements Cpu {
                             + Integer.toHexString(cs));
         }
         writeRegister(RegisterId.EFLAGS, eflags);
-        registers.setCpl(newCpl);
         if (newCpl == 3) {
-            writeRegister(RegisterId.ESP, readMem(esp + 12, 4));
+            // Read the saved user stack before the ring switch: the
+            // frame lives on the kernel stack, which ring 3 cannot
+            // access (task T6.5 exposed this ordering).
+            int savedUserEsp = readMem(esp + 12, 4);
+            registers.setCpl(newCpl);
+            writeRegister(RegisterId.ESP, savedUserEsp);
         } else {
+            registers.setCpl(newCpl);
             writeRegister(RegisterId.ESP, esp + 12);
         }
         if (pendingCrashAfterIret) {
