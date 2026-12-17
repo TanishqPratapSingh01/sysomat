@@ -177,8 +177,11 @@ class PagingSwapGoldenTest extends GoldenTestBase {
         cpu.step();
         cpu.step();
         assertEquals(0x1234, cpu.getRegisters().getEax(), "no data loss");
-        assertEquals(0x7000, handler.getFrameOf(DATA0_P),
-                "the evicted frame was reused");
+        // Page 2 had taken the frame page 0 left behind, so this reload
+        // evicts page 1 and reuses its frame; the pool must not hand
+        // out the frame page 2 occupies (see TASKS.md, T6.6).
+        assertEquals(0x8000, handler.getFrameOf(DATA0_P),
+                "the frame of the page evicted for this reload was reused");
 
         // The swap storage holds exactly what was written.
         assertEquals(SwapDevice.STATUS_OK, swap.pageIn(0, 0x9000));

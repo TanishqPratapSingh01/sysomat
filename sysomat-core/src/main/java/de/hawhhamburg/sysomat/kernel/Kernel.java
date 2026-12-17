@@ -10,8 +10,10 @@
  */
 package de.hawhhamburg.sysomat.kernel;
 
+import de.hawhhamburg.sysomat.machine.EventLog;
 import de.hawhhamburg.sysomat.machine.MemoryRangeException;
 import de.hawhhamburg.sysomat.machine.PhysicalMemory;
+import de.hawhhamburg.sysomat.machine.cpu.CpuState;
 import de.hawhhamburg.sysomat.machine.cpu.Edu32Cpu;
 import de.hawhhamburg.sysomat.machine.cpu.InterruptHandler;
 import de.hawhhamburg.sysomat.machine.cpu.PageFaultException;
@@ -67,8 +69,19 @@ import java.util.List;
  * injected {@link Scheduler} (task T5.3: the timer period is the
  * round-robin quantum), and the {@link ProcessTimingTracker} records
  * waiting, running and sojourn times in logical time.</p>
+ *
+ * <p>Parts of the operating system can be replaced by guest code
+ * (AGENTS.md section 3.3, task T6.6): the kernel implements the
+ * {@link UpcallGateway} and runs a SysC {@code sched_pick} or
+ * {@code page_victim} function in ring 0 with interrupts disabled and a
+ * bounded instruction budget; an invalid result, an exception or a
+ * budget overrun falls back to the Java strategy and is reported to the
+ * {@link EventLog} set through {@link #setEventLog}. A guest page-fault
+ * handler replaces the Java one through its IDT entry; the Java
+ * {@link PageFaultHandler} set through {@link #setPageFaultHandler}
+ * serves vector 14 while no guest handler is present.</p>
  */
-public class Kernel {
+public class Kernel implements UpcallGateway {
 
     /** The software-interrupt vector a user program uses for syscalls. */
     public static final int SYSCALL_VECTOR = 0x80;
@@ -94,8 +107,39 @@ public class Kernel {
     private final Tlb tlb;
     private final BootInfo bootInfo;
     private final ProcessTable table;
-    private final Scheduler scheduler;
+    private Scheduler scheduler;
     private final ProcessTimingTracker timing = new ProcessTimingTracker();
+
+    /**
+     * The instruction budget of one guest upcall (AGENTS.md section
+     * 3.3, task T6.6): the guest function must return within it, or the
+     * upcall fails with {@link UpcallFailedException.Reason#BUDGET_EXCEEDED}
+     * and the Java strategy decides.
+     */
+    public static final int UPCALL_BUDGET = 100_000;
+
+    /**
+     * The sentinel return address of an upcall: the runner pushes it as
+     * the return address and stops when the guest function rets to it.
+     * Address 0 is never mapped, so a guest that transfers control
+     * there by accident stops the upcall instead of executing garbage.
+     */
+    private static final int UPCALL_SENTINEL = 0;
+
+    /** The optional Java page-fault strategy for vector 14 (T6.6). */
+    private PageFaultHandler pageFaultHandler;
+    /** The optional run-protocol sink for kernel events (T6.6). */
+    private EventLog eventLog;
+    /** The single Java fault-handler instance (vectors 0, 6, 13, 14). */
+    private final InterruptHandler faultHandler;
+    /** The vector a masked exception vector delivered during an upcall. */
+    private int upcallFaultVector = -1;
+    /** Records an exception delivered during an upcall (T6.6). */
+    private final InterruptHandler upcallFaultRecorder =
+            (vector, frame, regs) -> upcallFaultVector = vector;
+    /** The scratch page the upcall arrays live on; {@code -1} when unset. */
+    private int upcallScratchVa = -1;
+    private int upcallScratchPhys = -1;
 
     /**
      * Creates the kernel, writes the boot-info header and clears the
@@ -136,6 +180,7 @@ public class Kernel {
         this.bootInfo = new BootInfo(memory);
         this.bootInfo.writeHeader(poolStart, poolSize, swapSlots, maxProcesses);
         this.table = new ProcessTable(maxProcesses);
+        this.faultHandler = this::onFaultDispatch;
     }
 
     /**
@@ -277,10 +322,14 @@ public class Kernel {
     /**
      * @return the Java handler for the fault vectors {0, 6, 13, 14}: a
      *         fault from ring 3 ends the current process with a visible
-     *         cause; a fault from ring 0 is a kernel bug
+     *         cause; a fault from ring 0 is a kernel bug. When a
+     *         {@link PageFaultHandler} is set ({@link
+     *         #setPageFaultHandler}), a page fault from ring 3 goes to
+     *         it first and only an unserved fault ends the process
+     *         (AGENTS.md section 3.3, task T6.6)
      */
     public InterruptHandler createFaultHandler() {
-        return (vector, frame, regs) -> onFault(vector, frame);
+        return faultHandler;
     }
 
     // --- syscall dispatch (AGENTS.md 4.6) ------------------------------
@@ -378,6 +427,50 @@ public class Kernel {
         Process next = pickNext(running);
         if (next != null && next != running) {
             switchTo(next, frame);
+        }
+    }
+
+    /**
+     * The fault dispatch of {@link #createFaultHandler()}: a page fault
+     * from ring 3 goes to the Java {@link PageFaultHandler} first when
+     * one is set (AGENTS.md section 3.3, task T6.6); the machine retries
+     * the faulting instruction once the handler served the fault. An
+     * unserved fault ends the process with the typed cause as its exit
+     * code ({@link UnservedPageFaultException.Cause#ordinal()}) and
+     * vector 14. Every other fault keeps the old behaviour.
+     */
+    private void onFaultDispatch(int vector, TrapFrame frame,
+            Registers regs) {
+        if (vector == PageFaultHandler.PAGE_FAULT_VECTOR
+                && pageFaultHandler != null && frame.isRingSwitch()) {
+            try {
+                pageFaultHandler.handle(vector, frame, regs);
+                reportVictimFallback();
+                return;
+            } catch (UnservedPageFaultException e) {
+                Process current = table.getRunning();
+                if (current != null) {
+                    terminate(current, e.getReason().ordinal(), vector);
+                }
+                reportVictimFallback();
+                dispatchNext(frame);
+                return;
+            }
+        }
+        onFault(vector, frame);
+    }
+
+    /**
+     * Reports the victim-selection fallback of the page-fault handler,
+     * when its guest selector failed during the last fault (task T6.6).
+     */
+    private void reportVictimFallback() {
+        if (pageFaultHandler == null) {
+            return;
+        }
+        String reason = pageFaultHandler.takeLastVictimFallback();
+        if (reason != null) {
+            reportUpcallFallback(reason);
         }
     }
 
@@ -487,6 +580,296 @@ public class Kernel {
     /** @return the per-process timing records in logical time */
     public ProcessTimingTracker getTimingTracker() {
         return timing;
+    }
+
+    // --- guest upcalls (AGENTS.md 3.3, task T6.6) -----------------------
+
+    /**
+     * Sets the Java page-fault strategy for vector 14: a page fault
+     * from ring 3 goes to it before the kernel ends the process (see
+     * {@link #onFaultDispatch}). {@code null} keeps the old behaviour,
+     * where every ring-3 fault ends the process.
+     *
+     * @param pageFaultHandler the strategy, or {@code null}
+     */
+    public void setPageFaultHandler(PageFaultHandler pageFaultHandler) {
+        this.pageFaultHandler = pageFaultHandler;
+    }
+
+    /**
+     * Sets the run-protocol log the kernel reports its upcall fallbacks
+     * to (AGENTS.md sections 3.3 and 6): every fallback to the Java
+     * strategy joins the event record with the current logical time.
+     * {@code null} keeps the decisions unreported.
+     *
+     * @param eventLog the log, or {@code null}
+     */
+    public void setEventLog(EventLog eventLog) {
+        this.eventLog = eventLog;
+    }
+
+    /**
+     * Replaces the scheduling policy (task T6.6: a {@link GuestScheduler}
+     * takes over once the guest module is loaded). The loader calls
+     * this before the first dispatch; a later switch takes effect with
+     * the next decision.
+     *
+     * @param scheduler the new policy, not {@code null}
+     * @throws IllegalArgumentException if the policy is {@code null}
+     */
+    public void setScheduler(Scheduler scheduler) {
+        if (scheduler == null) {
+            throw new IllegalArgumentException(
+                    "scheduler must not be null");
+        }
+        this.scheduler = scheduler;
+    }
+
+    /**
+     * Sets the scratch page the upcall runner lays the argument arrays
+     * on (task T6.6). The arrays must not live on the kernel stack:
+     * the guest function's own frame grows towards them. The page is
+     * kernel-only (the direct map); the guest reads the arrays through
+     * the pointers the runner passes as arguments. The loader allocates
+     * the page when it builds the machine and calls this once per load.
+     *
+     * @param virtualAddress  the page's virtual address (direct map)
+     * @param physicalAddress the page's physical address
+     * @throws IllegalArgumentException if the addresses are not page
+     *         aligned
+     */
+    public void setUpcallScratchPage(int virtualAddress,
+            int physicalAddress) {
+        if ((virtualAddress & 0xFFF) != 0 || (physicalAddress & 0xFFF) != 0) {
+            throw new IllegalArgumentException(
+                    "scratch page addresses must be page aligned");
+        }
+        this.upcallScratchVa = virtualAddress;
+        this.upcallScratchPhys = physicalAddress;
+    }
+
+    @Override
+    public int schedPick(int functionAddress, int currentPid,
+            int[] readyPids) throws UpcallFailedException {
+        int[] argValues = {currentPid, 0, readyPids.length};
+        int[] argArrayRefs = {-1, 0, -1};
+        int[][] arrays = {readyPids};
+        return runUpcall(functionAddress, argValues, argArrayRefs, arrays,
+                UPCALL_BUDGET);
+    }
+
+    @Override
+    public int pageVictim(int functionAddress, int[] page, int[] loadedAt,
+            int[] lastAccess, int[] accessed) throws UpcallFailedException {
+        int[] argValues = {page.length, 0, 0, 0, 0};
+        int[] argArrayRefs = {-1, 0, 1, 2, 3};
+        int[][] arrays = {page, loadedAt, lastAccess, accessed};
+        return runUpcall(functionAddress, argValues, argArrayRefs, arrays,
+                UPCALL_BUDGET);
+    }
+
+    @Override
+    public void reportUpcallFallback(String reason) {
+        if (eventLog != null) {
+            eventLog.recordExternal("upcall fallback: " + reason);
+        }
+    }
+
+    /**
+     * Runs one guest kernel function (AGENTS.md section 3.3): in ring 0
+     * with interrupts disabled, on the interrupted kernel stack — the
+     * arguments and the sentinel return address are pushed below the
+     * live {@code esp}, so the trap frame of the delivery stays intact
+     * above it — with the exception vectors {0, 6, 13, 14} masked, so a
+     * fault inside the guest can never reach a guest handler (that
+     * would recurse) and always becomes a {@link UpcallFailedException}
+     * instead. The interrupted register file is saved and restored on
+     * every path; the function's result is its {@code eax} when it rets
+     * to the sentinel within the budget.
+     *
+     * <p>The machine state stays consistent for the Java fallback: a
+     * failed upcall leaves the register file, the stack and the IDT
+     * exactly as the runner found them. Guest code that corrupts memory
+     * beyond its frame is the documented protection scope of section
+     * 3.3: the machine then behaves visibly wrong, the Java application
+     * never crashes.</p>
+     */
+    private int runUpcall(int functionAddress, int[] argValues,
+            int[] argArrayRefs, int[][] arrays, int budget)
+            throws UpcallFailedException {
+        if (upcallScratchPhys < 0) {
+            throw new UpcallFailedException(
+                    UpcallFailedException.Reason.NO_SCRATCH);
+        }
+        int arrayInts = 0;
+        for (int[] array : arrays) {
+            arrayInts += array.length;
+        }
+        if (4 * arrayInts > Mmu.PAGE_SIZE) {
+            throw new UpcallFailedException(
+                    UpcallFailedException.Reason.STACK_SPACE);
+        }
+        UpcallMask mask = maskFaultVectors();
+        int savedEax = registers.getEax();
+        int savedEbx = registers.getEbx();
+        int savedEcx = registers.getEcx();
+        int savedEdx = registers.getEdx();
+        int savedEbp = registers.getEbp();
+        int savedEsp = registers.getEsp();
+        int savedEip = registers.getEip();
+        int savedEflags = registers.getEflags();
+        int savedCr0 = registers.getCr0();
+        int savedCr2 = registers.getCr2();
+        int savedCr3 = registers.getCr3();
+        int savedKsp = registers.getKsp();
+        int savedIdtr = registers.getIdtr();
+        int savedCpl = registers.getCpl();
+        try {
+            // The arrays live on the scratch page, one after another.
+            int[] arrayOffsets = new int[arrays.length];
+            int offset = 0;
+            for (int k = 0; k < arrays.length; k++) {
+                arrayOffsets[k] = offset;
+                for (int i = 0; i < arrays[k].length; i++) {
+                    memory.writeWord(
+                            upcallScratchPhys + 4 * (offset + i),
+                            arrays[k][i]);
+                }
+                offset += arrays[k].length;
+            }
+            // The arguments and the sentinel go on the kernel stack,
+            // below the trap frame of the interrupted delivery.
+            int esp0 = registers.getEsp();
+            int physEsp0;
+            try {
+                physEsp0 = mmu.translateAddress(esp0, 0,
+                        registers.getCr3(), true);
+            } catch (PageFaultException | MemoryRangeException e) {
+                throw new UpcallFailedException(
+                        UpcallFailedException.Reason.KERNEL_STACK);
+            }
+            int sp = esp0;
+            for (int i = argValues.length - 1; i >= 0; i--) {
+                int value = argValues[i];
+                if (argArrayRefs[i] >= 0) {
+                    value = upcallScratchVa + arrayOffsets[argArrayRefs[i]];
+                }
+                sp -= 4;
+                memory.writeWord(physEsp0 + (sp - esp0), value);
+            }
+            sp -= 4;
+            memory.writeWord(physEsp0 + (sp - esp0), UPCALL_SENTINEL);
+            registers.setEsp(sp);
+            registers.setEip(functionAddress);
+            registers.setFlag(Registers.FLAG_IF, false);
+            upcallFaultVector = -1;
+            for (int steps = 0; steps < budget; steps++) {
+                cpu.step();
+                if (upcallFaultVector >= 0) {
+                    throw new UpcallFailedException(
+                            UpcallFailedException.Reason.GUEST_EXCEPTION,
+                            upcallFaultVector);
+                }
+                if (registers.getEip() == UPCALL_SENTINEL) {
+                    return registers.getEax();
+                }
+                CpuState state = cpu.getState();
+                if (state == CpuState.CRASHED || state == CpuState.STOPPED) {
+                    throw new UpcallFailedException(
+                            UpcallFailedException.Reason.MACHINE_STOPPED);
+                }
+            }
+            throw new UpcallFailedException(
+                    UpcallFailedException.Reason.BUDGET_EXCEEDED);
+        } finally {
+            registers.setEax(savedEax);
+            registers.setEbx(savedEbx);
+            registers.setEcx(savedEcx);
+            registers.setEdx(savedEdx);
+            registers.setEbp(savedEbp);
+            registers.setEsp(savedEsp);
+            registers.setEip(savedEip);
+            registers.setEflags(savedEflags);
+            registers.setCr0(savedCr0);
+            registers.setCr2(savedCr2);
+            registers.setCr3(savedCr3);
+            registers.setKsp(savedKsp);
+            registers.setIdtr(savedIdtr);
+            registers.setCpl(savedCpl);
+            unmaskFaultVectors(mask);
+        }
+    }
+
+    /**
+     * Masks the exception vectors {0, 6, 13, 14} for the duration of an
+     * upcall: the IDT entries lose their present bit and the Java
+     * handlers become recorders, so an exception inside the guest is
+     * observed by the runner instead of being delivered somewhere.
+     *
+     * @return what was masked, for {@link #unmaskFaultVectors}
+     * @throws UpcallFailedException with {@code MASKING_FAILED} when an
+     *         IDT entry cannot be read; the partial masking is undone
+     */
+    private UpcallMask maskFaultVectors() throws UpcallFailedException {
+        UpcallMask mask = new UpcallMask();
+        try {
+            for (int i = 0; i < FAULT_VECTORS.length; i++) {
+                int vector = FAULT_VECTORS[i];
+                int entryPhys = mmu.translateAddress(
+                        registers.getIdtr() + vector * 8, 0,
+                        registers.getCr3(), true);
+                mask.savedIdtWords[i] = memory.readWord(entryPhys);
+                if ((mask.savedIdtWords[i] & 1) != 0) {
+                    mask.idtMasked[i] = true;
+                    memory.writeWord(entryPhys, 0);
+                }
+                try {
+                    cpu.unregisterInterruptHandler(vector);
+                    mask.hadJavaHandler[i] = true;
+                } catch (IllegalArgumentException notRegistered) {
+                    mask.hadJavaHandler[i] = false;
+                }
+                cpu.registerInterruptHandler(vector, 0, upcallFaultRecorder);
+            }
+            return mask;
+        } catch (PageFaultException | MemoryRangeException e) {
+            unmaskFaultVectors(mask);
+            throw new UpcallFailedException(
+                    UpcallFailedException.Reason.MASKING_FAILED);
+        }
+    }
+
+    /** Restores what {@link #maskFaultVectors} masked, vector by vector. */
+    private void unmaskFaultVectors(UpcallMask mask) {
+        for (int i = 0; i < FAULT_VECTORS.length; i++) {
+            int vector = FAULT_VECTORS[i];
+            try {
+                cpu.unregisterInterruptHandler(vector);
+            } catch (IllegalArgumentException notRegistered) {
+                // The recorder never reached this vector.
+            }
+            if (mask.hadJavaHandler[i]) {
+                cpu.registerInterruptHandler(vector, 0, faultHandler);
+            }
+            if (mask.idtMasked[i]) {
+                try {
+                    int entryPhys = mmu.translateAddress(
+                            registers.getIdtr() + vector * 8, 0,
+                            registers.getCr3(), true);
+                    memory.writeWord(entryPhys, mask.savedIdtWords[i]);
+                } catch (PageFaultException | MemoryRangeException e) {
+                    // The IDT vanished; the machine is already broken.
+                }
+            }
+        }
+    }
+
+    /** What an upcall masked, per exception vector. */
+    private static final class UpcallMask {
+        private final int[] savedIdtWords = new int[FAULT_VECTORS.length];
+        private final boolean[] idtMasked = new boolean[FAULT_VECTORS.length];
+        private final boolean[] hadJavaHandler =
+                new boolean[FAULT_VECTORS.length];
     }
 
     /**

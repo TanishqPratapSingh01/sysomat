@@ -10,7 +10,9 @@
  */
 package de.hawhhamburg.sysomat.lang;
 
+import de.hawhhamburg.sysomat.kernel.FramePool;
 import de.hawhhamburg.sysomat.kernel.Kernel;
+import de.hawhhamburg.sysomat.kernel.PageFaultHandler;
 import de.hawhhamburg.sysomat.kernel.Process;
 import de.hawhhamburg.sysomat.kernel.ProcessContext;
 import de.hawhhamburg.sysomat.machine.PhysicalMemory;
@@ -66,6 +68,13 @@ import java.util.Set;
  * section 4.6, the timer vector 32 and the fault vectors {0, 6, 13, 14}
  * (DPL 0).</p>
  *
+ * <p>With a frame pool (task T6.6, constructor with
+ * {@code framePoolSize}) the loader also builds the memory-management
+ * side of AGENTS.md section 3.3: the pool sits at the end of the RAM,
+ * writable segments start in the swap and are served by the {@link
+ * PageFaultHandler} through the pool, every other page is pinned, and
+ * the boot-info page reports the pool's geometry to the guest.</p>
+ *
  * <p>This class is headless and uses no forbidden API (AGENTS.md
  * section 3.2); it is part of {@code sysomat-lang} and may be compiled
  * with TeaVM later.</p>
@@ -112,6 +121,23 @@ public class Loader {
     private final int ramSize;
     private final int stackPages;
     private final int kernelStackPages;
+    /**
+     * The size of the managed frame pool in bytes, 0 without a pool
+     * (task T6.6): the pool region sits at the end of the RAM.
+     */
+    private final int framePoolSize;
+    /** The managed frame pool, {@code null} without a pool. */
+    private final FramePool framePool;
+    /**
+     * The Java page-fault strategy of task T6.6, {@code null} without a
+     * pool: it serves the faults on the swapped data pages and evicts
+     * through the pool.
+     */
+    private final PageFaultHandler pageFaultHandler;
+    /** The physical frame of the upcall scratch page, -1 before load. */
+    private int upcallScratchFrame = -1;
+    /** The next free swap slot for the pre-swapped data pages. */
+    private int swapSlotCursor;
 
     private final FrameAllocator allocator =
             new FrameAllocator(FIRST_FRAME, PhysicalMemory.MAX_SIZE);
@@ -159,14 +185,60 @@ public class Loader {
      *                   {@link de.hawhhamburg.sysomat.kernel.BootInfo#MAX_PROCESS_LIMIT}
      */
     public Loader(int ramSize, int swapSlots, int maxProcesses) {
+        this(ramSize, swapSlots, maxProcesses, 0);
+    }
+
+    /**
+     * Builds a loader with a managed frame pool (task T6.6): the top
+     * {@code framePoolSize} bytes of the RAM form the pool the page
+     * fault handler loads and evicts pages from, and the handler serves
+     * the faults on the pre-swapped writable segments. Without a pool
+     * ({@code framePoolSize == 0}) every segment stays mapped and the
+     * machine behaves like before the pool existed.
+     *
+     * <p>The guest page-fault handler of AGENTS.md section 3.3 can
+     * replace the Java strategy once a kernel module provides it; the
+     * boot-info page reports the pool's geometry
+     * ({@link de.hawhhamburg.sysomat.kernel.BootInfo}).</p>
+     *
+     * @param ramSize       the physical RAM size in bytes
+     * @param swapSlots     the number of swap slots of the swap device
+     * @param maxProcesses  the maximum number of processes
+     * @param framePoolSize the pool size in bytes, a non-negative page
+     *                      multiple; the loader keeps at least
+     *                      {@link #MIN_RAM_SIZE} bytes outside the pool
+     * @throws IllegalArgumentException if the RAM size or the pool size
+     *         is unsupported
+     */
+    public Loader(int ramSize, int swapSlots, int maxProcesses,
+            int framePoolSize) {
         if (ramSize < MIN_RAM_SIZE || ramSize > PhysicalMemory.MAX_SIZE) {
             throw new IllegalArgumentException("unsupported RAM size: " + ramSize);
         }
+        if (framePoolSize < 0 || (framePoolSize & Mmu.OFFSET_MASK) != 0) {
+            throw new IllegalArgumentException(
+                    "frame pool size must be a page multiple: " + framePoolSize);
+        }
+        if (framePoolSize > 0 && ramSize - framePoolSize < MIN_RAM_SIZE) {
+            throw new IllegalArgumentException(
+                    "frame pool leaves too little RAM outside: " + framePoolSize);
+        }
+        this.framePoolSize = framePoolSize;
         this.ramSize = ramSize;
         this.stackPages = DEFAULT_STACK_PAGES;
         this.kernelStackPages = DEFAULT_KERNEL_STACK_PAGES;
         this.memory = new PhysicalMemory(ramSize);
-        this.allocator.setLimit(ramSize);
+        int poolStart;
+        int poolBytes;
+        if (framePoolSize > 0) {
+            poolStart = ramSize - framePoolSize;
+            poolBytes = framePoolSize;
+            this.allocator.setLimit(poolStart);
+        } else {
+            poolStart = FIRST_FRAME;
+            poolBytes = ramSize - FIRST_FRAME;
+            this.allocator.setLimit(ramSize);
+        }
         this.deviceSpace = new DeviceSpace();
         this.timer = new TimerDevice();
         this.console = new ConsoleDevice();
@@ -184,8 +256,22 @@ public class Loader {
         this.cpu.setTlb(mmuBus.getMmu().getTlb());
         this.kernel = new Kernel(registers, memory, mmuBus.getMmu(),
                 cpu, console, new RoundRobinScheduler(),
-                FIRST_FRAME, ramSize - FIRST_FRAME,
+                poolStart, poolBytes,
                 swapSlots, maxProcesses);
+        if (framePoolSize > 0) {
+            this.framePool = new FramePool(poolStart,
+                    framePoolSize / Mmu.PAGE_SIZE);
+            this.pageFaultHandler = new PageFaultHandler(deviceBus,
+                    mmuBus.getMmu().getTlb(), swap, framePool);
+            // The handler times the candidates with the machine's
+            // logical time (AGENTS.md section 4.7).
+            this.pageFaultHandler.setClock(cpu::getLogicalTime);
+            mmuBus.getMmu().getTlb().addTlbListener(pageFaultHandler);
+            kernel.setPageFaultHandler(pageFaultHandler);
+        } else {
+            this.framePool = null;
+            this.pageFaultHandler = null;
+        }
     }
 
     /**
@@ -207,9 +293,22 @@ public class Loader {
         allocator.reset();
         sharedTables.clear();
         kernel.reset();
+        swapSlotCursor = 0;
+        if (pageFaultHandler != null) {
+            pageFaultHandler.reset();
+        }
 
         buildSharedMappings();
         Process first = createProcess(program);
+        // The upcall scratch page (task T6.6) takes the next free frame,
+        // after the boot mappings and the first process, so the frames
+        // those already own keep their addresses.
+        upcallScratchFrame = allocator.allocate();
+        for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
+            memory.writeByte(upcallScratchFrame + i, 0);
+        }
+        kernel.setUpcallScratchPage(KERNEL_MAP_VA + upcallScratchFrame,
+                upcallScratchFrame);
         establishSystemState();
         kernel.switchTo(first);
         registerKernelHandlers();
@@ -401,6 +500,27 @@ public class Loader {
         return swap;
     }
 
+    /**
+     * @return the Java page-fault strategy (task T6.6), or {@code null}
+     *         when the loader was built without a frame pool
+     */
+    public PageFaultHandler getPageFaultHandler() {
+        return pageFaultHandler;
+    }
+
+    /**
+     * @return the managed frame pool (task T6.6), or {@code null} when
+     *         the loader was built without a pool
+     */
+    public FramePool getFramePool() {
+        return framePool;
+    }
+
+    /** @return the physical frame of the upcall scratch page, -1 before the first load */
+    public int getUpcallScratchFrame() {
+        return upcallScratchFrame;
+    }
+
     /** @return the virtual address of the IDT */
     public int getIdtVirtual() {
         return IDT_VA;
@@ -529,7 +649,11 @@ public class Loader {
 
     /**
      * Maps every segment of the program at its own virtual address and
-     * copies its data into fresh physical frames.
+     * copies its data into fresh physical frames. With a frame pool
+     * (task T6.6) the writable segments instead start in the swap —
+     * their content is staged into swap slots and their leaves carry
+     * the swapped bit — and every other page is registered as pinned,
+     * so the page fault handler never evicts it.
      */
     private void mapSegments(Program program) {
         if (program.getSegments().isEmpty()) {
@@ -542,23 +666,28 @@ public class Loader {
 
     private void mapSegment(Segment segment) {
         int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_US;
-        if ((segment.getFlags() & Segment.FLAG_WRITABLE) != 0) {
+        boolean writable = (segment.getFlags() & Segment.FLAG_WRITABLE) != 0;
+        if (writable) {
             permissions |= Mmu.ENTRY_RW;
         }
-        mapSegmentAt(segment, permissions);
+        if (pageFaultHandler != null && writable) {
+            mapSwappedSegment(segment, permissions);
+            return;
+        }
+        int frameBase = mapSegmentAt(segment, permissions);
+        if (pageFaultHandler != null) {
+            pinSegmentPages(segment, frameBase, permissions);
+        }
     }
 
     /** Copies a segment into fresh frames and maps it at its virtual address. */
-    private void mapSegmentAt(Segment segment, int permissions) {
+    private int mapSegmentAt(Segment segment, int permissions) {
         int virtual = segment.getVirtualAddress();
         int size = segment.getSize();
         byte[] data = segment.getData();
         int pageStart = virtual & ~Mmu.OFFSET_MASK;
         int offsetInPage = virtual & Mmu.OFFSET_MASK;
-        int pages = (offsetInPage + size + Mmu.PAGE_SIZE - 1) / Mmu.PAGE_SIZE;
-        if (pages == 0) {
-            pages = 1;
-        }
+        int pages = segmentPages(segment);
         int frameBase = allocator.allocatePages(pages);
         for (int i = 0; i < size; i++) {
             memory.writeByte(frameBase + offsetInPage + i, data[i] & 0xFF);
@@ -567,14 +696,102 @@ public class Loader {
             mapPage(pageStart + page * Mmu.PAGE_SIZE,
                     frameBase + page * Mmu.PAGE_SIZE, permissions);
         }
+        return frameBase;
+    }
+
+    /**
+     * Maps a segment as pre-swapped (task T6.6): every page's content
+     * is staged into a fresh swap slot and its leaf entry carries the
+     * swapped bit and the slot (AGENTS.md section 4.4), so the first
+     * access faults and the page fault handler loads the page through
+     * the frame pool. The staging frames come from the pool and go
+     * back to it right away.
+     */
+    private void mapSwappedSegment(Segment segment, int permissions) {
+        int virtual = segment.getVirtualAddress();
+        int size = segment.getSize();
+        byte[] data = segment.getData();
+        int pageStart = virtual & ~Mmu.OFFSET_MASK;
+        int offsetInPage = virtual & Mmu.OFFSET_MASK;
+        int pages = segmentPages(segment);
+        for (int page = 0; page < pages; page++) {
+            int frame = framePool.acquire();
+            if (frame < 0) {
+                throw new IllegalStateException(
+                        "frame pool exhausted while staging segment data");
+            }
+            for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
+                memory.writeByte(frame + i, 0);
+            }
+            for (int i = 0; i < size; i++) {
+                if (((offsetInPage + i) >>> 12) == page) {
+                    memory.writeByte(
+                            frame + ((offsetInPage + i) & Mmu.OFFSET_MASK),
+                            data[i] & 0xFF);
+                }
+            }
+            int slot = nextSwapSlot();
+            int status = swap.pageOut(slot, frame);
+            if (status != SwapDevice.STATUS_OK) {
+                throw new IllegalStateException(
+                        "page out failed with swap status " + status);
+            }
+            framePool.release(frame);
+            int virtualPage = (pageStart >>> 12) + page;
+            // The swapped leaf: P=0, bit 9 swapped, bits 31-12 the slot.
+            mapSwappedPage(pageStart + page * Mmu.PAGE_SIZE, slot,
+                    permissions);
+            pageFaultHandler.defineSwappedPage(virtualPage, slot,
+                    permissions);
+        }
+    }
+
+    /** Registers a segment's frames as pinned pages of the handler. */
+    private void pinSegmentPages(Segment segment, int frameBase,
+            int permissions) {
+        int pageStart = segment.getVirtualAddress() & ~Mmu.OFFSET_MASK;
+        int pages = segmentPages(segment);
+        for (int page = 0; page < pages; page++) {
+            pageFaultHandler.pinPage((pageStart >>> 12) + page,
+                    frameBase + page * Mmu.PAGE_SIZE, permissions);
+        }
+    }
+
+    /** The number of pages a segment's data spans. */
+    private static int segmentPages(Segment segment) {
+        int offsetInPage = segment.getVirtualAddress() & Mmu.OFFSET_MASK;
+        int pages = (offsetInPage + segment.getSize() + Mmu.PAGE_SIZE - 1)
+                / Mmu.PAGE_SIZE;
+        return pages == 0 ? 1 : pages;
+    }
+
+    /** Maps a leaf entry of a page that starts in the swap. */
+    private void mapSwappedPage(int virtualBase, int swapSlot,
+            int permissions) {
+        int table = tableFor(virtualBase);
+        int leafIndex = (virtualBase >>> 12) & 0x3FF;
+        memory.writeWord(table + leafIndex * 4,
+                (swapSlot << 12) | Mmu.ENTRY_SWAPPED
+                        | (permissions & ~Mmu.ENTRY_PRESENT));
+    }
+
+    private int nextSwapSlot() {
+        if (swapSlotCursor >= swap.getSlotCount()) {
+            throw new IllegalStateException("swap slots exhausted");
+        }
+        return swapSlotCursor++;
     }
 
     private void mapStack() {
         int frameBase = allocator.allocatePages(stackPages);
         int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US;
         for (int page = 0; page < stackPages; page++) {
-            mapPage(STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE,
-                    frameBase + page * Mmu.PAGE_SIZE, permissions);
+            int virtual = STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE;
+            mapPage(virtual, frameBase + page * Mmu.PAGE_SIZE, permissions);
+            if (pageFaultHandler != null) {
+                pageFaultHandler.pinPage(virtual >>> 12,
+                        frameBase + page * Mmu.PAGE_SIZE, permissions);
+            }
         }
     }
 
