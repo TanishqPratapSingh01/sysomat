@@ -178,6 +178,10 @@ public class Loader {
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         this.mmuBus = new MmuBus(deviceBus, registers);
         this.cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        // An 80386 flushes the TLB on any write of cr3 (AGENTS.md 4.4);
+        // guest code has no other invalidation path, so the CPU needs
+        // the TLB (task T6.6).
+        this.cpu.setTlb(mmuBus.getMmu().getTlb());
         this.kernel = new Kernel(registers, memory, mmuBus.getMmu(),
                 cpu, console, new RoundRobinScheduler(),
                 FIRST_FRAME, ramSize - FIRST_FRAME,

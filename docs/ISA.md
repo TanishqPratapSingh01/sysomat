@@ -425,14 +425,15 @@ entry until the TLB is flushed. A write that hits an entry whose
 cached D bit is clear sets D in the page table (write-back to the
 cached leaf address) and in the entry, like the 80386.
 
-Invalidation happens when the TLB first sees a different `cr3`: the
-entries of the old address space are dropped, and the next lookups walk
-again. Guest code has no other invalidation path; writing the same
-`cr3` value again is a no-op (a deviation from the 80386, section
-7.5). The Java kernel runs outside the simulated instruction stream
-and may drop entries explicitly after it changes a mapping (the
-equivalent of a real operating system reloading `cr3`); this path is
-not reachable by guest code.
+Invalidation follows the 80386: any write of `cr3` flushes the TLB,
+the same value included, and the lookups additionally drop the entries
+when they see a `cr3` the entries were not loaded for. Guest code has
+no other invalidation path, no `invlpg`; writing `cr3` (a self-write
+suffices) is how a guest page-fault handler drops stale entries after
+it evicts a page (AGENTS.md section 3.3). The Java kernel runs outside
+the simulated instruction stream and may drop entries explicitly after
+it changes a mapping (the equivalent of a real operating system
+reloading `cr3`).
 
 For teaching, lookup failures can be injected: at chosen lookup
 ordinals or with a seeded probability, a lookup reports a miss even
@@ -485,8 +486,6 @@ the code after it must already be mapped.
   privileged delivery).
 - #PF error codes and `cr2` follow the 80386; the trap frame layout
   follows section 5.2.
-- Writing the same `cr3` value again does not flush the TLB; the 80386
-  flushes on any write of `cr3` (section 7.2.1).
 
 ## 8. Logical time
 

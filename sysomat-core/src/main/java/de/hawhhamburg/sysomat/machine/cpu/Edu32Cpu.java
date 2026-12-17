@@ -14,6 +14,7 @@ import de.hawhhamburg.sysomat.machine.MemoryBus;
 import de.hawhhamburg.sysomat.machine.MemoryRangeException;
 import de.hawhhamburg.sysomat.machine.devices.Device;
 import de.hawhhamburg.sysomat.machine.devices.DeviceSpace;
+import de.hawhhamburg.sysomat.machine.mmu.Tlb;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,6 +58,7 @@ public class Edu32Cpu implements Cpu {
     private CpuState state = CpuState.RUNNING;
     private long logicalTime;
     private boolean pendingCrashAfterIret;
+    private Tlb tlb;
 
     /**
      * Creates a CPU without devices: {@code in}/{@code out} read as zero
@@ -337,6 +339,24 @@ public class Edu32Cpu implements Cpu {
         if (!listeners.remove(listener)) {
             throw new IllegalArgumentException("listener not registered");
         }
+    }
+
+    /**
+     * Sets the TLB the machine translates through, for the
+     * {@code cr3}-write invalidation of AGENTS.md section 4.4: an
+     * 80386 flushes the TLB on any write of {@code cr3}, the same
+     * value included, and guest code has no other invalidation path —
+     * a guest page-fault handler (AGENTS.md section 3.3) needs it to
+     * evict a page safely. Without a TLB the writes behave as before
+     * the invalidation is simply missing. The machine wires this after
+     * construction; the two-step form keeps the constructors free of
+     * {@code this}-escapes.
+     *
+     * @param tlb the TLB of the MMU behind this CPU's bus, or
+     *        {@code null} to keep writes without invalidation
+     */
+    public void setTlb(Tlb tlb) {
+        this.tlb = tlb;
     }
 
     // ------------------------------------------------------------------
@@ -1460,6 +1480,12 @@ public class Edu32Cpu implements Cpu {
     }
 
     private void writeRegister(RegisterId id, int value) {
+        if (id == RegisterId.CR3 && tlb != null) {
+            // An 80386 flushes the TLB on any write of cr3, the same
+            // value included; guest code has no other invalidation
+            // path (AGENTS.md section 4.4, docs/ISA.md section 7.2).
+            tlb.reload(value);
+        }
         int old = registers.get(id);
         if (old == value) {
             return;

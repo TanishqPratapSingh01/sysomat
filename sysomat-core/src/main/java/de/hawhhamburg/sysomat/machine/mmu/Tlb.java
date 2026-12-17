@@ -28,12 +28,14 @@ import java.util.Random;
  * the D bit back to the page table. Non-present pages are never
  * cached.</p>
  *
- * <p>Invalidation happens when the TLB sees a different {@code cr3}
- * than the one its entries were loaded for: the entries of the old
- * address space are dropped. There is no other invalidation path, no
- * {@code invlpg}; writing the same {@code cr3} value again is a no-op
- * (a deviation from the 80386, where any write flushes, documented in
- * {@code docs/ISA.md} section 7.5).</p>
+ * <p>Invalidation follows the 80386: the CPU drops all entries on any
+ * write of {@code cr3}, the same value included (see {@link
+ * #reload(int)}), and the lookup additionally drops the entries when
+ * it sees a {@code cr3} the entries were not loaded for. There is no
+ * other invalidation path, no {@code invlpg}; writing {@code cr3} is
+ * how guest code invalidates, which a guest page-fault handler needs
+ * after it evicts a page (AGENTS.md sections 3.3 and 4.4, {@code
+ * docs/ISA.md} section 7.2).</p>
  *
  * <p>For teaching, lookup failures can be injected: at chosen lookup
  * ordinals or with a seeded probability, a lookup reports a miss even
@@ -253,6 +255,24 @@ public class Tlb {
     }
 
     /**
+     * Records a {@code cr3} reload performed by the machine: drops all
+     * entries — an 80386 flushes the TLB on any write of {@code cr3},
+     * the same value included — and adopts the new {@code cr3}, so the
+     * lazy change check in {@link #lookup} does not flush a second
+     * time (AGENTS.md section 4.4, {@code docs/ISA.md} section 7.2).
+     * Guest code reaches this path through {@code mov cr3, reg}; it is
+     * its only invalidation mechanism, which is why a guest page-fault
+     * handler can evict a page safely (AGENTS.md section 3.3).
+     *
+     * @param cr3 the value written to {@code cr3}
+     */
+    public void reload(int cr3) {
+        flushLocked();
+        currentCr3 = cr3;
+        cr3Loaded = true;
+    }
+
+    /**
      * Forces misses at the given 0-based lookup ordinals; a lookup at
      * one of those ordinals reports a miss even when a matching entry
      * exists. Replaces any probability injection.
@@ -341,7 +361,7 @@ public class Tlb {
         return misses;
     }
 
-    /** @return the number of cr3-change flushes */
+    /** @return the number of flushes, from {@code cr3} reloads and drops */
     public long getFlushCount() {
         return flushes;
     }
