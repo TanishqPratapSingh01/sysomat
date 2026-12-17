@@ -27,6 +27,7 @@ import java.util.List;
 public abstract class SyscExpression {
 
     private int line;
+    private int column;
 
     /**
      * The one-based source line of this expression, set by the parser
@@ -39,6 +40,16 @@ public abstract class SyscExpression {
     /** Sets the source line; called by the parser only. */
     public void setLine(int line) {
         this.line = line;
+    }
+
+    /** The one-based source column of this expression. */
+    public int getColumn() {
+        return column;
+    }
+
+    /** Sets the source column; called by the parser only. */
+    public void setColumn(int column) {
+        this.column = column;
     }
 
     /** An integer literal, value in 0 to 2^32-1. */

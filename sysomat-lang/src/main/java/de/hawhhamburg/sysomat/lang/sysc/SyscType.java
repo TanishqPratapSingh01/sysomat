@@ -10,6 +10,8 @@
  */
 package de.hawhhamburg.sysomat.lang.sysc;
 
+import java.util.Objects;
+
 /**
  * A SysC type reference (AGENTS.md section 5, stage 1): {@code void},
  * {@code char}, {@code int}, pointers to those and one-dimensional
@@ -88,6 +90,31 @@ public final class SyscType {
         return arraySize >= 0;
     }
 
+    /**
+     * The type of the elements of an array. For a non-array this is
+     * the type itself.
+     */
+    public SyscType arrayElement() {
+        if (!isArray()) {
+            return this;
+        }
+        if (kind == Kind.POINTER) {
+            return new SyscType(Kind.POINTER, elementType, -1);
+        }
+        return of(kind);
+    }
+
+    /**
+     * The type an array expression decays to: a pointer to its first
+     * element. For a non-array this is the type itself.
+     */
+    public SyscType decayed() {
+        if (!isArray()) {
+            return this;
+        }
+        return pointerTo(arrayElement());
+    }
+
     /** The size in bytes of one value of this type. */
     public int byteSize() {
         switch (kind) {
@@ -127,5 +154,24 @@ public final class SyscType {
     @Override
     public String toString() {
         return describe();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof SyscType)) {
+            return false;
+        }
+        SyscType that = (SyscType) other;
+        return kind == that.kind
+                && arraySize == that.arraySize
+                && Objects.equals(elementType, that.elementType);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(kind, elementType, arraySize);
     }
 }

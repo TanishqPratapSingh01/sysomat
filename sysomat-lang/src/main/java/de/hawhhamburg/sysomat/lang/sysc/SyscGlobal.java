@@ -21,18 +21,22 @@ public final class SyscGlobal {
     private final String name;
     private final SyscExpression initializer;
     private final int line;
+    private final int column;
 
     /**
      * @param type        the declared type, arrays allowed
      * @param name        the variable name
      * @param initializer the initializer or {@code null}
      * @param line        the one-based source line of the declaration
+     * @param column      the one-based source column of the declaration
      */
-    public SyscGlobal(SyscType type, String name, SyscExpression initializer, int line) {
+    public SyscGlobal(SyscType type, String name, SyscExpression initializer, int line,
+            int column) {
         this.type = type;
         this.name = name;
         this.initializer = initializer;
         this.line = line;
+        this.column = column;
     }
 
     public SyscType getType() {
@@ -51,5 +55,10 @@ public final class SyscGlobal {
     /** The one-based source line of the declaration. */
     public int getLine() {
         return line;
+    }
+
+    /** The one-based source column of the declaration. */
+    public int getColumn() {
+        return column;
     }
 }

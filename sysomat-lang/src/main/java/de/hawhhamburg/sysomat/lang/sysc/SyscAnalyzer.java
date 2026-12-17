@@ -1,0 +1,730 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.lang.sysc;
+
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Assign;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Binary;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.BinaryOp;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Call;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.CharLiteral;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Index;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.NumberLiteral;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.StringLiteral;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Unary;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.UnaryOp;
+import de.hawhhamburg.sysomat.lang.sysc.SyscExpression.Variable;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.Block;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.ExpressionStatement;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.For;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.If;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.LocalDeclaration;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.Return;
+import de.hawhhamburg.sysomat.lang.sysc.SyscStatement.While;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The semantic analysis of the SysC stage 1 language (task T6.2):
+ * types, visibility (scopes), array bounds for constant indices,
+ * function signatures, return rules and constant global
+ * initializers. Every error is a {@link SyscException} with line and
+ * column taken from the AST node.
+ *
+ * <p>Type rules follow AGENTS.md section 5: {@code char} and
+ * {@code int} interconvert in arithmetic and assignment; pointer
+ * comparisons are unsigned (a code generation note, not a check
+ * here); arrays decay to pointers to their first element when used
+ * as values.</p>
+ */
+public final class SyscAnalyzer {
+
+    private final Map<String, SyscType> globals = new HashMap<>();
+    private final Map<String, SyscFunction> functions = new HashMap<>();
+    private final List<Map<String, SyscType>> scopes = new ArrayList<>();
+    private final Set<Integer> usedVectors = new HashSet<>();
+    private SyscFunction currentFunction;
+    private boolean currentFunctionHasValue;
+
+    private SyscAnalyzer() {
+    }
+
+    /**
+     * Checks a parsed unit. Throws on the first semantic error.
+     *
+     * @param unit the unit produced by {@link SyscParser}
+     * @throws SyscException with line and column of the offending node
+     */
+    public static void analyze(SyscUnit unit) throws SyscException {
+        SyscAnalyzer analyzer = new SyscAnalyzer();
+        analyzer.collect(unit);
+        for (SyscGlobal global : unit.getGlobals()) {
+            analyzer.analyzeGlobal(global);
+        }
+        for (SyscFunction function : unit.getFunctions()) {
+            analyzer.analyzeFunction(function);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Collection phase: names must be unique before bodies are checked
+    // ------------------------------------------------------------------
+
+    private void collect(SyscUnit unit) throws SyscException {
+        for (SyscGlobal global : unit.getGlobals()) {
+            SyscType previous = globals.putIfAbsent(global.getName(), global.getType());
+            if (previous != null) {
+                throw error("global '" + global.getName() + "' is already declared",
+                        global.getLine(), global.getColumn());
+            }
+        }
+        for (SyscFunction function : unit.getFunctions()) {
+            if (globals.containsKey(function.getName())) {
+                throw error("'" + function.getName()
+                        + "' is already declared as a global variable",
+                        function.getLine(), function.getColumn());
+            }
+            SyscFunction previous = functions.putIfAbsent(function.getName(), function);
+            if (previous != null) {
+                throw error("function '" + function.getName() + "' is already declared",
+                        function.getLine(), function.getColumn());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Global declarations
+    // ------------------------------------------------------------------
+
+    private void analyzeGlobal(SyscGlobal global) throws SyscException {
+        SyscType type = global.getType();
+        if (type.getKind() == SyscType.Kind.VOID) {
+            throw error("variable cannot be void", global.getLine(), global.getColumn());
+        }
+        SyscExpression initializer = global.getInitializer();
+        if (initializer == null) {
+            return;
+        }
+        if (!isConstantExpression(initializer)) {
+            throw error("global initializer must be a constant expression",
+                    initializer.getLine(), initializer.getColumn());
+        }
+        SyscType valueType = expressionType(initializer);
+        if (!assignable(valueType, type)) {
+            throw error("cannot initialize '" + global.getName() + "' of type "
+                    + type.describe() + " with " + valueType.describe(),
+                    initializer.getLine(), initializer.getColumn());
+        }
+        checkConstantRange(initializer, type, initializer.getLine(),
+                initializer.getColumn());
+    }
+
+    /**
+     * Constant expressions of stage 1: number and character literals,
+     * string literals (only for {@code char*}) and a negated number.
+     */
+    private boolean isConstantExpression(SyscExpression expression) {
+        if (expression instanceof NumberLiteral || expression instanceof CharLiteral) {
+            return true;
+        }
+        if (expression instanceof Unary) {
+            Unary unary = (Unary) expression;
+            return unary.getOp() == UnaryOp.NEG
+                    && unary.getOperand() instanceof NumberLiteral;
+        }
+        return expression instanceof StringLiteral;
+    }
+
+    // ------------------------------------------------------------------
+    // Functions
+    // ------------------------------------------------------------------
+
+    private void analyzeFunction(SyscFunction function) throws SyscException {
+        SyscType returnType = function.getReturnType();
+        if (function.getInterruptVector() >= 0) {
+            if (usedVectors.contains(function.getInterruptVector())) {
+                throw error("interrupt vector " + function.getInterruptVector()
+                        + " is already used", function.getLine(), function.getColumn());
+            }
+            usedVectors.add(function.getInterruptVector());
+            if (returnType.getKind() != SyscType.Kind.VOID || !function.getParameters().isEmpty()) {
+                throw error("__interrupt handler must be void with no parameters",
+                        function.getLine(), function.getColumn());
+            }
+        }
+        currentFunction = function;
+        currentFunctionHasValue = false;
+        scopes.clear();
+        pushScope();
+        Set<String> parameterNames = new HashSet<>();
+        for (SyscFunction.Parameter parameter : function.getParameters()) {
+            if (parameter.getType().getKind() == SyscType.Kind.VOID) {
+                throw error("parameter '" + parameter.getName() + "' cannot be void",
+                        function.getLine(), function.getColumn());
+            }
+            if (!parameterNames.add(parameter.getName())) {
+                throw error("duplicate parameter '" + parameter.getName() + "'",
+                        function.getLine(), function.getColumn());
+            }
+            declare(parameter.getName(), parameter.getType(),
+                    function.getLine(), function.getColumn());
+        }
+        analyzeBlock(function.getBody());
+        popScope();
+        if (returnType.getKind() != SyscType.Kind.VOID && !currentFunctionHasValue) {
+            throw error("non-void function '" + function.getName()
+                    + "' has no return statement with a value",
+                    function.getLine(), function.getColumn());
+        }
+        currentFunction = null;
+    }
+
+    // ------------------------------------------------------------------
+    // Statements
+    // ------------------------------------------------------------------
+
+    private void analyzeBlock(Block block) throws SyscException {
+        pushScope();
+        for (SyscStatement statement : block.getStatements()) {
+            analyzeStatement(statement);
+        }
+        popScope();
+    }
+
+    private void analyzeStatement(SyscStatement statement) throws SyscException {
+        if (statement instanceof Block) {
+            analyzeBlock((Block) statement);
+        } else if (statement instanceof If) {
+            If iff = (If) statement;
+            checkScalar(iff.getCondition(), "if condition");
+            analyzeBody(iff.getThenBranch());
+            if (iff.getElseBranch() != null) {
+                analyzeBody(iff.getElseBranch());
+            }
+        } else if (statement instanceof While) {
+            While loop = (While) statement;
+            checkScalar(loop.getCondition(), "while condition");
+            analyzeBody(loop.getBody());
+        } else if (statement instanceof For) {
+            analyzeFor((For) statement);
+        } else if (statement instanceof Return) {
+            analyzeReturn((Return) statement);
+        } else if (statement instanceof LocalDeclaration) {
+            analyzeLocalDeclaration((LocalDeclaration) statement);
+        } else if (statement instanceof ExpressionStatement) {
+            expressionType(((ExpressionStatement) statement).getExpression());
+        } else if (statement instanceof SyscStatement.AsmBlock) {
+            // asm lines pass through; the code generator checks names.
+        } else {
+            throw new IllegalStateException("unknown statement " + statement);
+        }
+    }
+
+    /** Analyzes a controlled body; a non-block body gets its own scope. */
+    private void analyzeBody(SyscStatement body) throws SyscException {
+        if (body instanceof Block) {
+            analyzeBlock((Block) body);
+        } else {
+            pushScope();
+            analyzeStatement(body);
+            popScope();
+        }
+    }
+
+    private void analyzeFor(For loop) throws SyscException {
+        pushScope();
+        if (loop.getInit() != null) {
+            analyzeStatement(loop.getInit());
+        }
+        if (loop.getCondition() != null) {
+            checkScalar(loop.getCondition(), "for condition");
+        }
+        if (loop.getStep() != null) {
+            expressionType(loop.getStep());
+        }
+        analyzeBody(loop.getBody());
+        popScope();
+    }
+
+    private void analyzeReturn(Return ret) throws SyscException {
+        SyscType returnType = currentFunction.getReturnType();
+        SyscExpression value = ret.getValue();
+        if (returnType.getKind() == SyscType.Kind.VOID) {
+            if (value != null) {
+                throw error("void function must not return a value",
+                        value.getLine(), value.getColumn());
+            }
+            return;
+        }
+        if (value == null) {
+            throw error("non-void function must return a value",
+                    ret.getLine(), ret.getColumn());
+        }
+        SyscType valueType = expressionType(value);
+        if (valueType.getKind() == SyscType.Kind.VOID) {
+            throw error("void expression cannot be returned as a value",
+                    value.getLine(), value.getColumn());
+        }
+        if (!assignable(valueType, returnType)) {
+            throw error("cannot return " + valueType.describe() + " as "
+                    + returnType.describe(), value.getLine(), value.getColumn());
+        }
+        checkConstantRange(value, returnType, value.getLine(), value.getColumn());
+        currentFunctionHasValue = true;
+    }
+
+    private void analyzeLocalDeclaration(LocalDeclaration declaration)
+            throws SyscException {
+        SyscType type = declaration.getType();
+        if (type.getKind() == SyscType.Kind.VOID) {
+            throw error("variable cannot be void",
+                    declaration.getLine(), declaration.getColumn());
+        }
+        SyscExpression initializer = declaration.getInitializer();
+        if (initializer != null) {
+            if (type.isArray()) {
+                throw error("arrays cannot be initialized in this language stage",
+                        declaration.getLine(), declaration.getColumn());
+            }
+            // The initializer is evaluated before the name enters the
+            // scope, so 'int x = x;' refers to an outer x.
+            SyscType valueType = expressionType(initializer);
+            if (!assignable(valueType, type)) {
+                throw error("cannot initialize '" + declaration.getName() + "' of type "
+                        + type.describe() + " with " + valueType.describe(),
+                        initializer.getLine(), initializer.getColumn());
+            }
+            checkConstantRange(initializer, type, initializer.getLine(),
+                    initializer.getColumn());
+        }
+        declare(declaration.getName(), type, declaration.getLine(),
+                declaration.getColumn());
+    }
+
+    // ------------------------------------------------------------------
+    // Expressions
+    // ------------------------------------------------------------------
+
+    /**
+     * Computes the type of an expression and checks it.
+     *
+     * @return the type of the expression, possibly {@code void}
+     */
+    private SyscType expressionType(SyscExpression expression) throws SyscException {
+        if (expression instanceof NumberLiteral) {
+            return SyscType.of(SyscType.Kind.INT);
+        }
+        if (expression instanceof CharLiteral) {
+            return SyscType.of(SyscType.Kind.CHAR);
+        }
+        if (expression instanceof StringLiteral) {
+            return SyscType.pointerTo(SyscType.of(SyscType.Kind.CHAR));
+        }
+        if (expression instanceof Variable) {
+            return variableType((Variable) expression);
+        }
+        if (expression instanceof Call) {
+            return callType((Call) expression);
+        }
+        if (expression instanceof Unary) {
+            return unaryType((Unary) expression);
+        }
+        if (expression instanceof Binary) {
+            return binaryType((Binary) expression);
+        }
+        if (expression instanceof Assign) {
+            return assignType((Assign) expression);
+        }
+        if (expression instanceof Index) {
+            return indexType((Index) expression);
+        }
+        throw new IllegalStateException("unknown expression " + expression);
+    }
+
+    private SyscType variableType(Variable variable) throws SyscException {
+        SyscType type = lookup(variable.getName());
+        if (type != null) {
+            return type;
+        }
+        if (functions.containsKey(variable.getName())) {
+            throw error("'" + variable.getName() + "' is a function, not a variable",
+                    variable.getLine(), variable.getColumn());
+        }
+        throw error("undeclared variable '" + variable.getName() + "'",
+                variable.getLine(), variable.getColumn());
+    }
+
+    private SyscType callType(Call call) throws SyscException {
+        SyscFunction function = functions.get(call.getName());
+        if (function == null) {
+            if (lookup(call.getName()) != null) {
+                throw error("'" + call.getName() + "' is not a function",
+                        call.getLine(), call.getColumn());
+            }
+            throw error("undeclared function '" + call.getName() + "'",
+                    call.getLine(), call.getColumn());
+        }
+        List<SyscFunction.Parameter> parameters = function.getParameters();
+        List<SyscExpression> arguments = call.getArguments();
+        if (arguments.size() != parameters.size()) {
+            throw error("function '" + call.getName() + "' expects "
+                    + parameters.size() + " argument(s), got " + arguments.size(),
+                    call.getLine(), call.getColumn());
+        }
+        for (int i = 0; i < arguments.size(); i++) {
+            SyscExpression argument = arguments.get(i);
+            SyscType valueType = expressionType(argument);
+            SyscType parameterType = parameters.get(i).getType();
+            if (valueType.getKind() == SyscType.Kind.VOID) {
+                throw error("void expression passed as argument to '"
+                        + call.getName() + "'", argument.getLine(), argument.getColumn());
+            }
+            if (!assignable(valueType, parameterType)) {
+                throw error("argument " + (i + 1) + " of '" + call.getName()
+                        + "' expects " + parameterType.describe() + ", got "
+                        + valueType.describe(), argument.getLine(), argument.getColumn());
+            }
+        }
+        return function.getReturnType();
+    }
+
+    private SyscType unaryType(Unary unary) throws SyscException {
+        SyscExpression operand = unary.getOperand();
+        SyscType operandType = expressionType(operand);
+        switch (unary.getOp()) {
+            case NOT:
+                checkScalar(operand, operandType, "unary !");
+                return SyscType.of(SyscType.Kind.INT);
+            case NEG:
+            case COMPLEMENT:
+                checkNumeric(operand, operandType,
+                        unary.getOp() == UnaryOp.NEG ? "unary -" : "unary ~");
+                return SyscType.of(SyscType.Kind.INT);
+            case DEREF:
+                if (operandType.getKind() != SyscType.Kind.POINTER) {
+                    throw error("cannot dereference a " + operandType.describe()
+                            + " expression", operand.getLine(), operand.getColumn());
+                }
+                return operandType.getElementType();
+            case ADDRESS:
+            default:
+                return addressType(operand, operandType);
+        }
+    }
+
+    private SyscType addressType(SyscExpression operand, SyscType operandType)
+            throws SyscException {
+        if (operand instanceof Variable) {
+            String name = ((Variable) operand).getName();
+            if (lookup(name) == null) {
+                // Reuse the variable error path for consistent messages.
+                variableType((Variable) operand);
+            }
+            if (operandType.isArray()) {
+                throw error("cannot take the address of an array; use &"
+                        + name + "[0] or the array name itself",
+                        operand.getLine(), operand.getColumn());
+            }
+            return SyscType.pointerTo(operandType);
+        }
+        if (operand instanceof Index) {
+            return SyscType.pointerTo(expressionType(operand));
+        }
+        if (operand instanceof Unary
+                && ((Unary) operand).getOp() == UnaryOp.DEREF) {
+            // &*p is p again.
+            return expressionType(operand);
+        }
+        throw error("cannot take the address of this expression",
+                operand.getLine(), operand.getColumn());
+    }
+
+    private SyscType binaryType(Binary binary) throws SyscException {
+        BinaryOp op = binary.getOp();
+        SyscExpression left = binary.getLeft();
+        SyscExpression right = binary.getRight();
+        SyscType leftType = expressionType(left);
+        SyscType rightType = expressionType(right);
+        switch (op) {
+            case ADD:
+            case SUB:
+                return arithmeticType(op, left, right, leftType, rightType);
+            case MUL:
+            case DIV:
+            case MOD:
+                checkNumeric(left, leftType, "multiplicative operator");
+                checkNumeric(right, rightType, "multiplicative operator");
+                return SyscType.of(SyscType.Kind.INT);
+            case EQ:
+            case NE:
+            case LT:
+            case LE:
+            case GT:
+            case GE:
+                checkComparison(op, left, leftType, right, rightType);
+                return SyscType.of(SyscType.Kind.INT);
+            case LOGIC_AND:
+            case LOGIC_OR:
+                checkScalar(left, leftType, "logical operator");
+                checkScalar(right, rightType, "logical operator");
+                return SyscType.of(SyscType.Kind.INT);
+            case BIT_AND:
+            case BIT_OR:
+            case BIT_XOR:
+            default:
+                checkNumeric(left, leftType, "bitwise operator");
+                checkNumeric(right, rightType, "bitwise operator");
+                return SyscType.of(SyscType.Kind.INT);
+        }
+    }
+
+    private SyscType arithmeticType(BinaryOp op, SyscExpression left, SyscExpression right,
+            SyscType leftType, SyscType rightType) throws SyscException {
+        boolean leftPointer = leftType.getKind() == SyscType.Kind.POINTER;
+        boolean rightPointer = rightType.getKind() == SyscType.Kind.POINTER;
+        if (leftPointer || rightPointer) {
+            if (op == BinaryOp.SUB && leftPointer && rightPointer) {
+                if (!leftType.equals(rightType)) {
+                    throw error("cannot subtract " + leftType.describe() + " and "
+                            + rightType.describe(), left.getLine(), left.getColumn());
+                }
+                return SyscType.of(SyscType.Kind.INT);
+            }
+            SyscType pointerType = leftPointer ? leftType : rightType;
+            SyscType numberType = leftPointer ? rightType : leftType;
+            if (pointerType.getKind() != SyscType.Kind.POINTER) {
+                throw error("pointer arithmetic needs a pointer operand",
+                        left.getLine(), left.getColumn());
+            }
+            checkNumeric(leftPointer ? right : left, numberType, "pointer arithmetic");
+            return pointerType;
+        }
+        checkNumeric(left, leftType, "arithmetic operator");
+        checkNumeric(right, rightType, "arithmetic operator");
+        return SyscType.of(SyscType.Kind.INT);
+    }
+
+    private void checkComparison(BinaryOp op, SyscExpression left, SyscType leftType,
+            SyscExpression right, SyscType rightType) throws SyscException {
+        boolean leftPointer = leftType.getKind() == SyscType.Kind.POINTER;
+        boolean rightPointer = rightType.getKind() == SyscType.Kind.POINTER;
+        if (leftPointer != rightPointer) {
+            throw error("cannot compare " + leftType.describe() + " with "
+                    + rightType.describe(), left.getLine(), left.getColumn());
+        }
+        if (leftPointer) {
+            // Pointer comparisons are unsigned (AGENTS.md section 5).
+            if (!leftType.equals(rightType)) {
+                throw error("cannot compare " + leftType.describe() + " with "
+                        + rightType.describe(), left.getLine(), left.getColumn());
+            }
+            return;
+        }
+        checkNumeric(left, leftType, "comparison");
+        checkNumeric(right, rightType, "comparison");
+    }
+
+    private SyscType assignType(Assign assign) throws SyscException {
+        SyscExpression target = assign.getTarget();
+        SyscExpression value = assign.getValue();
+        SyscType valueType = expressionType(value);
+        if (valueType.getKind() == SyscType.Kind.VOID) {
+            throw error("void expression cannot be assigned",
+                    value.getLine(), value.getColumn());
+        }
+        SyscType targetType = lvalueType(target);
+        if (!assignable(valueType, targetType)) {
+            throw error("cannot assign " + valueType.describe() + " to "
+                    + targetType.describe(), value.getLine(), value.getColumn());
+        }
+        checkConstantRange(value, targetType, value.getLine(), value.getColumn());
+        return targetType;
+    }
+
+    private SyscType indexType(Index index) throws SyscException {
+        SyscExpression base = index.getBase();
+        SyscExpression indexExpression = index.getIndex();
+        SyscType baseType = expressionType(base);
+        SyscType indexValueType = expressionType(indexExpression);
+        checkNumeric(indexExpression, indexValueType, "array index");
+        SyscType elementType;
+        if (baseType.isArray()) {
+            elementType = baseType.arrayElement();
+            if (indexExpression instanceof NumberLiteral) {
+                long position = ((NumberLiteral) indexExpression).getValue();
+                if (position >= baseType.getArraySize()) {
+                    throw error("index " + position + " is out of bounds for "
+                            + baseType.describe(), indexExpression.getLine(),
+                            indexExpression.getColumn());
+                }
+            }
+        } else if (baseType.getKind() == SyscType.Kind.POINTER) {
+            elementType = baseType.getElementType();
+        } else {
+            throw error("cannot index a " + baseType.describe() + " expression",
+                    base.getLine(), base.getColumn());
+        }
+        return elementType;
+    }
+
+    /**
+     * Computes and checks the type of an lvalue expression (the left
+     * side of an assignment or the operand of {@code &}).
+     */
+    private SyscType lvalueType(SyscExpression target) throws SyscException {
+        if (target instanceof Variable) {
+            SyscType type = variableType((Variable) target);
+            if (type.isArray()) {
+                throw error("cannot assign to the array '"
+                        + ((Variable) target).getName() + "'",
+                        target.getLine(), target.getColumn());
+            }
+            return type;
+        }
+        if (target instanceof Index) {
+            // indexType checks the index, the constant bounds and the
+            // base, and returns the element type.
+            return indexType((Index) target);
+        }
+        if (target instanceof Unary
+                && ((Unary) target).getOp() == UnaryOp.DEREF) {
+            Unary deref = (Unary) target;
+            SyscType operandType = expressionType(deref.getOperand());
+            if (operandType.getKind() != SyscType.Kind.POINTER) {
+                throw error("cannot dereference a " + operandType.describe()
+                        + " expression", deref.getOperand().getLine(),
+                        deref.getOperand().getColumn());
+            }
+            return operandType.getElementType();
+        }
+        throw error("invalid assignment target", target.getLine(), target.getColumn());
+    }
+
+    // ------------------------------------------------------------------
+    // Type predicates
+    // ------------------------------------------------------------------
+
+    private static boolean isNumeric(SyscType type) {
+        return type.getKind() == SyscType.Kind.CHAR
+                || type.getKind() == SyscType.Kind.INT;
+    }
+
+    private static boolean isScalar(SyscType type) {
+        return isNumeric(type) || type.getKind() == SyscType.Kind.POINTER;
+    }
+
+    /**
+     * Whether a value of type {@code value} can be stored in a target
+     * of type {@code target}; arrays decay, char and int
+     * interconvert.
+     */
+    private static boolean assignable(SyscType value, SyscType target) {
+        SyscType valueType = value.decayed();
+        if (valueType.getKind() == SyscType.Kind.POINTER
+                && target.getKind() == SyscType.Kind.POINTER) {
+            return valueType.getElementType().equals(target.getElementType());
+        }
+        if (valueType.getKind() == target.getKind()) {
+            return !valueType.isArray();
+        }
+        return isNumeric(valueType) && isNumeric(target);
+    }
+
+    private void checkScalar(SyscExpression expression, SyscType type, String context)
+            throws SyscException {
+        if (!isScalar(type.decayed())) {
+            throw error(context + " needs a scalar expression, got "
+                    + type.describe(), expression.getLine(), expression.getColumn());
+        }
+    }
+
+    private void checkScalar(SyscExpression expression, String context)
+            throws SyscException {
+        checkScalar(expression, expressionType(expression), context);
+    }
+
+    private void checkNumeric(SyscExpression expression, SyscType type, String context)
+            throws SyscException {
+        if (!isNumeric(type.decayed())) {
+            throw error(context + " needs a numeric expression, got "
+                    + type.describe(), expression.getLine(), expression.getColumn());
+        }
+    }
+
+    /**
+     * Rejects constants that do not fit into a {@code char} target.
+     */
+    private void checkConstantRange(SyscExpression value, SyscType target,
+            int line, int column) throws SyscException {
+        if (target.getKind() != SyscType.Kind.CHAR || target.isArray()) {
+            return;
+        }
+        long constant = constantValue(value);
+        if (constant < 0 || constant > 255) {
+            throw error("constant " + constant + " is out of range for char",
+                    line, column);
+        }
+    }
+
+    private static long constantValue(SyscExpression value) {
+        if (value instanceof NumberLiteral) {
+            return ((NumberLiteral) value).getValue();
+        }
+        if (value instanceof CharLiteral) {
+            return ((CharLiteral) value).getValue();
+        }
+        if (value instanceof Unary
+                && ((Unary) value).getOp() == UnaryOp.NEG
+                && ((Unary) value).getOperand() instanceof NumberLiteral) {
+            return -((NumberLiteral) ((Unary) value).getOperand()).getValue();
+        }
+        return 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Scopes
+    // ------------------------------------------------------------------
+
+    private void pushScope() {
+        scopes.add(new HashMap<>());
+    }
+
+    private void popScope() {
+        scopes.remove(scopes.size() - 1);
+    }
+
+    private void declare(String name, SyscType type, int line, int column)
+            throws SyscException {
+        Map<String, SyscType> current = scopes.get(scopes.size() - 1);
+        if (current.containsKey(name)) {
+            throw error("variable '" + name + "' is already declared in this scope",
+                    line, column);
+        }
+        current.put(name, type);
+    }
+
+    private SyscType lookup(String name) {
+        for (int i = scopes.size() - 1; i >= 0; i--) {
+            SyscType type = scopes.get(i).get(name);
+            if (type != null) {
+                return type;
+            }
+        }
+        return globals.get(name);
+    }
+
+    private static SyscException error(String message, int line, int column) {
+        return new SyscException(message, line, column);
+    }
+}

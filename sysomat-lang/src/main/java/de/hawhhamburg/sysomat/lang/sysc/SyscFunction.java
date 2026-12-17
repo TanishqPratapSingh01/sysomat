@@ -45,6 +45,7 @@ public final class SyscFunction {
     private final boolean kernel;
     private final int interruptVector;
     private final int line;
+    private final int column;
 
     /**
      * @param returnType      the declared return type, {@code void} allowed
@@ -54,9 +55,11 @@ public final class SyscFunction {
      * @param kernel          whether the {@code __kernel} attribute is present
      * @param interruptVector the {@code __interrupt(n)} vector, or {@code -1}
      * @param line            the one-based source line of the declaration
+     * @param column          the one-based source column of the declaration
      */
     public SyscFunction(SyscType returnType, String name, List<Parameter> parameters,
-            SyscStatement.Block body, boolean kernel, int interruptVector, int line) {
+            SyscStatement.Block body, boolean kernel, int interruptVector, int line,
+            int column) {
         this.returnType = returnType;
         this.name = name;
         this.parameters = parameters;
@@ -64,6 +67,7 @@ public final class SyscFunction {
         this.kernel = kernel;
         this.interruptVector = interruptVector;
         this.line = line;
+        this.column = column;
     }
 
     public SyscType getReturnType() {
@@ -98,5 +102,10 @@ public final class SyscFunction {
     /** The one-based source line of the declaration. */
     public int getLine() {
         return line;
+    }
+
+    /** The one-based source column of the declaration. */
+    public int getColumn() {
+        return column;
     }
 }

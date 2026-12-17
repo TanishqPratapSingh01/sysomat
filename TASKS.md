@@ -84,7 +84,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T6.1 (T5.4) Grammatik (`docs/sysc-grammar.ebnf`), Lexer, Parser, AST.
   Notiz: Paket `lang.sysc` mit SyscLexer/SyscParser/SyscException und AST; asm-Blöcke werden als Rohzeilen erfasst; 64 Positiv-/Negativtests mit Zeile und Spalte.
   - Abnahme: Positiv- und Negativtests je Konstrukt, Fehler mit Zeile und Spalte.
-- [ ] T6.2 (T6.1) Semantikprüfung: Typen, Sichtbarkeit, Array-Grenzen bei konstanten Indizes.
+- [x] T6.2 (T6.1) Semantikprüfung: Typen, Sichtbarkeit, Array-Grenzen bei konstanten Indizes.
+  Notiz: SyscAnalyzer prüft Typen, Scope, Konstantengrenzen, Funktions- und Return-Regeln; Fehler mit Zeile/Spalte; AST trägt jetzt auch Spalten.
   - Abnahme: Test je Fehlerart mit Position.
 - [ ] T6.3 (T6.2) Codegenerator für Ausdrücke, Variablen, Kontrollfluss; `_start` ruft `main` und danach `exit`.
   - Abnahme: Golden-Tests; kommentierter Assembler mit Quellzeilenbezug wird von T4.1 verarbeitet.
@@ -151,6 +152,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T5.3, Zeitscheibe = Timer-Periode: der Loader setzt keinen Default-Reload, Tests konfigurieren `timer.setReload(quantum)` plus enable; jeder Timer-Interrupt preemptet jetzt (Round Robin).)
 - (T5.3, Timing-Attribution: ein Dispatch innerhalb eines Liefer-Schritts bucht dessen Takt dem hereinkommenden Prozess; die Invariante `turnaround = run + wait + blocked` ist getestet, feingranulare Abrechnung folgt mit der UI-Statistik.)
 - (T5.4, Snapshot-Format ist versionsbehaftet (Magic `SYSS`, Version 1); Dateizugriff liegt absichtlich im UI-Modul (AGENTS.md 3.2), MachineSnapshot arbeitet nur auf `byte[]`. Breakpoints und Haltepunkte reisen mit.)
+- (T6.1, Kommentar- und Escape-Sequences in SysC nicht spezifiziert (AGENTS.md 5 nennt keine), Zwischenlösung: keine Kommentare, keine Escapes; `asm`-Zeilen gehen roh durch. Bei Bedarf in M9 ergänzen.)
+- (T6.2, Nicht-Void-Funktionen brauchen mindestens ein `return` mit Wert; Funktionen, die nur in Endlosschleifen laufen (`for(;;)`), werden abgelehnt. Konservative Zwischenlösung ohne Pfadanalyse.)
+- (T6.2, Globale Initialisierer nur als Konstanten (Zahl, Zeichen, String für `char*`, negierte Zahl); `&global` wird abgelehnt. Konservative Zwischenlösung.)
+- (T6.2, Pointer-Arithmetik (`p+1`, `p-q`) ist erlaubt und wird in T6.4 mit Elementgröße skaliert; Vorzeichenlose Pointer-Vergleiche sind eine Codegen-Entscheidung (jb/ja), keine Prüfung.)
 
 ## Vorschläge
 

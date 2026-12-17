@@ -19,6 +19,7 @@ import java.util.List;
 public abstract class SyscStatement {
 
     private int line;
+    private int column;
 
     /** The one-based source line of this statement. */
     public int getLine() {
@@ -28,6 +29,16 @@ public abstract class SyscStatement {
     /** Sets the source line; called by the parser only. */
     public void setLine(int line) {
         this.line = line;
+    }
+
+    /** The one-based source column of this statement. */
+    public int getColumn() {
+        return column;
+    }
+
+    /** Sets the source column; called by the parser only. */
+    public void setColumn(int column) {
+        this.column = column;
     }
 
     /** A braced block of statements. */

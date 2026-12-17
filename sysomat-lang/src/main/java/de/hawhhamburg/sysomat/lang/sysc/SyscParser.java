@@ -153,7 +153,8 @@ public final class SyscParser {
             initializer = parseExpression();
         }
         expect(SyscToken.Kind.SEMI, "';' after the global declaration");
-        return new SyscGlobal(declared, name.getText(), initializer, typeToken.getLine());
+        return new SyscGlobal(declared, name.getText(), initializer, typeToken.getLine(),
+                typeToken.getColumn());
     }
 
     private SyscFunction parseFunction() throws SyscException {
@@ -176,7 +177,8 @@ public final class SyscParser {
         expect(SyscToken.Kind.RPAREN, "')' after the parameter list");
         Block body = parseBlock();
         return new SyscFunction(returnType, name.getText(), parameters, body,
-                attributes[0], attributes[1] ? attributeVector : -1, start.getLine());
+                attributes[0], attributes[1] ? attributeVector : -1, start.getLine(),
+                start.getColumn());
     }
 
     private int attributeVector = -1;
@@ -282,6 +284,7 @@ public final class SyscParser {
         expect(SyscToken.Kind.RBRACE, "'}'");
         Block block = new Block(statements);
         block.setLine(start.getLine());
+        block.setColumn(start.getColumn());
         return block;
     }
 
@@ -324,6 +327,7 @@ public final class SyscParser {
         expect(SyscToken.Kind.SEMI, "';' after the expression");
         ExpressionStatement statement = new ExpressionStatement(expression);
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -364,6 +368,7 @@ public final class SyscParser {
         LocalDeclaration statement = new LocalDeclaration(declared, name.getText(),
                 initializer);
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -382,6 +387,7 @@ public final class SyscParser {
         }
         If statement = new If(condition, thenBranch, elseBranch);
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -393,6 +399,7 @@ public final class SyscParser {
         expect(SyscToken.Kind.RPAREN, "')' after the condition");
         While statement = new While(condition, bodyOf(parseStatement()));
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -420,6 +427,7 @@ public final class SyscParser {
         expect(SyscToken.Kind.RPAREN, "')' after the for clauses");
         For statement = new For(init, condition, step, bodyOf(parseStatement()));
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -433,6 +441,7 @@ public final class SyscParser {
         expect(SyscToken.Kind.SEMI, "';' after the return statement");
         Return statement = new Return(value);
         statement.setLine(start.getLine());
+        statement.setColumn(start.getColumn());
         return statement;
     }
 
@@ -481,6 +490,7 @@ public final class SyscParser {
         }
         AsmBlock block = new AsmBlock(lines);
         block.setLine(start.getLine());
+        block.setColumn(start.getColumn());
         return block;
     }
 
@@ -522,6 +532,7 @@ public final class SyscParser {
             SyscExpression value = parseAssignment();
             Assign assign = new Assign(left, value);
             assign.setLine(start.getLine());
+            assign.setColumn(start.getColumn());
             return assign;
         }
         return left;
@@ -647,6 +658,7 @@ public final class SyscParser {
         }
         Unary unary = new Unary(op, parseUnary());
         unary.setLine(start.getLine());
+        unary.setColumn(start.getColumn());
         return unary;
     }
 
@@ -658,6 +670,7 @@ public final class SyscParser {
             expect(SyscToken.Kind.RBRACKET, "']' after the index");
             Index indexed = new Index(primary, index);
             indexed.setLine(bracket.getLine());
+            indexed.setColumn(bracket.getColumn());
             primary = indexed;
         }
         return primary;
@@ -747,12 +760,14 @@ public final class SyscParser {
 
     private static SyscExpression withLine(SyscExpression expression, SyscToken token) {
         expression.setLine(token.getLine());
+        expression.setColumn(token.getColumn());
         return expression;
     }
 
     private static Binary binary(BinaryOp op, SyscExpression left, SyscExpression right) {
         Binary node = new Binary(op, left, right);
         node.setLine(left.getLine());
+        node.setColumn(left.getColumn());
         return node;
     }
 
