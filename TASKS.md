@@ -94,8 +94,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Golden-Tests für Rekursion, Zeigerarithmetik, Array-Indizierung und String-Ausgabe.
 - [x] T6.5 (T6.4) `__kernel`, `__interrupt(n)` (Register sichern, Fehlercode entfernen, `iret`), `asm`-Blöcke, Laden als Kernel-Modul und IDT-Eintrag.
   - Abnahme: Ein SysC-Timer-Handler ersetzt den Java-Handler und kehrt korrekt zurück.
-- [ ] T6.6 (T6.5) Ersatzpunkte nach §3.3: Upcalls für `sched_pick` und `page_victim`, Gast-Handler für Vektor 14.
+- [x] T6.6 (T6.5) Ersatzpunkte nach §3.3: Upcalls für `sched_pick` und `page_victim`, Gast-Handler für Vektor 14.
   - Abnahme: SysC-Round-Robin steuert drei Prozesse; SysC-FIFO erzeugt dieselben Seitenfehler wie Java-FIFO; ein SysC-Page-Fault-Handler lagert korrekt ein und aus; ungültiges Ergebnis, Exception und Endlosschleife im Upcall führen zum Java-Fallback mit Ereignis.
+  Notiz: Upcall-Vertrag (Ring 0, IF=0, Sentinel 0, Budget 100k, maskierte Vektoren {0,6,13,14}, Array-Pointer auf eine Scratch-Seite, `sched_pick`-Gültigkeit inkl. `current`/`-1`) steht in `docs/upcalls.md`; `loaded_at`/`last_access` sind Simulationswissen, keine Hardware. Sechs SysC-Integrationstests (`SyscUpcallTest`) decken alle Abnahmekriterien ab.
 
 ## M7: Swing-Oberfläche (Maschinenansichten)
 
@@ -161,7 +162,15 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T6.4, Codegen-Fix: lokale Arrays belegen jetzt elementweise Slots (vorher ein Slot, was ebp und die Ret-Adresse überschrieb). Aufrufkonvention und asm-Zugriff auf Globale stehen in `docs/sysc-codegen.md`.)
 - (T6.5, Fix: `iret` las den User-Stack nach dem CPL-Wechsel (Ring-3-Rückkehr faultete auf dem Kernel-Stack); jetzt davor. Adressen werden als unsigned 32-Bit behandelt: `org`, Layout-Counter und Segment-Guards akzeptieren Kernel-Adressen (Modul-Region 0xE0000000, siehe `docs/sysc-codegen.md` §10).)
 - (T6.5, Kernel-Module werden nach `load()` installiert; die Wechselwirkung mit Snapshot-Wiederherstellung (T5.4) und erneutem `load()` ist ungeklärt — ein wiederhergestellter Snapshot verlinkt Modul-Tabellen für neue Prozesse ggf. nicht neu. Bitte in M7/Review klären.)
+- (T6.6a, Flusht jeder `cr3`-Write den TLB oder nur ein Write mit geändertem Wert?, Zwischenlösung: jeder Write flushed (wie beim 80386, der `cr3` immer neu lädt); bei Bedarf auf "nur bei Änderung" umstellen.)
+- (T6.6, `page_victim` liefert einen Kandidaten-Index (0..n-1), keine Rahmen- oder Seitenadresse; die vier Arrays sind parallel und in Ladereihenfolge. Konservative Auslegung von §3.3; Vertrag in `docs/upcalls.md` §6.)
+- (T6.6, `sched_pick`-Gültigkeit: §3.3 nennt nur "PID ist ready"; zusätzlich erlaubt `current` (laufenden Prozess behalten) und `-1` (niemand bereit), weil Timer-/Yield-Pfade `-1` als "CPU behalten" lesen. Siehe `docs/upcalls.md` §3.)
+- (T6.6, Der Java-`PageFaultHandler` schlüsselt Seiten über die virtuelle Seitennummer auf (ein Adressraum). Zwei Prozesse mit derselben Seitennummer kollidierten; die Swap-Tests laufen deshalb single-prozess. Mehr-Adressraum-Handler ggf. in M8/Review klären.)
+- (T6.6, Während eines Upcalls sind die Vektoren {0,6,13,14} maskiert (IDT-Eintrag non-present, Java-Handler ersetzt), damit ein Fehler im Gast nie einen Gast-Handler rekursiv trifft. Vektor-Auswahl konservativ; Vertrag in `docs/upcalls.md` §5.)
+- (T6.6, Golden-Test-Änderung nach §7.3: `PagingSwapGoldenTest.moreVirtualPagesThanFramesRunWithoutDataLoss` erwartete `getFrameOf(DATA0_P)==0x7000`; der alte Wert kodierte einen Doppelbeleg-Bug (zwei Seiten auf einem Rahmen, den `evict()` doppelt herausgab). Nach dem Fix belegt Seite 2 legit 0x7000 und die nächste Verdrängung gibt 0x8000 frei — Erwartung jetzt 0x8000; Regressionstest `PageFaultHandlerVictimTest.aFaultAfterAnEvictionGetsItsOwnFrame` ergänzt.)
+- (T6.6, Der Assembler fügt für ein Modul ohne `.data`-Inhalt ein leeres Segment bei VA 0 hinzu (Guard `data.base >= 0` statt `baseSet`), das der Kernel-Modul-Loader ablehnt ("leaves kernel space"). Zwischenlösung: Testmodule erhalten ein Dummy-Global; eigentlicher Fix als Vorschlag.)
 
 ## Vorschläge
 
 - (Aufgabe, Vorschlag, Begründung)
+- (T6.6, `Assembler.encode`: leeres `.data`-Segment nur hinzufügen, wenn `data.baseSet` (oder Inhalt > 0), nicht bei Default `base == 0`. Begründung: ein SysC-Modul ohne globale Variablen erzeugt kein `.data`; der aktuelle Guard hängt sonst ein leeres Segment bei VA 0 an, das der Kernel-Modul-Loader ablehnt und das jeden modularen Test zu einem Dummy-Global zwingt. Goldens prüfen, ob ein Programm ohne Daten betroffen ist.)

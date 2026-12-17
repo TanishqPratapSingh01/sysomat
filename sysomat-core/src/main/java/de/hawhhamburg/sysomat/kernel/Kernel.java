@@ -752,7 +752,10 @@ public class Kernel implements UpcallGateway {
             for (int i = argValues.length - 1; i >= 0; i--) {
                 int value = argValues[i];
                 if (argArrayRefs[i] >= 0) {
-                    value = upcallScratchVa + arrayOffsets[argArrayRefs[i]];
+                    // arrayOffsets counts array elements, not bytes;
+                    // the pointer must land on the array's first word.
+                    value = upcallScratchVa
+                            + 4 * arrayOffsets[argArrayRefs[i]];
                 }
                 sp -= 4;
                 memory.writeWord(physEsp0 + (sp - esp0), value);
