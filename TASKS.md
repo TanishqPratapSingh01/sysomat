@@ -87,7 +87,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T6.2 (T6.1) Semantikprüfung: Typen, Sichtbarkeit, Array-Grenzen bei konstanten Indizes.
   Notiz: SyscAnalyzer prüft Typen, Scope, Konstantengrenzen, Funktions- und Return-Regeln; Fehler mit Zeile/Spalte; AST trägt jetzt auch Spalten.
   - Abnahme: Test je Fehlerart mit Position.
-- [ ] T6.3 (T6.2) Codegenerator für Ausdrücke, Variablen, Kontrollfluss; `_start` ruft `main` und danach `exit`.
+- [x] T6.3 (T6.2) Codegenerator für Ausdrücke, Variablen, Kontrollfluss; `_start` ruft `main` und danach `exit`.
+  Notiz: SyscCodeGenerator erzeugt kommentierten Assembler (`; sysc <Zeile>`); Golden-Test plus End-to-End-Läufe auf der simulierten Maschine prüfen Exit-Codes.
   - Abnahme: Golden-Tests; kommentierter Assembler mit Quellzeilenbezug wird von T4.1 verarbeitet.
 - [ ] T6.4 (T6.3) Codegenerator für Funktionen, Rekursion, Zeiger, Arrays, `char` und Strings; Aufrufkonvention dokumentiert.
   - Abnahme: Golden-Tests für Rekursion, Zeigerarithmetik, Array-Indizierung und String-Ausgabe.
@@ -156,6 +157,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T6.2, Nicht-Void-Funktionen brauchen mindestens ein `return` mit Wert; Funktionen, die nur in Endlosschleifen laufen (`for(;;)`), werden abgelehnt. Konservative Zwischenlösung ohne Pfadanalyse.)
 - (T6.2, Globale Initialisierer nur als Konstanten (Zahl, Zeichen, String für `char*`, negierte Zahl); `&global` wird abgelehnt. Konservative Zwischenlösung.)
 - (T6.2, Pointer-Arithmetik (`p+1`, `p-q`) ist erlaubt und wird in T6.4 mit Elementgröße skaliert; Vorzeichenlose Pointer-Vergleiche sind eine Codegen-Entscheidung (jb/ja), keine Prüfung.)
+- (T6.3, Lokale Variablen werden nicht null gesetzt (C-Semantik); wer uninitialisierte Locals liest, bekommt Stack-Reste. Golden-Tests lesen nur initisierte Variablen.)
 
 ## Vorschläge
 

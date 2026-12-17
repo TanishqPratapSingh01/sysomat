@@ -317,11 +317,19 @@ public final class SyscAnalyzer {
     // ------------------------------------------------------------------
 
     /**
-     * Computes the type of an expression and checks it.
+     * Computes the type of an expression, checks it and stores it on
+     * the node for the code generator.
      *
      * @return the type of the expression, possibly {@code void}
      */
     private SyscType expressionType(SyscExpression expression) throws SyscException {
+        SyscType type = computeExpressionType(expression);
+        expression.setAnalysisType(type);
+        return type;
+    }
+
+    private SyscType computeExpressionType(SyscExpression expression)
+            throws SyscException {
         if (expression instanceof NumberLiteral) {
             return SyscType.of(SyscType.Kind.INT);
         }
@@ -544,6 +552,7 @@ public final class SyscAnalyzer {
                     value.getLine(), value.getColumn());
         }
         SyscType targetType = lvalueType(target);
+        target.setAnalysisType(targetType);
         if (!assignable(valueType, targetType)) {
             throw error("cannot assign " + valueType.describe() + " to "
                     + targetType.describe(), value.getLine(), value.getColumn());

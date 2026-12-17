@@ -28,6 +28,22 @@ public abstract class SyscExpression {
 
     private int line;
     private int column;
+    private SyscType type;
+
+    /**
+     * The type this expression received during semantic analysis, or
+     * {@code null} before the analysis ran. The code generator uses
+     * it for character loads, pointer scaling and comparison
+     * signedness.
+     */
+    public SyscType getAnalysisType() {
+        return type;
+    }
+
+    /** Sets the analysis type; called by {@link SyscAnalyzer} only. */
+    public void setAnalysisType(SyscType type) {
+        this.type = type;
+    }
 
     /**
      * The one-based source line of this expression, set by the parser
