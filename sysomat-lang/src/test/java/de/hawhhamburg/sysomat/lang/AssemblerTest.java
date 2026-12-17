@@ -13,6 +13,7 @@ package de.hawhhamburg.sysomat.lang;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -280,6 +281,25 @@ class AssemblerTest {
         assertEquals(6, bytes[9] & 0xFF, "equ in an expression");
         assertEquals(0x401000, (int) program.getSymbols().get("message"));
         assertEquals(0x400000, (int) program.getSymbols().get("start"));
+        assertEquals(Assembler.DEFAULT_TEXT_VA, program.getEntryAddress());
+    }
+
+    @Test
+    void omitsEmptyDataSegment() throws AssemblerException {
+        // A program with no .data content must not get a phantom .data
+        // segment at VA 0. An unwritten segment has no base of its own;
+        // appending one at VA 0 would break kernel modules, whose
+        // segments must stay in kernel space (task T6.6).
+        Program program = assembler.assemble(
+                "section .text\n"
+                + "start:\n"
+                + "    nop\n");
+        assertNotNull(program.getSegment(".text"),
+                "the .text segment is present");
+        assertNull(program.getSegment(".data"),
+                "no .data segment without content");
+        assertEquals(1, program.getSegments().size(),
+                "only the .text segment joins the program");
         assertEquals(Assembler.DEFAULT_TEXT_VA, program.getEntryAddress());
     }
 

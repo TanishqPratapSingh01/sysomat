@@ -719,7 +719,11 @@ public final class Assembler {
         if (textSegment.getSize() > 0 || text.base >= 0) {
             segments.add(textSegment);
         }
-        if (dataSegment.getSize() > 0 || data.base >= 0) {
+        // .data joins the program only when bytes were actually
+        // placed into it. An unwritten segment has no base of its own
+        // and would otherwise land at VA 0, which kernel modules
+        // cannot use (their segments must stay in kernel space).
+        if (data.baseSet) {
             segments.add(dataSegment);
         }
         if (segments.isEmpty()) {

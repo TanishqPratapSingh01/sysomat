@@ -204,12 +204,9 @@ class SyscUpcallTest {
 
     @Test
     void anInvalidGuestResultFallsBackWithAReport() throws Exception {
-        // The dummy global keeps the data segment non-empty; a
-        // globals-free module would assemble to an empty .data segment
-        // at VA 0, which the kernel-module loader rejects (see TASKS.md
-        // "Offene Fragen").
+        // A globals-free module: the assembler must not append an
+        // empty .data segment at VA 0 (see AssemblerTest).
         String module = String.join("\n",
-                "int pad;",
                 "__kernel int sched_pick(int current, int* ready, int n) {",
                 "  return 99;",
                 "}");
@@ -221,7 +218,6 @@ class SyscUpcallTest {
         // The guest writes to address 0: the fault is masked during the
         // upcall, so the runner observes it as a guest exception.
         String module = String.join("\n",
-                "int pad;",
                 "__kernel int sched_pick(int current, int* ready, int n) {",
                 "  asm {",
                 "    mov eax, 0",
@@ -236,7 +232,6 @@ class SyscUpcallTest {
     @Test
     void aBudgetOverrunFallsBackWithAReport() throws Exception {
         String module = String.join("\n",
-                "int pad;",
                 "__kernel int sched_pick(int current, int* ready, int n) {",
                 "  while (1) {",
                 "  }",
