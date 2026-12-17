@@ -11,8 +11,11 @@
 package de.hawhhamburg.sysomat.lang;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.hawhhamburg.sysomat.kernel.Process;
+import de.hawhhamburg.sysomat.kernel.ProcessState;
 import de.hawhhamburg.sysomat.machine.cpu.CpuState;
 import de.hawhhamburg.sysomat.machine.cpu.Registers;
 import org.junit.jupiter.api.Test;
@@ -27,7 +30,6 @@ import org.junit.jupiter.api.Test;
 class LoaderTest {
 
     private static final int RAM = 4 * 1024 * 1024;
-    private static final int CONSOLE_MMIO = 0xF0001000;
     private static final int TIMER_MMIO = 0xF0000000;
     private static final int KERNEL_MAP = 0xC0000000;
 
@@ -53,17 +55,19 @@ class LoaderTest {
                 "start:",
                 "    nop",
                 "    int 0x80"));
-        Loader loader = loaderWith(program);
+        Loader loader = new Loader(RAM);
+        Process first = loader.load(program);
 
         assertEquals(3, loader.getRegisters().getCpl(), "the program starts in ring 3");
-        assertEquals(Loader.STACK_TOP_VA, loader.getRegisters().getEsp());
-        assertEquals(loader.getKernelStackTop(), loader.getRegisters().getKsp());
-        assertEquals(loader.getPageDirectory(), loader.getRegisters().getCr3());
-        assertEquals(loader.getIdtVirtual(), loader.getRegisters().getIdtr());
+        assertEquals(ProcessState.RUNNING, first.getState());
+        assertEquals(loader.getStackTopVirtual(), loader.getRegisters().getEsp());
+        assertEquals(first.getContext().getKsp(), loader.getRegisters().getKsp());
+        assertEquals(first.getContext().getCr3(), loader.getRegisters().getCr3());
+        assertEquals(Loader.IDT_VA, loader.getRegisters().getIdtr());
         assertEquals(program.getEntryAddress(), loader.getRegisters().getEip());
         assertTrue((loader.getRegisters().getCr0() & Registers.CR0_PG) != 0,
                 "paging is enabled");
-        assertTrue(loader.getKernelStackTop() >= Loader.KERNEL_MAP_VA,
+        assertTrue(first.getContext().getKsp() >= Loader.KERNEL_MAP_VA,
                 "the kernel stack lives in the kernel direct map");
     }
 
@@ -89,7 +93,7 @@ class LoaderTest {
 
         assertEquals(1, loader.getSyscallCount(), "the syscall trapped once");
         assertEquals(42, loader.getLastSyscallNumber(), "eax carried the syscall number");
-        assertEquals(loader.getParkVirtual(), loader.getCpu().getRegisters().getEip(),
+        assertEquals(Loader.PARK_VA, loader.getCpu().getRegisters().getEip(),
                 "the machine parked after the trap");
         assertEquals("A", loader.getConsole().getOutputText(),
                 "ring-3 code wrote the console through MMIO");
@@ -109,7 +113,7 @@ class LoaderTest {
 
         int valueVa = program.getSymbols().get("value");
         int physical = loader.getMmu().translateAddress(valueVa, 3,
-                loader.getPageDirectory(), false);
+                loader.getKernel().getRunning().getContext().getCr3(), false);
         assertEquals(0xDEADBEEF, loader.getMemory().readWord(physical),
                 "the data segment was copied verbatim");
     }
@@ -168,11 +172,12 @@ class LoaderTest {
                 "value:",
                 "    dd 0"));
         Loader loader = loaderWith(program);
+        Process first = loader.getKernel().getRunning();
         runToPark(loader);
 
         int valueVa = program.getSymbols().get("value");
         int physical = loader.getMmu().translateAddress(valueVa, 3,
-                loader.getPageDirectory(), false);
+                first.getContext().getCr3(), false);
         assertEquals(99, loader.getMemory().readWord(physical),
                 "the writable data page accepted the store");
     }
@@ -206,5 +211,31 @@ class LoaderTest {
         runToPark(loader);
         assertEquals(1, loader.getSyscallCount());
         assertEquals(7, loader.getLastSyscallNumber());
+    }
+
+    @Test
+    void processesGetSeparateDirectories() throws Exception {
+        Program program = assembler.assemble(String.join("\n",
+                "section .text",
+                "start:",
+                "    int 0x80"));
+        Loader loader = new Loader(RAM);
+        Process first = loader.load(program);
+        Process second = loader.createProcess(program);
+
+        assertEquals(1, first.getPid());
+        assertEquals(2, second.getPid());
+        assertEquals(ProcessState.READY, second.getState(),
+                "a new process waits for the scheduler");
+        assertNotEquals(first.getContext().getCr3(), second.getContext().getCr3(),
+                "each process has its own page directory");
+        assertNotEquals(first.getContext().getKsp(), second.getContext().getKsp(),
+                "each process has its own kernel stack");
+        assertEquals(first, loader.getKernel().getRunning(),
+                "the first process keeps the CPU");
+        assertEquals(first.getContext().getCr3(),
+                loader.getKernel().getBootInfo().getCr3(1));
+        assertEquals(second.getContext().getCr3(),
+                loader.getKernel().getBootInfo().getCr3(2));
     }
 }

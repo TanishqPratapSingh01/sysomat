@@ -10,6 +10,9 @@
  */
 package de.hawhhamburg.sysomat.lang;
 
+import de.hawhhamburg.sysomat.kernel.Kernel;
+import de.hawhhamburg.sysomat.kernel.Process;
+import de.hawhhamburg.sysomat.kernel.ProcessContext;
 import de.hawhhamburg.sysomat.machine.PhysicalMemory;
 import de.hawhhamburg.sysomat.machine.cpu.Edu32Cpu;
 import de.hawhhamburg.sysomat.machine.cpu.Registers;
@@ -25,10 +28,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The loader of task T4.2 (AGENTS.md section 4.4): it takes a loaded
- * {@link Program} — directly or from a {@link BinaryFormat} image — and
- * builds the machine's address space around it, then establishes the
- * initial state a ring-3 user program starts in.
+ * The loader of task T4.2 (AGENTS.md section 4.4): it takes loaded
+ * {@link Program}s — directly or from {@link BinaryFormat} images —
+ * and builds the machine around them. {@link #load(Program)} boots the
+ * machine with the first program; {@link #createProcess(Program)} adds
+ * further processes (task T5.1), each with its own page directory and
+ * kernel stack, registered in the {@link Kernel} process table.
  *
  * <p>The virtual layout follows AGENTS.md section 4.4:</p>
  * <ul>
@@ -40,16 +45,22 @@ import java.util.Map;
  *       the kernel (code, stacks, page tables);</li>
  *   <li>the device MMIO pages are mapped at their fixed addresses; only
  *       the console is user-accessible;</li>
- *   <li>an interrupt descriptor table page is mapped user-readable so
- *       ring-3 {@code int} and exception delivery can read the gates
- *       (EDU32 deviation, see {@code docs/ISA.md}).</li>
+ *   <li>the IDT ({@link #IDT_VA}) and the syscall park loop
+ *       ({@link #PARK_VA}) live at fixed addresses below the
+ *       conventional {@code .text} and share one physical frame each
+ *       across all processes;</li>
+ *   <li>the boot-info page sits at physical {@link
+ *       de.hawhhamburg.sysomat.kernel.BootInfo#FRAME}.</li>
  * </ul>
  *
- * <p>The initial state sets {@code cr3} and {@code cr0.PG}, the entry
- * {@code eip}, the user {@code esp} and the kernel {@code ksp}, the
- * {@code idtr}, and CPL 3. A placeholder Java handler for the syscall
- * vector {@code 0x80} (DPL 3) records the trap and parks the machine;
- * the real syscall semantics arrive with task T5.2.</p>
+ * <p>The kernel direct map and the MMIO mappings are machine-wide: one
+ * set of shared page tables, linked into every process directory. The
+ * initial state sets {@code cr0.PG}, the {@code idtr} and CPL 3; the
+ * per-process {@code cr3}, {@code eip}, {@code esp}, {@code ksp} and
+ * {@code eflags} come from the process context via the kernel's first
+ * dispatch. A placeholder Java handler for the syscall vector
+ * {@code 0x80} (DPL 3) records the trap and parks the machine; the real
+ * syscall semantics arrive with task T5.2.</p>
  *
  * <p>This class is headless and uses no forbidden API (AGENTS.md
  * section 3.2); it is part of {@code sysomat-lang} and may be compiled
@@ -63,16 +74,23 @@ public class Loader {
     public static final int STACK_TOP_VA = 0xBFFFF000;
     /** Base of the kernel direct map of physical RAM (AGENTS.md 4.4). */
     public static final int KERNEL_MAP_VA = 0xC0000000;
-    /** The boot-info page lives here (AGENTS.md 4.4); filled by T5.1. */
+    /** The boot-info page lives here (AGENTS.md 4.4). */
     public static final int BOOT_INFO_VA = 0xC0001000;
     /** The software-interrupt vector a user program uses for syscalls. */
     public static final int SYSCALL_VECTOR = 0x80;
+    /** Fixed virtual address of the shared IDT page. */
+    public static final int IDT_VA = 0x003FE000;
+    /** Fixed virtual address of the shared syscall park loop. */
+    public static final int PARK_VA = 0x003FF000;
 
     private static final int DEFAULT_SWAP_SLOTS = 1024;
     private static final int DEFAULT_STACK_PAGES = 4;
     private static final int DEFAULT_KERNEL_STACK_PAGES = 2;
-    /** Physical page zero stays free; loading starts at the next one. */
-    private static final int FIRST_FRAME = 0x1000;
+    /**
+     * Physical page zero stays free and page one is the boot-info page;
+     * loading starts at the next one.
+     */
+    private static final int FIRST_FRAME = 0x2000;
     /** The loader needs room for page tables, stacks and the direct map. */
     private static final int MIN_RAM_SIZE = 1024 * 1024;
 
@@ -84,38 +102,43 @@ public class Loader {
     private final Registers registers;
     private final MmuBus mmuBus;
     private final Edu32Cpu cpu;
+    private final Kernel kernel;
     private final int ramSize;
     private final int stackPages;
     private final int kernelStackPages;
 
     private final FrameAllocator allocator =
             new FrameAllocator(FIRST_FRAME, PhysicalMemory.MAX_SIZE);
-    private final Map<Integer, Integer> directoryTables = new HashMap<>();
+    /** Machine-wide page tables: kernel direct map and MMIO pages. */
+    private final Map<Integer, Integer> sharedTables = new HashMap<>();
+    /** The directory the tables are being built for right now. */
+    private Map<Integer, Integer> buildingTables;
+    private int buildingDirectory = -1;
 
-    private int pageDirectory;
-    private int idtVirtual = -1;
-    private int parkVirtual = -1;
-    private int stackTopVirtual = -1;
-    private int kernelStackTop = -1;
+    private int idtFrame = -1;
+    private int parkFrame = -1;
+    private boolean syscallHandlerRegistered;
 
     private int syscallCount;
     private int lastSyscallNumber;
     private int lastSyscallEip;
 
     /**
-     * Builds a loader with the default RAM size and swap slot count.
+     * Builds a loader with the default RAM size, swap slot count and
+     * process limit.
      */
     public Loader() {
-        this(PhysicalMemory.DEFAULT_SIZE, DEFAULT_SWAP_SLOTS);
+        this(PhysicalMemory.DEFAULT_SIZE, DEFAULT_SWAP_SLOTS,
+                de.hawhhamburg.sysomat.kernel.BootInfo.DEFAULT_MAX_PROCESSES);
     }
 
     /**
-     * @param ramSize the physical RAM size in bytes, within
-     *            {@link PhysicalMemory#DEFAULT_SIZE} and
-     *            {@link PhysicalMemory#MAX_SIZE}
+     * @param ramSize the physical RAM size in bytes, at least 1 MiB and
+     *            at most {@link PhysicalMemory#MAX_SIZE}
      */
     public Loader(int ramSize) {
-        this(ramSize, DEFAULT_SWAP_SLOTS);
+        this(ramSize, DEFAULT_SWAP_SLOTS,
+                de.hawhhamburg.sysomat.kernel.BootInfo.DEFAULT_MAX_PROCESSES);
     }
 
     /**
@@ -123,6 +146,17 @@ public class Loader {
      * @param swapSlots the number of swap slots of the swap device
      */
     public Loader(int ramSize, int swapSlots) {
+        this(ramSize, swapSlots,
+                de.hawhhamburg.sysomat.kernel.BootInfo.DEFAULT_MAX_PROCESSES);
+    }
+
+    /**
+     * @param ramSize      the physical RAM size in bytes
+     * @param swapSlots    the number of swap slots of the swap device
+     * @param maxProcesses the maximum number of processes, within
+     *                   {@link de.hawhhamburg.sysomat.kernel.BootInfo#MAX_PROCESS_LIMIT}
+     */
+    public Loader(int ramSize, int swapSlots, int maxProcesses) {
         if (ramSize < MIN_RAM_SIZE || ramSize > PhysicalMemory.MAX_SIZE) {
             throw new IllegalArgumentException("unsupported RAM size: " + ramSize);
         }
@@ -142,50 +176,93 @@ public class Loader {
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         this.mmuBus = new MmuBus(deviceBus, registers);
         this.cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        this.kernel = new Kernel(registers, memory, mmuBus.getMmu().getTlb(),
+                FIRST_FRAME, ramSize - FIRST_FRAME, swapSlots, maxProcesses);
     }
 
     /**
-     * Loads the program: maps its segments, the stack, the IDT, the park
-     * page and the kernel direct map, then sets the initial registers so
-     * the CPU starts executing the program in ring 3.
+     * Boots the machine with the program: builds the shared machine
+     * mappings, creates the process and dispatches it, so the CPU
+     * starts executing the program in ring 3. Loading again rebuilds
+     * the whole machine; process identifiers start over at 1.
      *
      * @param program the program to load, not {@code null}
+     * @return the first process, in state {@link
+     *         de.hawhhamburg.sysomat.kernel.ProcessState#RUNNING}
      * @throws IllegalArgumentException if the program has no segments or
      *             its entry address is not mapped-able
      */
-    public void load(Program program) {
+    public Process load(Program program) {
         if (program == null) {
             throw new IllegalArgumentException("program must not be null");
         }
         allocator.reset();
-        directoryTables.clear();
+        sharedTables.clear();
         syscallCount = 0;
         lastSyscallNumber = 0;
         lastSyscallEip = 0;
+        kernel.reset();
 
-        pageDirectory = allocator.allocate();
-        int highestUserEnd = mapSegments(program);
-        mapStack();
-        idtVirtual = alignUp(highestUserEnd);
-        mapIdt();
-        parkVirtual = idtVirtual + Mmu.PAGE_SIZE;
-        mapPark();
-        mapKernelStack();
-        mapKernelDirectMap();
-        mapDevicePages();
-        establishInitialState(program.getEntryAddress());
+        buildSharedMappings();
+        Process first = createProcess(program);
+        establishSystemState();
+        kernel.switchTo(first);
         registerSyscallHandler();
+        return first;
     }
 
     /**
-     * Loads a {@link BinaryFormat} image and loads the program it
-     * carries.
+     * Loads a {@link BinaryFormat} image and boots the machine with the
+     * program it carries.
      *
      * @param image the bytes produced by {@link BinaryFormat#write}
+     * @return the first process
      * @throws BinaryFormatException if the image is malformed
      */
-    public void loadBinary(byte[] image) {
-        load(BinaryFormat.read(image));
+    public Process loadBinary(byte[] image) {
+        return load(BinaryFormat.read(image));
+    }
+
+    /**
+     * Adds a process for the program (task T5.1): a fresh page
+     * directory with the segments, the stack, the shared IDT and park
+     * pages mapped, plus a private kernel stack. The process starts in
+     * state {@link de.hawhhamburg.sysomat.kernel.ProcessState#READY};
+     * the kernel dispatches it like any other process.
+     *
+     * @param program the program to load, not {@code null}
+     * @return the new process
+     * @throws IllegalStateException when the process table is full
+     */
+    public Process createProcess(Program program) {
+        if (program == null) {
+            throw new IllegalArgumentException("program must not be null");
+        }
+        buildingTables = new HashMap<>();
+        buildingDirectory = allocator.allocate();
+        for (int i = 0; i < Mmu.PAGE_SIZE / 4; i++) {
+            memory.writeWord(buildingDirectory + i * 4, 0);
+        }
+        // Link the machine-wide tables: kernel direct map and MMIO.
+        for (Map.Entry<Integer, Integer> entry : sharedTables.entrySet()) {
+            memory.writeWord(buildingDirectory + entry.getKey() * 4,
+                    entry.getValue() | Mmu.ENTRY_PRESENT);
+        }
+        mapSegments(program);
+        mapStack();
+        mapIdt();
+        mapPark();
+
+        ProcessContext context = new ProcessContext();
+        context.setEip(program.getEntryAddress());
+        context.setEsp(STACK_TOP_VA);
+        context.setCr3(buildingDirectory);
+        context.setKsp(mapKernelStack());
+
+        Process process = kernel.addProcess(context);
+        buildingTables = null;
+        buildingDirectory = -1;
+        return process;
     }
 
     // --- accessors ---------------------------------------------------
@@ -203,6 +280,11 @@ public class Loader {
     /** @return the live register file */
     public Registers getRegisters() {
         return registers;
+    }
+
+    /** @return the kernel: process table, context switch, boot info */
+    public Kernel getKernel() {
+        return kernel;
     }
 
     /** @return the device registry */
@@ -230,29 +312,19 @@ public class Loader {
         return swap;
     }
 
-    /** @return the physical address of the page directory ({@code cr3}) */
-    public int getPageDirectory() {
-        return pageDirectory;
-    }
-
-    /** @return the virtual address of the IDT, or -1 before loading */
+    /** @return the virtual address of the IDT */
     public int getIdtVirtual() {
-        return idtVirtual;
+        return IDT_VA;
     }
 
     /** @return the virtual address of the syscall park loop */
     public int getParkVirtual() {
-        return parkVirtual;
+        return PARK_VA;
     }
 
     /** @return the virtual address the user stack top ({@code esp}) starts at */
     public int getStackTopVirtual() {
-        return stackTopVirtual;
-    }
-
-    /** @return the virtual address of the kernel stack top ({@code ksp}) */
-    public int getKernelStackTop() {
-        return kernelStackTop;
+        return STACK_TOP_VA;
     }
 
     /** @return how often the syscall vector trapped since the last load */
@@ -270,82 +342,27 @@ public class Loader {
         return lastSyscallEip;
     }
 
-    // --- address space construction ----------------------------------
+    // --- shared machine mappings --------------------------------------
 
     /**
-     * Maps every segment of the program at its own virtual address and
-     * copies its data into fresh physical frames.
-     *
-     * @return the highest page-aligned virtual address the segments reach
+     * Builds the machine-wide mappings once: the kernel direct map of
+     * the whole RAM, the MMIO pages and the shared IDT and park frames.
+     * The tables land in {@link #sharedTables} and are linked into
+     * every process directory.
      */
-    private int mapSegments(Program program) {
-        if (program.getSegments().isEmpty()) {
-            throw new IllegalArgumentException("program has no segments");
-        }
-        int highest = 0;
-        for (Segment segment : program.getSegments()) {
-            int end = mapSegment(segment);
-            if (end > highest) {
-                highest = end;
-            }
-        }
-        return highest;
-    }
-
-    private int mapSegment(Segment segment) {
-        int virtual = segment.getVirtualAddress();
-        int size = segment.getSize();
-        byte[] data = segment.getData();
-        int pageStart = virtual & ~Mmu.OFFSET_MASK;
-        int offsetInPage = virtual & Mmu.OFFSET_MASK;
-        int pages = (offsetInPage + size + Mmu.PAGE_SIZE - 1) / Mmu.PAGE_SIZE;
-        if (pages == 0) {
-            pages = 1;
-        }
-        int frameBase = allocator.allocatePages(pages);
-        for (int i = 0; i < size; i++) {
-            memory.writeByte(frameBase + offsetInPage + i, data[i] & 0xFF);
-        }
-        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_US;
-        if ((segment.getFlags() & Segment.FLAG_WRITABLE) != 0) {
-            permissions |= Mmu.ENTRY_RW;
-        }
-        for (int page = 0; page < pages; page++) {
-            mapPage(pageStart + page * Mmu.PAGE_SIZE,
-                    frameBase + page * Mmu.PAGE_SIZE, permissions);
-        }
-        return pageStart + pages * Mmu.PAGE_SIZE;
-    }
-
-    private void mapStack() {
-        int frameBase = allocator.allocatePages(stackPages);
-        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US;
-        for (int page = 0; page < stackPages; page++) {
-            mapPage(STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE,
-                    frameBase + page * Mmu.PAGE_SIZE, permissions);
-        }
-        stackTopVirtual = STACK_TOP_VA;
-    }
-
-    private void mapIdt() {
-        int frame = allocator.allocate();
+    private void buildSharedMappings() {
+        buildingTables = sharedTables;
+        buildingDirectory = -1;
+        mapKernelDirectMap();
+        mapDevicePages();
+        idtFrame = allocator.allocate();
         for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
-            memory.writeByte(frame + i, 0);
+            memory.writeByte(idtFrame + i, 0);
         }
-        // User-readable so ring 3 can read gate entries; ring 0 ignores
-        // the R/W bit and may still write the table.
-        mapPage(idtVirtual, frame, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US);
-    }
-
-    private void mapPark() {
-        int frame = allocator.allocate();
-        writeSelfJump(frame);
-        mapPage(parkVirtual, frame, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US);
-    }
-
-    private void mapKernelStack() {
-        int frameBase = allocator.allocatePages(kernelStackPages);
-        kernelStackTop = KERNEL_MAP_VA + frameBase + kernelStackPages * Mmu.PAGE_SIZE;
+        parkFrame = allocator.allocate();
+        writeSelfJump(parkFrame);
+        buildingTables = null;
+        buildingDirectory = -1;
     }
 
     /**
@@ -375,13 +392,80 @@ public class Loader {
         mapPage(base, device.getMmioBase(), permissions);
     }
 
-    private void establishInitialState(int entry) {
-        registers.setCr3(pageDirectory);
+    // --- per-process address space ------------------------------------
+
+    /**
+     * Maps every segment of the program at its own virtual address and
+     * copies its data into fresh physical frames.
+     */
+    private void mapSegments(Program program) {
+        if (program.getSegments().isEmpty()) {
+            throw new IllegalArgumentException("program has no segments");
+        }
+        for (Segment segment : program.getSegments()) {
+            mapSegment(segment);
+        }
+    }
+
+    private void mapSegment(Segment segment) {
+        int virtual = segment.getVirtualAddress();
+        int size = segment.getSize();
+        byte[] data = segment.getData();
+        int pageStart = virtual & ~Mmu.OFFSET_MASK;
+        int offsetInPage = virtual & Mmu.OFFSET_MASK;
+        int pages = (offsetInPage + size + Mmu.PAGE_SIZE - 1) / Mmu.PAGE_SIZE;
+        if (pages == 0) {
+            pages = 1;
+        }
+        int frameBase = allocator.allocatePages(pages);
+        for (int i = 0; i < size; i++) {
+            memory.writeByte(frameBase + offsetInPage + i, data[i] & 0xFF);
+        }
+        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_US;
+        if ((segment.getFlags() & Segment.FLAG_WRITABLE) != 0) {
+            permissions |= Mmu.ENTRY_RW;
+        }
+        for (int page = 0; page < pages; page++) {
+            mapPage(pageStart + page * Mmu.PAGE_SIZE,
+                    frameBase + page * Mmu.PAGE_SIZE, permissions);
+        }
+    }
+
+    private void mapStack() {
+        int frameBase = allocator.allocatePages(stackPages);
+        int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US;
+        for (int page = 0; page < stackPages; page++) {
+            mapPage(STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE,
+                    frameBase + page * Mmu.PAGE_SIZE, permissions);
+        }
+    }
+
+    /** Maps the shared IDT frame into the directory at {@link #IDT_VA}. */
+    private void mapIdt() {
+        // User-readable so ring 3 can read gate entries; ring 0 ignores
+        // the R/W bit and may still write the table.
+        mapPage(IDT_VA, idtFrame, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US);
+    }
+
+    /** Maps the shared park frame into the directory at {@link #PARK_VA}. */
+    private void mapPark() {
+        mapPage(PARK_VA, parkFrame, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US);
+    }
+
+    /**
+     * Allocates the process's private kernel stack in the direct map.
+     *
+     * @return the virtual address of the stack top, the initial
+     *         {@code ksp} value
+     */
+    private int mapKernelStack() {
+        int frameBase = allocator.allocatePages(kernelStackPages);
+        return KERNEL_MAP_VA + frameBase + kernelStackPages * Mmu.PAGE_SIZE;
+    }
+
+    private void establishSystemState() {
         registers.setCr0(Registers.CR0_PG);
-        registers.setEip(entry);
-        registers.setEsp(stackTopVirtual);
-        registers.setKsp(kernelStackTop);
-        registers.setIdtr(idtVirtual);
+        registers.setIdtr(IDT_VA);
         registers.setEflags(0);
         registers.setCpl(3);
     }
@@ -392,11 +476,15 @@ public class Loader {
      * Task T5.2 replaces it with the real syscall dispatch.
      */
     private void registerSyscallHandler() {
+        if (syscallHandlerRegistered) {
+            return;
+        }
+        syscallHandlerRegistered = true;
         cpu.registerInterruptHandler(SYSCALL_VECTOR, 3, (vector, frame, regs) -> {
             syscallCount++;
             lastSyscallNumber = regs.getEax();
             lastSyscallEip = frame.getEip();
-            frame.setEip(parkVirtual);
+            frame.setEip(PARK_VA);
         });
     }
 
@@ -405,18 +493,25 @@ public class Loader {
     /**
      * Returns the physical page table for the directory entry of
      * {@code virtualBase}, allocating and linking it on first use.
+     * Machine-wide indices (kernel direct map, MMIO) resolve to the
+     * shared tables and are not relinked.
      */
     private int tableFor(int virtualBase) {
         int directoryIndex = (virtualBase >>> 22) & 0x3FF;
-        Integer table = directoryTables.get(directoryIndex);
+        Integer table = buildingTables.get(directoryIndex);
+        if (table == null && buildingTables != sharedTables) {
+            table = sharedTables.get(directoryIndex);
+        }
         if (table == null) {
             table = allocator.allocate();
             for (int i = 0; i < Mmu.PAGE_SIZE / 4; i++) {
                 memory.writeWord(table + i * 4, 0);
             }
-            directoryTables.put(directoryIndex, table);
-            memory.writeWord(pageDirectory + directoryIndex * 4,
-                    table | Mmu.ENTRY_PRESENT);
+            buildingTables.put(directoryIndex, table);
+            if (buildingDirectory >= 0) {
+                memory.writeWord(buildingDirectory + directoryIndex * 4,
+                        table | Mmu.ENTRY_PRESENT);
+            }
         }
         return table;
     }
@@ -440,10 +535,6 @@ public class Loader {
         memory.writeWord(physicalAddress + 4, 0);      // disp 0
         memory.writeWord(physicalAddress + 8, -16);    // imm: back to self
         memory.writeWord(physicalAddress + 12, 0);
-    }
-
-    private static int alignUp(int value) {
-        return (value + Mmu.PAGE_SIZE - 1) & ~Mmu.OFFSET_MASK;
     }
 
     /** A simple bump allocator over physical frames. */

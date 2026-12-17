@@ -66,8 +66,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M5: Prozesse und Scheduling
 
-- [ ] T5.1 (T4.2) Prozesstabelle, Kontext, Zustände ready/running/blocked/terminated, Kontextwechsel über den Trap-Frame inklusive `ksp` und `cr3`, Boot-Info-Seite.
+- [x] T5.1 (T4.2) Prozesstabelle, Kontext, Zustände ready/running/blocked/terminated, Kontextwechsel über den Trap-Frame inklusive `ksp` und `cr3`, Boot-Info-Seite.
   - Abnahme: Golden-Test eines Kontextwechsels mit vollständiger Zustandsprüfung, zwei Prozesse mit getrennten Adressräumen.
+  Notiz: Kernel (core) mit ProcessTable/BootInfo; switchTo(target, frame) nimmt Fluchtstellung aus dem Frame, TLB-Flush bei cr3-Wechsel; Loader.createProcess für weitere Prozesse; IDT/Park auf festen Adressen unter 0x400000.
 - [ ] T5.2 (T5.1) Syscalls nach §4.6, Prozessende bei Exceptions, Leerlauf.
   - Abnahme: Test je Syscall, `sleep` blockiert und weckt korrekt, ein fehlerhafter Prozess beendet nur sich selbst.
 - [ ] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
@@ -136,6 +137,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T4.1, Kommentare und Section-Namen nicht festgelegt, Zwischenlösung: Kommentare ab `;`, nur `.text`/`.data`; `org` setzt den Location-Counter absolut; movzx/movsx tragen optionales `byte`/`word`-Schlüsselwort, Default 8 Bit.)
 - (T4.2, Default-Parameter des Loaders nicht spezifiziert, Zwischenlösung: RAM 64 MiB (Minimum 1 MiB), 1024 Swap-Slots, User-Stack 4 Seiten, Kernel-Stack 2 Seiten; IDT/Park-Seite direkt nach den Segmenten.)
 - (T4.2, Kernel-Direktabbildung: voller RAM unter 0xC0000000, MMIO-Seiten identisch gemappt (Konsole nutzerlesbar, Timer/Swap nur Kernel); Boot-Info-Seite 0xC0001000 wird erst in T5.1 gefüllt.)
+- (T5.1, IDT- und Park-Seite brauchen feste Adressen über alle Prozesse, Zwischenlösung: reservierte Seiten 0x003FE000/0x003FF000 unterhalb des konventionellen .text; Programme, die dorthin `org`en, kollidieren.)
+- (T5.1, Kernel-Registerwrite beim Kontextwechsel erscheint nicht im CPU-Ereignisstrom (direkte Setter, §6 verlangt Ereignisse), Zwischenlösung: Golden-Test dokumentiert den sichtbaren Trap-Push/Restore; eigene Kernel-Ereignisse ggf. mit der Beobachtungsschicht (M7).)
+- (T5.1, Loader-API für Multiple Prozesse: getPageDirectory()/getKernelStackTop() entfallen (Single-Prozess-Konzepte), load() gibt das erste Process zurück, Frame-Pool ab 0x2000 (Boot-Info bei 0x1000), maxProcesses default 64.)
 
 ## Vorschläge
 
