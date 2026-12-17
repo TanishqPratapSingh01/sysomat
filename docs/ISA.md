@@ -362,6 +362,27 @@ backlog item: reading the data register returns zero until then. Since
 the console sits behind MMIO, ring-3 code writes it with ordinary
 stores; `out` stays privileged.
 
+### 6.5 Swap
+
+The swap device stores the pages that do not fit into the frame pool.
+It has a configurable number of slots of 4 KiB each.
+
+| Register | Port | MMIO | Effect |
+|---|---|---|---|
+| Slot | 0x70 | 0xF0002000 | the slot the command acts on |
+| Frame | 0x71 | 0xF0002004 | the physical frame, page aligned |
+| Command | 0x72 | 0xF0002008 | write 1: load slot into frame; write 2: store frame into slot |
+| Status | 0x73 | 0xF000200C | read: result of the last command |
+
+Commands act synchronously with the register write: when the write
+completes, the page has moved. The status is 0 (ok), 1 (invalid slot),
+2 (invalid frame: not page aligned or outside the RAM) or 3 (invalid
+command). Reading the command register returns the status as well.
+
+The Java page-fault handler (task T3.3) uses the device to load
+swapped pages in and to store dirty victims out; the machine repeats
+the faulting instruction afterwards, which then translates.
+
 ## 7. Paging (MMU)
 
 ### 7.1 Enabling paging
@@ -374,8 +395,8 @@ page table with 1024 entries of 4 bytes; pages are 4 KiB.
 
 Entry bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address
 (31-12). A swapped-out page has P=0, bit 9 set and the swap slot in
-bits 31-12; the MMU treats it as not present until the swap device
-(task T3.3) exists.
+bits 31-12; the MMU treats it as not present. The swap device
+(section 6.5, task T3.3) moves the content between slot and frame.
 
 Simplifications compared to the 80386 (*deviation*): the leaf entry
 alone decides U/S and R/W, directory entries only need P; there is no
@@ -406,8 +427,12 @@ cached leaf address) and in the entry, like the 80386.
 
 Invalidation happens when the TLB first sees a different `cr3`: the
 entries of the old address space are dropped, and the next lookups walk
-again. There is no other invalidation path; writing the same `cr3`
-value again is a no-op (a deviation from the 80386, section 7.5).
+again. Guest code has no other invalidation path; writing the same
+`cr3` value again is a no-op (a deviation from the 80386, section
+7.5). The Java kernel runs outside the simulated instruction stream
+and may drop entries explicitly after it changes a mapping (the
+equivalent of a real operating system reloading `cr3`); this path is
+not reachable by guest code.
 
 For teaching, lookup failures can be injected: at chosen lookup
 ordinals or with a seeded probability, a lookup reports a miss even

@@ -51,7 +51,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T3.2 (T3.1) TLB nach §4.4: konfigurierbare Größe, Zähler, Ereignisse, injizierbare Fehlschläge (feste Zeitpunkte oder Wahrscheinlichkeit mit Seed).
   Notiz: Vollassoziativ, FIFO, Flush nur bei cr3-Wechsel (kein invlpg); Abweichung in ISA.md §7.5. TLB-Ereignisse laufen über TlbListener, nicht über den CPU-Ereignisstrom.
   - Abnahme: Kapazitätsgrenzen, Zähler, Leeren durch `cr3`-Schreiben, veralteter Eintrag bleibt ohne Leeren wirksam.
-- [ ] T3.3 (T3.2) Rahmenpool, Swap-Gerät und Java-Page-Fault-Handler mit FIFO. Alle nicht fest eingelagerten Seiten beginnen im Swap; Code- und Stackseiten sind per Default fest eingelagert und zählen nicht zum Pool.
+- [x] T3.3 (T3.2) Rahmenpool, Swap-Gerät und Java-Page-Fault-Handler mit FIFO. Alle nicht fest eingelagerten Seiten beginnen im Swap; Code- und Stackseiten sind per Default fest eingelagert und zählen nicht zum Pool.
+  Notiz: FIFO-Verdrängung, dirty Seiten werden vorher ausgelagert, TLB-Flush nach Verdrängung (Kernel-Pfad, ISA.md §7.2.1); unbediente #PF werfen UnservedPageFaultException mit typisiertem Cause.
   - Abnahme: Mehr virtuelle Seiten als Rahmen laufen ohne Datenverlust, Rahmen werden wiederverwendet, die Instruktion wird wiederholt, ungültiger Zugriff liefert eine typisierte Ursache.
 
 ## M4: Assembler und Loader
@@ -127,6 +128,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 - (Aufgabe, Frage, gewählte konservative Zwischenlösung)
 - (T3.2, Semantik injizierbarer TLB-Fehlschläge: erzwungener Miss oder gefälschte Fehlfunktion?, Zwischenlösung: Lookup gibt forced miss zurück, Page Walk antwortet trotzdem — Maschine bleibt korrekt, Miss-Pfad nur observierbar.)
+- (T3.3, Statuskodierung des Swap-Geräts nicht spezifiziert, Zwischenlösung: 0=ok, 1=ungültiger Slot, 2=ungültiger Rahmen, 3=ungültiges Kommando; StatusRegister lesbar.)
+- (T3.3, wie meldet der Kernel unbedienbare Seitenfehler an die Anwendung?, Zwischenlösung: UnservedPageFaultException (RuntimeException) aus step(), typischer Cause + cr2 + Fehlercode; Maschine stellt vorher den unterbrochenen Kontext wieder her.)
 
 ## Vorschläge
 

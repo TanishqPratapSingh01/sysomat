@@ -241,6 +241,18 @@ public class Tlb {
     }
 
     /**
+     * Drops all entries. Guest code has no invalidation instruction
+     * and can only flush by writing a different {@code cr3}; this
+     * method exists for the Java kernel, which changes mappings
+     * directly and must drop stale entries the way a real operating
+     * system reloads {@code cr3} after remapping (AGENTS.md sections
+     * 3.3 and 4.4, {@code docs/ISA.md} section 7.2.1).
+     */
+    public void flush() {
+        flushLocked();
+    }
+
+    /**
      * Forces misses at the given 0-based lookup ordinals; a lookup at
      * one of those ordinals reports a miss even when a matching entry
      * exists. Replaces any probability injection.
