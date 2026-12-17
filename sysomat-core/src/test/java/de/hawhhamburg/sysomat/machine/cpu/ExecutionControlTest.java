@@ -80,13 +80,16 @@ class ExecutionControlTest extends GoldenTestBase {
     }
 
     @Test
-    void runPropagatesFaultsWithoutPartialProgress() {
+    void runStopsAfterCrash() {
         load(CODE,
                 InstrBuilder.of(OpCodes.NOP).build());
         load(CODE + 0x10, InstrBuilder.of(OpCodes.NOP).build());
-        load(CODE + 0x20, InstrBuilder.of(0x03).build()); // #UD
+        load(CODE + 0x20, InstrBuilder.of(0x03).build()); // #UD, no handler
         cpu.getRegisters().setEip(CODE);
-        assertThrows(InvalidOpcodeFault.class, () -> cpu.run(10));
+        // The two nops execute, then #UD fails delivery and cascades to
+        // #DF, which also fails: the machine crashes instead of throwing.
+        assertEquals(3, cpu.run(10));
+        assertEquals(CpuState.CRASHED, cpu.getState());
         assertEquals(CODE + 0x20, cpu.getRegisters().getEip(),
                 "eip points at the faulting instruction");
     }
@@ -164,11 +167,16 @@ class ExecutionControlTest extends GoldenTestBase {
     }
 
     @Test
-    void faultDoesNotAdvanceLogicalTime() {
+    void faultAdvancesLogicalTimeAndCrashes() {
         load(CODE, InstrBuilder.of(0x03).build());
         cpu.getRegisters().setEip(CODE);
-        assertThrows(InvalidOpcodeFault.class, cpu::step);
-        assertEquals(0, cpu.getLogicalTime());
+        cpu.step();
+        // The faulting step counts: delivery is a machine step even when
+        // it ends in CRASHED (AGENTS.md section 4.7).
+        assertEquals(1, cpu.getLogicalTime());
+        assertEquals(CpuState.CRASHED, cpu.getState());
+        assertEquals(CODE, cpu.getRegisters().getEip(),
+                "eip still points at the faulting instruction");
     }
 
     // --- determinism (AGENTS.md section 4.7) ---

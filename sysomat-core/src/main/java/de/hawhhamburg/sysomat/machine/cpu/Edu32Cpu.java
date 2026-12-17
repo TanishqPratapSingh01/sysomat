@@ -12,32 +12,45 @@ package de.hawhhamburg.sysomat.machine.cpu;
 
 import de.hawhhamburg.sysomat.machine.MemoryBus;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
  * and no segmenting (AGENTS.md section 4). This version implements the
- * instruction set of tasks T1.3 and T1.4 (transfer, arithmetic, logic,
- * control flow, stack and privileged instructions); interrupts follow in
- * T2.1.
+ * instruction set of tasks T1.3 and T1.4 plus the exception, interrupt
+ * and IDT machinery of task T2.1 (trap frames, ring switches, Java and
+ * guest handlers); paging-related faults follow with the MMU.
  *
  * <p>The CPU is an interpreter, no JIT. It fetches the 16-byte
  * instruction at {@code eip} through the {@link MemoryBus}, decodes it
  * and executes it. Every state change is reported to the registered
- * {@link CpuListener}s with old and new values. Faults are precise: they
- * are raised before partial changes and leave {@code eip} pointing at
- * the faulting instruction.</p>
+ * {@link CpuListener}s with old and new values. Faults are precise:
+ * they are raised before partial changes and leave {@code eip} pointing
+ * at the faulting instruction; the machine then delivers the exception
+ * through the IDT (guest handler, Java handler or double fault).</p>
  */
 public class Edu32Cpu implements Cpu {
+
+    /** The double-fault vector, delivered when exception delivery fails. */
+    private static final int DF_VECTOR = 8;
+
+    /** The present bit of an IDT entry's flags word. */
+    private static final int IDT_PRESENT = 1;
 
     private final Registers registers = new Registers();
     private final MemoryBus bus;
     private final List<CpuListener> listeners = new ArrayList<>();
     private final Set<Integer> breakpoints = new HashSet<>();
+    private final TreeSet<Integer> pendingInterrupts = new TreeSet<>();
+    private final Map<Integer, HandlerRegistration> javaHandlers = new HashMap<>();
     private CpuState state = CpuState.RUNNING;
     private long logicalTime;
+    private boolean pendingCrashAfterIret;
 
     /**
      * @param bus the memory bus this CPU fetches and accesses data
@@ -62,11 +75,30 @@ public class Edu32Cpu implements Cpu {
 
     @Override
     public void step() {
+        if (state == CpuState.CRASHED) {
+            return;
+        }
+        if (state == CpuState.WAITING) {
+            if (pendingInterrupts.isEmpty()) {
+                return;
+            }
+            setState(CpuState.RUNNING);
+        }
+        if (registers.getFlag(Registers.FLAG_IF) && !pendingInterrupts.isEmpty()) {
+            deliverWithCascade(pendingInterrupts.pollFirst(), -1, registers.getEip());
+            logicalTime++;
+            return;
+        }
         int eip = registers.getEip();
         byte[] bytes = fetch(eip);
-        DecodedInstruction instruction = Decoder.decode(bytes);
-        int nextEip = execute(instruction);
-        writeRegister(RegisterId.EIP, nextEip);
+        try {
+            DecodedInstruction instruction = Decoder.decode(bytes);
+            int nextEip = execute(instruction);
+            writeRegister(RegisterId.EIP, nextEip);
+        } catch (CpuFaultException fault) {
+            deliverWithCascade(fault.getVector(), fault.getErrorCode(),
+                    registers.getEip());
+        }
         logicalTime++;
     }
 
@@ -77,9 +109,16 @@ public class Edu32Cpu implements Cpu {
                     "maxInstructions must not be negative: " + maxInstructions);
         }
         int executed = 0;
-        while (executed < maxInstructions
-                && state == CpuState.RUNNING
-                && !breakpoints.contains(registers.getEip())) {
+        while (executed < maxInstructions) {
+            if (state == CpuState.CRASHED || state == CpuState.STOPPED) {
+                break;
+            }
+            if (state == CpuState.WAITING && pendingInterrupts.isEmpty()) {
+                break;
+            }
+            if (breakpoints.contains(registers.getEip())) {
+                break;
+            }
             step();
             executed++;
         }
@@ -113,6 +152,8 @@ public class Edu32Cpu implements Cpu {
         registers.reset();
         state = CpuState.RUNNING;
         logicalTime = 0;
+        pendingInterrupts.clear();
+        pendingCrashAfterIret = false;
     }
 
     @Override
@@ -233,6 +274,12 @@ public class Edu32Cpu implements Cpu {
                 return executeCliSti(false);
             case OpCodes.STI:
                 return executeCliSti(true);
+            case OpCodes.INT:
+                return executeInt(ins);
+            case OpCodes.IRET:
+                return executeIret();
+            case OpCodes.LIDT:
+                return executeLidt(ins);
             default:
                 throw new InvalidOpcodeFault("opcode not implemented yet: 0x"
                         + Integer.toHexString(ins.getOpcode()));
@@ -684,8 +731,267 @@ public class Edu32Cpu implements Cpu {
      */
     private void requireKernelMode(String instruction) {
         if (registers.getCpl() != 0) {
-            throw new GeneralProtectionFault(instruction + " is privileged, CPL is 3");
+            throw new GeneralProtectionFault(0,
+                    instruction + " is privileged, CPL is 3");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // exceptions, interrupts and the IDT (task T2.1)
+    // ------------------------------------------------------------------
+
+    @Override
+    public void registerInterruptHandler(int vector, int dpl, InterruptHandler handler) {
+        requireVector(vector);
+        if (dpl != 0 && dpl != 3) {
+            throw new IllegalArgumentException("dpl must be 0 or 3, got: " + dpl);
+        }
+        if (handler == null) {
+            throw new IllegalArgumentException("handler must not be null");
+        }
+        if (javaHandlers.putIfAbsent(vector, new HandlerRegistration(dpl, handler)) != null) {
+            throw new IllegalArgumentException(
+                    "handler already registered for vector " + vector);
+        }
+    }
+
+    @Override
+    public void unregisterInterruptHandler(int vector) {
+        if (javaHandlers.remove(vector) == null) {
+            throw new IllegalArgumentException(
+                    "no handler registered for vector " + vector);
+        }
+    }
+
+    @Override
+    public void requestInterrupt(int vector) {
+        requireVector(vector);
+        pendingInterrupts.add(vector);
+    }
+
+    @Override
+    public boolean isInterruptPending(int vector) {
+        requireVector(vector);
+        return pendingInterrupts.contains(vector);
+    }
+
+    private static void requireVector(int vector) {
+        if (vector < 0 || vector > 0xFF) {
+            throw new IllegalArgumentException("vector out of range: " + vector);
+        }
+    }
+
+    /**
+     * Executes {@code int n}: checks the gate (IDT entry or Java
+     * registration) and its DPL, then delivers the software interrupt.
+     * On entry {@code eip} points at the following instruction; the
+     * trap frame saves that address.
+     */
+    private int executeInt(DecodedInstruction ins) {
+        int n = ins.getImm() & 0xFF;
+        int dpl = gateDpl(n);
+        if (dpl < 0) {
+            throw new GeneralProtectionFault(n * 8 + 2,
+                    "int 0x" + Integer.toHexString(n) + " has no gate");
+        }
+        if (registers.getCpl() == 3 && dpl < 3) {
+            throw new GeneralProtectionFault(n * 8 + 2,
+                    "int 0x" + Integer.toHexString(n) + " from ring 3 requires"
+                            + " DPL 3, gate has DPL " + dpl);
+        }
+        if (!deliver(n, -1, registers.getEip() + Decoder.LENGTH)) {
+            // Defensive: gateDpl() just saw a gate, so this cannot happen.
+            throw new GeneralProtectionFault(n * 8 + 2,
+                    "int 0x" + Integer.toHexString(n) + " has no handler");
+        }
+        // A guest handler entered with eip at the handler; a Java handler
+        // already restored eip to the return address. Either way the eip
+        // register now holds what the next step must see.
+        return registers.getEip();
+    }
+
+    /**
+     * Executes {@code iret}: restores {@code eflags} and {@code eip} from
+     * the trap frame at {@code esp} and, when the frame's code selector
+     * names ring 3, the saved user stack pointer. The saved stack segment
+     * is discarded (EDU32 has no {@code ss} register).
+     */
+    private int executeIret() {
+        requireKernelMode("iret");
+        int esp = registers.getEsp();
+        int eip = readMem(esp, 4);
+        int cs = readMem(esp + 4, 4);
+        int eflags = readMem(esp + 8, 4);
+        int newCpl;
+        try {
+            newCpl = Registers.cplFromSelector(cs);
+        } catch (IllegalArgumentException e) {
+            throw new GeneralProtectionFault(0,
+                    "invalid code selector in iret frame: 0x"
+                            + Integer.toHexString(cs));
+        }
+        writeRegister(RegisterId.EFLAGS, eflags);
+        registers.setCpl(newCpl);
+        if (newCpl == 3) {
+            writeRegister(RegisterId.ESP, readMem(esp + 12, 4));
+        } else {
+            writeRegister(RegisterId.ESP, esp + 12);
+        }
+        if (pendingCrashAfterIret) {
+            pendingCrashAfterIret = false;
+            setState(CpuState.CRASHED);
+        }
+        return eip;
+    }
+
+    /**
+     * Executes {@code lidt}: loads the interrupt descriptor table
+     * register from the memory operand. EDU32 has no 6-byte descriptor
+     * ({@code docs/ISA.md} section 5), so the operand is the table base
+     * directly.
+     */
+    private int executeLidt(DecodedInstruction ins) {
+        requireKernelMode("lidt");
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            throw new InvalidOpcodeFault("lidt requires a memory operand");
+        }
+        writeRegister(RegisterId.IDTR, readSingleOperand(ins, 4));
+        return nextEip();
+    }
+
+    /**
+     * @return the DPL of the gate for {@code vector} (IDT entry or Java
+     *         registration), or {@code -1} when no gate exists
+     */
+    private int gateDpl(int vector) {
+        int flags = bus.readWord(registers.getIdtr() + vector * 8 + 4);
+        if ((flags & IDT_PRESENT) != 0) {
+            return (flags >> 1) & 0x3;
+        }
+        HandlerRegistration registration = javaHandlers.get(vector);
+        return registration != null ? registration.dpl : -1;
+    }
+
+    /**
+     * Delivers one exception or interrupt: a present IDT entry runs the
+     * guest handler, otherwise a registered Java handler runs. Delivery
+     * failures cascade to the double-fault vector; see
+     * {@link #deliverWithCascade}.
+     *
+     * @param vector    the delivered vector
+     * @param errorCode the error code, or {@code -1} when the vector has
+     *            none
+     * @param returnEip the address the handler returns to
+     * @return true when a handler accepted the delivery
+     */
+    private boolean deliver(int vector, int errorCode, int returnEip) {
+        int entryAddress = registers.getIdtr() + vector * 8;
+        int flags = bus.readWord(entryAddress + 4);
+        if ((flags & IDT_PRESENT) != 0) {
+            int handlerAddress = bus.readWord(entryAddress);
+            pushTrapFrame(returnEip, errorCode);
+            writeRegister(RegisterId.EIP, handlerAddress);
+            if (vector == DF_VECTOR) {
+                pendingCrashAfterIret = true;
+            }
+            return true;
+        }
+        HandlerRegistration registration = javaHandlers.get(vector);
+        if (registration != null) {
+            deliverToJava(vector, errorCode, returnEip, registration.handler);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Delivers with the cascade of AGENTS.md section 4.3: a failed
+     * delivery raises the double-fault vector; a failed #DF leaves the
+     * machine crashed.
+     */
+    private void deliverWithCascade(int vector, int errorCode, int returnEip) {
+        if (!deliver(vector, errorCode, returnEip)) {
+            if (!deliver(DF_VECTOR, 0, registers.getEip())) {
+                setState(CpuState.CRASHED);
+            }
+        }
+    }
+
+    /**
+     * Builds the trap frame on the (possibly new) stack, clears IF in
+     * the live flags and, on a ring switch, switches to the kernel stack
+     * and CPL 0.
+     *
+     * @return the frame base, the {@code esp} after the pushes
+     */
+    private int pushTrapFrame(int returnEip, int errorCode) {
+        boolean ringSwitch = registers.getCpl() == 3;
+        int entryEflags = registers.getEflags();
+        if (ringSwitch) {
+            int userEsp = registers.getEsp();
+            writeRegister(RegisterId.ESP, registers.getKsp());
+            if (errorCode >= 0) {
+                pushValue(errorCode);
+            }
+            pushValue(Registers.USER_SS);
+            pushValue(userEsp);
+            pushValue(entryEflags);
+            pushValue(Registers.USER_CS);
+            pushValue(returnEip);
+        } else {
+            if (errorCode >= 0) {
+                pushValue(errorCode);
+            }
+            pushValue(entryEflags);
+            pushValue(Registers.KERNEL_CS);
+            pushValue(returnEip);
+        }
+        writeRegister(RegisterId.EFLAGS, entryEflags & ~Registers.FLAG_IF);
+        if (ringSwitch) {
+            registers.setCpl(0);
+        }
+        return registers.getEsp();
+    }
+
+    /**
+     * Runs a Java handler on the trap frame and then restores the
+     * interrupted context from the (possibly edited) frame, exactly
+     * like an implicit {@code iret}.
+     */
+    private void deliverToJava(int vector, int errorCode, int returnEip,
+            InterruptHandler handler) {
+        boolean ringSwitch = registers.getCpl() == 3;
+        int base = pushTrapFrame(returnEip, errorCode);
+        TrapFrame frame = new TrapFrame(bus, base, vector, ringSwitch, errorCode);
+        try {
+            handler.handle(vector, frame, registers);
+        } finally {
+            restoreFromFrame(frame, ringSwitch);
+        }
+        if (vector == DF_VECTOR) {
+            setState(CpuState.CRASHED);
+        }
+    }
+
+    /**
+     * Restores {@code eip}, {@code eflags}, the CPL from the frame's code
+     * selector and, on a ring switch, the user stack pointer.
+     */
+    private void restoreFromFrame(TrapFrame frame, boolean ringSwitch) {
+        writeRegister(RegisterId.EIP, frame.getEip());
+        writeRegister(RegisterId.EFLAGS, frame.getEflags());
+        int newCpl;
+        try {
+            newCpl = Registers.cplFromSelector(frame.getCs());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("handler wrote an invalid code"
+                    + " selector 0x" + Integer.toHexString(frame.getCs())
+                    + " into the trap frame", e);
+        }
+        if (ringSwitch) {
+            writeRegister(RegisterId.ESP, frame.getSavedEsp());
+        }
+        registers.setCpl(newCpl);
     }
 
     private void setState(CpuState newState) {
@@ -906,6 +1212,21 @@ public class Edu32Cpu implements Cpu {
     private void emit(CpuEvent event) {
         for (CpuListener listener : listeners) {
             listener.onCpuEvent(event);
+        }
+    }
+
+    /**
+     * A Java handler registration: the handler and the DPL a ring-3
+     * {@code int} must have to reach it.
+     */
+    private static final class HandlerRegistration {
+
+        private final int dpl;
+        private final InterruptHandler handler;
+
+        private HandlerRegistration(int dpl, InterruptHandler handler) {
+            this.dpl = dpl;
+            this.handler = handler;
         }
     }
 }

@@ -35,39 +35,50 @@ public interface Cpu {
     CpuState getState();
 
     /**
-     * Executes exactly one instruction at {@code eip}. Instruction fetch
-     * does not emit events; every state change of the instruction is
-     * reported to the registered {@link CpuListener}s with old and new
-     * values.
+     * Executes exactly one instruction at {@code eip}, or one pending
+     * interrupt delivery when the CPU runs with interrupts enabled
+     * (AGENTS.md section 4.3). Instruction fetch does not emit events;
+     * every state change is reported to the registered
+     * {@link CpuListener}s with old and new values.
      *
-     * <p>Faults propagate as typed {@link CpuFaultException}s and leave
-     * the machine unchanged (precise exceptions, AGENTS.md section 4.3);
-     * {@code eip} still points at the faulting instruction.</p>
+     * <p>Faults are precise (AGENTS.md section 4.3): they are raised
+     * before partial changes and leave {@code eip} pointing at the
+     * faulting instruction; the machine then delivers the exception
+     * through the IDT. A delivery without any handler cascades to the
+     * double-fault vector and, when that fails too, into the
+     * {@link CpuState#CRASHED} state.</p>
+     *
+     * <p>A {@link CpuState#CRASHED} CPU does nothing; a
+     * {@link CpuState#WAITING} CPU only wakes up for a pending
+     * interrupt.</p>
      */
     void step();
 
     /**
      * Resets the CPU to its power-on state: all registers zero, CPL 0,
-     * state {@link CpuState#RUNNING}, logical time zero. Memory and
-     * breakpoints are not touched here.
+     * state {@link CpuState#RUNNING}, logical time zero, no pending
+     * interrupts. Memory, breakpoints and registered Java handlers are
+     * not touched here.
      */
     void reset();
 
     /**
-     * Executes instructions until {@code maxInstructions} have run, the
-     * CPU leaves {@link CpuState#RUNNING} (for example {@code hlt} moves
-     * it to waiting or stopped), or {@code eip} reaches a breakpoint
-     * (checked before the instruction executes). Faults propagate as
-     * typed {@link CpuFaultException}s and leave the machine unchanged.
+     * Runs machine steps until {@code maxInstructions} have run, the CPU
+     * reaches a terminal or waiting state, or {@code eip} reaches a
+     * breakpoint (checked before the step). A step is one
+     * {@link #step()} call: an instruction execution or an interrupt
+     * delivery. The CPU stops when it is {@link CpuState#CRASHED} or
+     * {@link CpuState#STOPPED}, or when it is {@link CpuState#WAITING}
+     * with no pending interrupt.
      *
      * <p>This never blocks and never uses a thread of its own: the
      * caller decides how often and when to call it (AGENTS.md task
-     * T1.5). A CPU that is not running makes no progress and returns
+     * T1.5). A CPU that cannot progress makes no progress and returns
      * {@code 0}.</p>
      *
-     * @param maxInstructions the maximum number of instructions to
+     * @param maxInstructions the maximum number of machine steps to
      *            execute, not negative
-     * @return the number of instructions executed in this call
+     * @return the number of machine steps executed in this call
      * @throws IllegalArgumentException if {@code maxInstructions} is
      *             negative
      */
@@ -122,4 +133,49 @@ public interface Cpu {
      * @throws IllegalArgumentException if not registered
      */
     void removeCpuListener(CpuListener listener);
+
+    /**
+     * Registers a Java-side handler for a vector, used when the IDT
+     * entry of the vector is not present (AGENTS.md section 3.3). The
+     * machine builds the same trap frame for a Java handler as for a
+     * guest handler; after the handler returns, the interrupted context
+     * is restored from the (possibly edited) frame.
+     *
+     * @param vector  the vector, 0 to 255
+     * @param dpl     the DPL a ring-3 {@code int} needs to reach the
+     *            handler, 0 or 3
+     * @param handler the handler, not {@code null}
+     * @throws IllegalArgumentException if the vector is out of range,
+     *             the DPL is neither 0 nor 3, the handler is
+     *             {@code null}, or a handler is already registered for
+     *             the vector
+     */
+    void registerInterruptHandler(int vector, int dpl, InterruptHandler handler);
+
+    /**
+     * Removes a Java handler registration.
+     *
+     * @param vector the vector
+     * @throws IllegalArgumentException if no handler is registered there
+     */
+    void unregisterInterruptHandler(int vector);
+
+    /**
+     * Requests an external interrupt: the vector becomes pending and is
+     * delivered at the next {@link #step()} with interrupts enabled
+     * (lowest vector first when several are pending, AGENTS.md section
+     * 4.3). A pending interrupt also wakes a {@link CpuState#WAITING}
+     * CPU. Requesting the same vector twice has no further effect.
+     *
+     * @param vector the vector, 0 to 255
+     * @throws IllegalArgumentException if the vector is out of range
+     */
+    void requestInterrupt(int vector);
+
+    /**
+     * @param vector the vector, 0 to 255
+     * @return true when the vector is pending delivery
+     * @throws IllegalArgumentException if the vector is out of range
+     */
+    boolean isInterruptPending(int vector);
 }

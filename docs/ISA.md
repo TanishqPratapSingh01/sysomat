@@ -133,8 +133,9 @@ For a shift count `n` (masked to 5 bits, `n = count & 31`):
 
 Exceptions are precise: the faulting instruction leaves no partial
 changes, `eip` points at it, and after delivery it is repeated (AGENTS.md
-section 4.3). Until the IDT exists (T2.1), faults propagate out of
-`step()` as typed Java exceptions.
+section 4.3). Delivery through the IDT is described in section 5; a
+fault without any handler cascades to #DF and, when that fails too,
+leaves the machine in the `CRASHED` state.
 
 ## 3. Opcode table
 
@@ -225,12 +226,83 @@ values (AGENTS.md section 6). The CPU emits:
 
 Within one instruction the events appear in execution order: operand
 reads first, then flag updates, then result write-back, and last the
-`eip` advance.
+`eip` advance. Exception and interrupt delivery (section 5) emits the
+events of the frame pushes and the register updates; IDT reads do not
+emit events, they are control transfers like instruction fetch. The
+CPL change of a ring switch or `iret` is silent, there is no CPL
+register event.
 
 Golden tests compare the event sequence as text plus the final machine
 state.
 
-## 5. Logical time
+## 5. Interrupts, exceptions and the IDT
+
+### 5.1 The IDT
+
+The IDT holds 256 entries of 8 bytes each: handler address (4 bytes) and
+flags (4 bytes). Flags bit 0 is the present bit, bits 1-2 are the DPL,
+the remaining bits are unused. (Deviation from the 80386: no selector
+and no gate types.) `lidt` (privileged) loads the table base from its
+memory operand: the operand cell holds the base directly, EDU32 has no
+6-byte pseudo-descriptor.
+
+### 5.2 Trap frames
+
+On delivery the machine builds a trap frame on the stack. From low to
+high addresses:
+
+```
+ring switch:  eip, cs, eflags, savedEsp, savedSs, [errorCode]
+same level:   eip, cs, eflags, [errorCode]
+```
+
+`cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23);
+EDU32 has no cs/ss registers, so the saved values are constants and
+`iret` discards `savedSs`. The error code sits above `eflags`
+(deviation from the 80386, where it sits below `eip`); `iret` ignores
+it. The frame base is the `esp` after the pushes.
+
+On a ring switch (CPL 3 to 0) the machine first reloads `esp` with
+`ksp` (the TSS replacement of AGENTS.md section 4.1), then pushes the
+frame onto the kernel stack and sets CPL 0; `ksp` itself is unchanged.
+IF is cleared on entry, the entry eflags live in the frame.
+
+### 5.3 Delivery
+
+1. A present IDT entry runs the guest handler: the frame is built and
+   `eip` is set to the handler address.
+2. Otherwise a registered Java handler runs on the frame; after it
+   returns, the machine restores `eip`, `eflags`, the CPL from the
+   frame's code selector and, on a ring switch, the user stack pointer
+   from the (possibly edited) frame, exactly like an implicit `iret`.
+3. Otherwise the delivery fails: the exception cascades to #DF (vector
+   8, error code 0); when #DF fails too, the machine enters the
+   `CRASHED` state and no longer executes.
+
+`int n` checks its gate first: from ring 3 the gate DPL must be 3, and
+a vector without any gate raises #GP with error code `n*8+2`. The gate
+is the IDT entry when present, otherwise the Java registration.
+External interrupts are delivered between instructions, only when IF=1,
+and the lowest vector goes first when several are pending. A pending
+interrupt also wakes a waiting CPU.
+
+### 5.4 iret
+
+`iret` (privileged) restores `eip`, `eflags` and the CPL from the code
+selector at `[esp..]`; an invalid selector raises #GP with error code
+0. When the new CPL is 3, `esp` comes from `savedEsp`. Returning from
+a guest #DF handler enters `CRASHED` after the restore.
+
+### 5.5 Deviations from the 80386
+
+- The error code sits above `eflags` in the trap frame; `iret` ignores it.
+- IDT entries are 8 bytes (address + flags), not gate descriptors;
+  `lidt` loads the base directly from memory.
+- No cs/ss registers: pseudo-selectors are constants and a ring switch
+  reloads `ksp` instead of a TSS.
+- #DF carries error code 0.
+
+## 6. Logical time
 
 The logical clock counts executed instructions and idle cycles, never
 wall-clock time (AGENTS.md section 4.7). With the same start state,

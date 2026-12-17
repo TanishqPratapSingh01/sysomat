@@ -19,116 +19,118 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Golden tests for precise CPU faults: #UD for invalid encodings, #DE for
- * division errors and bus range errors. In all cases the machine must stay
- * untouched: no events, {@code eip} still points at the faulting
- * instruction, registers keep their values (see {@code docs/ISA.md}
- * section 4).
+ * Golden tests for precise CPU faults: #UD for invalid encodings and #DE
+ * for division errors. Since task T2.1 the machine delivers faults
+ * through the IDT instead of throwing them out of {@code step()}: with
+ * no IDT and no Java handler the delivery cascades to #DF and the
+ * machine ends in {@link CpuState#CRASHED}. The faulting instruction
+ * still leaves no partial changes: {@code eip} points at it and the
+ * registers keep their values (see {@code docs/ISA.md} section 4).
+ *
+ * <p>Bus range errors are different: they are programming errors of the
+ * memory layout, not CPU vectors, and still propagate as
+ * {@link MemoryRangeException}s.</p>
  */
 class FaultGoldenTest extends GoldenTestBase {
 
     private static final int EAX = 0;
     private static final int EBX = 1;
 
-    // --- #UD: invalid encodings ---
+    // --- #UD: invalid encodings crash the machine ---
 
     @Test
-    void unassignedOpcodeIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(0x03).build());
+    void unassignedOpcodeCrashesMachine() {
+        expectCrash(InstrBuilder.of(0x03).build());
     }
 
     @Test
-    void highUnassignedOpcodeIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(0xFF).build());
+    void highUnassignedOpcodeCrashesMachine() {
+        expectCrash(InstrBuilder.of(0xFF).build());
     }
 
     @Test
-    void invalidRegisterCodeIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(OpCodes.MOV_R_RM).reg(6).mode(0).base(0).build());
+    void invalidRegisterCodeCrashesMachine() {
+        expectCrash(InstrBuilder.of(OpCodes.MOV_R_RM).reg(6).mode(0).base(0).build());
     }
 
     @Test
-    void invalidAddressingModeIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(OpCodes.MOV_RM_R).mode(5).base(0).build());
+    void invalidAddressingModeCrashesMachine() {
+        expectCrash(InstrBuilder.of(OpCodes.MOV_RM_R).mode(5).base(0).build());
     }
 
     @Test
-    void invalidIndexScaleIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(OpCodes.MOV_RM_R).reg(0).mode(4).base(1)
+    void invalidIndexScaleCrashesMachine() {
+        expectCrash(InstrBuilder.of(OpCodes.MOV_RM_R).reg(0).mode(4).base(1)
                 .index(2).scale(8).build());
     }
 
     @Test
-    void invalidMoveWidthIsInvalidOpcode() {
-        expectFault(6, InstrBuilder.of(OpCodes.MOVZX).reg(0).mode(2).base(1).width(4)
+    void invalidMoveWidthCrashesMachine() {
+        expectCrash(InstrBuilder.of(OpCodes.MOVZX).reg(0).mode(2).base(1).width(4)
                 .build());
     }
 
     @Test
-    void eightBitDestinationIsInvalidOpcode() {
+    void eightBitDestinationCrashesMachine() {
         // reg code 8 = al; a 32-bit instruction may not store into it
-        expectFault(6, InstrBuilder.of(OpCodes.MOV_R_RM).reg(8).mode(2).base(1).build());
+        expectCrash(InstrBuilder.of(OpCodes.MOV_R_RM).reg(8).mode(2).base(1).build());
     }
 
-    // --- #DE: division errors ---
+    // --- #DE: division errors crash the machine ---
 
     @Test
-    void divideByZeroRaisesDivideError() {
+    void divideByZeroCrashesMachine() {
         cpu.getRegisters().setEax(100);
         cpu.getRegisters().setEbx(0);
-        CpuFaultException fault = expectFault(0, InstrBuilder.of(OpCodes.DIV).reg(EBX)
-                .build());
-        assertTrue(fault instanceof DivideErrorFault);
+        expectCrash(InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
         assertEquals(100, cpu.getRegisters().getEax(), "eax untouched after #DE");
         assertEquals(0, cpu.getRegisters().getEdx(), "edx untouched after #DE");
     }
 
     @Test
-    void idivByZeroRaisesDivideError() {
+    void idivByZeroCrashesMachine() {
         cpu.getRegisters().setEax(100);
         cpu.getRegisters().setEbx(0);
-        expectFault(0, InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
+        expectCrash(InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
     }
 
     @Test
-    void divideQuotientOverflowRaisesDivideError() {
+    void divideQuotientOverflowCrashesMachine() {
         cpu.getRegisters().setEax(0xFFFFFFFF);
         cpu.getRegisters().setEdx(0xFFFFFFFF);
         cpu.getRegisters().setEbx(1);
-        expectFault(0, InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
+        expectCrash(InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
     }
 
     @Test
-    void idivQuotientOverflowRaisesDivideError() {
+    void idivQuotientOverflowCrashesMachine() {
         // dividend = 0xFFFFFFFF80000000 = -2147483648; / -1 = 2147483648
         // does not fit into 32 bits
         cpu.getRegisters().setEax(0x80000000);
         cpu.getRegisters().setEdx(0xFFFFFFFF);
         cpu.getRegisters().setEbx(0xFFFFFFFF);
-        expectFault(0, InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
+        expectCrash(InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
     }
 
-    // --- #GP: privileged instructions in ring 3 ---
+    // --- #GP: privileged instructions in ring 3 crash the machine ---
 
     @Test
-    void hltInRing3RaisesGeneralProtection() {
+    void hltInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        CpuFaultException fault = expectFault(13, InstrBuilder.of(OpCodes.HLT).build());
-        assertTrue(fault instanceof GeneralProtectionFault);
-        assertEquals(CpuState.RUNNING, cpu.getState(), "state untouched after #GP");
+        expectCrash(InstrBuilder.of(OpCodes.HLT).build());
     }
 
     @Test
-    void cliInRing3RaisesGeneralProtection() {
+    void cliInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        expectFault(13, InstrBuilder.of(OpCodes.CLI).build());
+        expectCrash(InstrBuilder.of(OpCodes.CLI).build());
         assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
     }
 
     @Test
-    void stiInRing3RaisesGeneralProtection() {
+    void stiInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        expectFault(13, InstrBuilder.of(OpCodes.STI).build());
+        expectCrash(InstrBuilder.of(OpCodes.STI).build());
         assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
     }
 
@@ -160,18 +162,19 @@ class FaultGoldenTest extends GoldenTestBase {
     // --- helpers ---
 
     /**
-     * Loads the instruction at {@link #CODE}, points {@code eip} at it,
-     * expects {@link CpuFaultException} with the given vector and checks
-     * that the machine is untouched afterwards.
+     * Loads the instruction at {@link #CODE}, points {@code eip} at it
+     * and steps. With no IDT entry and no Java handler the fault fails
+     * delivery, cascades to #DF and crashes the machine; the faulting
+     * instruction leaves no partial changes.
      */
-    private CpuFaultException expectFault(int vector, byte... instruction) {
+    private void expectCrash(byte... instruction) {
         load(CODE, instruction);
         cpu.getRegisters().setEip(CODE);
-        CpuFaultException fault = assertThrows(CpuFaultException.class, cpu::step);
-        assertEquals(vector, fault.getVector(), "exception vector");
+        cpu.step();
+        assertEquals(CpuState.CRASHED, cpu.getState(), "undelivered fault crashes");
         assertEquals(CODE, cpu.getRegisters().getEip(), "eip must still point at the "
                 + "faulting instruction");
-        assertEquals(List.of(), events, "a precise fault emits no events");
-        return fault;
+        assertEquals(List.of("state RUNNING -> CRASHED"), events,
+                "the only event is the crash");
     }
 }

@@ -12,19 +12,28 @@ package de.hawhhamburg.sysomat.machine.cpu;
 
 /**
  * General protection fault (#GP, vector 13): a privileged instruction
- * executed in ring 3, or an invalid gate access (task T2.1). The error
- * code is 0 for privileged instructions and {@code vector * 8 + 2} for
- * IDT-related faults (AGENTS.md section 4.3); the error code only becomes
- * visible in the trap frame once the IDT exists.
+ * executed in ring 3 or an invalid gate access. The error code is
+ * {@code vector * 8 + 2} for IDT-related faults and 0 for privileged
+ * instruction violations (AGENTS.md section 4.3); it becomes visible in
+ * the trap frame once the fault is delivered.
  */
 public class GeneralProtectionFault extends CpuFaultException {
 
     private static final long serialVersionUID = 1L;
 
+    private final int errorCode;
+
     /**
+     * @param errorCode the error code for the trap frame
      * @param reason a human readable cause
      */
-    public GeneralProtectionFault(String reason) {
+    public GeneralProtectionFault(int errorCode, String reason) {
         super(13, reason);
+        this.errorCode = errorCode;
+    }
+
+    @Override
+    public int getErrorCode() {
+        return errorCode;
     }
 }

@@ -33,8 +33,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M2: Interrupts, Privilegien, Geräte
 
-- [ ] T2.1 (T1.5) IDT, Exceptions, `int`, `iret`, `lidt`, `ksp`, Ringwechsel, Trap-Frame und Dispatch Gast vor Java nach §3.3 und §4.3.
+- [x] T2.1 (T1.5) IDT, Exceptions, `int`, `iret`, `lidt`, `ksp`, Ringwechsel, Trap-Frame und Dispatch Gast vor Java nach §3.3 und §4.3.
   - Abnahme: Golden-Test eines `int`/`iret`-Zyklus mit Ringwechsel; DPL-Prüfung; Fehlercodes; unbesetzter Vektor; #DF und „crashed“; identischer Frame für Java- und Gast-Handler.
+  - Notiz: Faults werden jetzt über die IDT zugestellt statt aus `step()` zu werfen; FaultGoldenTest prüft deshalb CRASHED statt Exception (Test war auf Altzustand ausgelegt, s. AGENTS.md R3). 190 Tests grün.
 - [ ] T2.2 (T2.1) Timer mit Reload, enable/disable, Vektor 32, nächste Fälligkeit abfragbar; Port- und MMIO-Zugriff, `in`/`out`.
   - Abnahme: Tests für Konfiguration und Auslösung über beide Zugriffswege, ausstehender Interrupt bei IF=0, `hlt` mit IF=1 wird geweckt.
 - [ ] T2.3 (T2.2) Konsole mit beobachtbarem Ausgabepuffer, Port und MMIO.

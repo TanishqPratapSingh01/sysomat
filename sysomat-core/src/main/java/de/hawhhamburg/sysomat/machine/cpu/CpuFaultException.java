@@ -41,4 +41,15 @@ public class CpuFaultException extends RuntimeException {
     public int getVector() {
         return vector;
     }
+
+    /**
+     * The error code pushed into the trap frame for this fault, or
+     * {@code -1} when the fault has no error code. Only vectors 8, 13
+     * and 14 carry error codes (AGENTS.md section 4.3).
+     *
+     * @return the error code, or {@code -1}
+     */
+    public int getErrorCode() {
+        return -1;
+    }
 }

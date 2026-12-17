@@ -41,6 +41,15 @@ public class Registers {
     /** Paging-enable bit of {@code cr0}, bit 31. */
     public static final int CR0_PG = 1 << 31;
 
+    /** Pseudo-selector of the kernel code segment (AGENTS.md 4.3). */
+    public static final int KERNEL_CS = 0x08;
+    /** Pseudo-selector of the kernel stack segment (AGENTS.md 4.3). */
+    public static final int KERNEL_SS = 0x10;
+    /** Pseudo-selector of the user code segment (AGENTS.md 4.3). */
+    public static final int USER_CS = 0x1B;
+    /** Pseudo-selector of the user stack segment (AGENTS.md 4.3). */
+    public static final int USER_SS = 0x23;
+
     /** Magic of the serialized form, ASCII "SYSC". */
     static final int SERIAL_MAGIC = 0x43535953;
     /** Version of the serialized form. */
@@ -262,6 +271,26 @@ public class Registers {
             throw new IllegalArgumentException("CPL must be 0 or 3, was " + cpl);
         }
         this.cpl = cpl;
+    }
+
+    /**
+     * Maps a pseudo-selector from a trap frame to the privilege level it
+     * represents (AGENTS.md section 4.3: kernel 0x08/0x10, user
+     * 0x1B/0x23).
+     *
+     * @param selector the pseudo-selector
+     * @return 0 for the kernel selectors, 3 for the user selectors
+     * @throws IllegalArgumentException for any other value
+     */
+    public static int cplFromSelector(int selector) {
+        if (selector == KERNEL_CS || selector == KERNEL_SS) {
+            return 0;
+        }
+        if (selector == USER_CS || selector == USER_SS) {
+            return 3;
+        }
+        throw new IllegalArgumentException("invalid pseudo-selector: 0x"
+                + Integer.toHexString(selector));
     }
 
     /** @return the low byte of {@code eax} ({@code al}) */
