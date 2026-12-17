@@ -341,6 +341,19 @@ a reload of zero fires on every tick. The queryable next due time is
 the remaining counter (or -1 while disabled). A negative reload value
 from a port write is ignored.
 
+### 6.4 Console
+
+| Register | Port | MMIO | Effect |
+|---|---|---|---|
+| Data | 0x60 | 0xF0001000 | write: append the low byte to the output buffer; read: 0 |
+| Status | 0x61 | 0xF0001004 | read: ready (1); write: ignored |
+
+The output buffer is observable (tests and the UI read it); there is no
+rendering and no flow control in the simulation. Keyboard input is a
+backlog item: reading the data register returns zero until then. Since
+the console sits behind MMIO, ring-3 code writes it with ordinary
+stores; `out` stays privileged.
+
 ## 7. Logical time
 
 The logical clock counts executed instructions and idle cycles, never

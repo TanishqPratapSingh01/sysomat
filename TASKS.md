@@ -39,8 +39,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T2.2 (T2.1) Timer mit Reload, enable/disable, Vektor 32, nächste Fälligkeit abfragbar; Port- und MMIO-Zugriff, `in`/`out`.
   - Abnahme: Tests für Konfiguration und Auslösung über beide Zugriffswege, ausstehender Interrupt bei IF=0, `hlt` mit IF=1 wird geweckt.
   - Notiz: Devices liegen in `machine.devices` (Device, TimerDevice, DeviceSpace, DeviceBus); Tick pro Instruktionsschritt, ISA.md Abschnitt 6. 223 Tests grün.
-- [ ] T2.3 (T2.2) Konsole mit beobachtbarem Ausgabepuffer, Port und MMIO.
+- [x] T2.3 (T2.2) Konsole mit beobachtbarem Ausgabepuffer, Port und MMIO.
   - Abnahme: Testprogramm schreibt über beide Wege; `out` aus Ring 3 löst #GP aus. (Der Seitenschutz der MMIO-Bereiche folgt in T3.1.)
+  - Notiz: ConsoleDevice mit Ausgabepuffer (List + Text), Status immer ready; Tastatur-Backlog offen. 235 Tests grün.
 
 ## M3: MMU und Paging
 
