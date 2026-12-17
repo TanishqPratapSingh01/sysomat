@@ -14,20 +14,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import de.hawhhamburg.sysomat.machine.PhysicalMemory;
 import org.junit.jupiter.api.Test;
 
 class Edu32CpuTest {
 
     @Test
     void exposesARegisterFileAndRunningState() {
-        Cpu cpu = new Edu32Cpu();
+        Cpu cpu = new Edu32Cpu(new PhysicalMemory(4096));
         assertNotNull(cpu.getRegisters());
         assertEquals(CpuState.RUNNING, cpu.getState());
     }
 
     @Test
     void registerFileIsTheLiveObject() {
-        Edu32Cpu cpu = new Edu32Cpu();
+        Edu32Cpu cpu = new Edu32Cpu(new PhysicalMemory(4096));
         assertSame(cpu.getRegisters(), cpu.getRegisters());
         cpu.getRegisters().setEax(7);
         assertEquals(7, cpu.getRegisters().getEax());
@@ -35,7 +36,7 @@ class Edu32CpuTest {
 
     @Test
     void resetRestoresPowerOnState() {
-        Edu32Cpu cpu = new Edu32Cpu();
+        Edu32Cpu cpu = new Edu32Cpu(new PhysicalMemory(4096));
         cpu.getRegisters().setEax(0xDEADBEEF);
         cpu.getRegisters().setCpl(3);
 

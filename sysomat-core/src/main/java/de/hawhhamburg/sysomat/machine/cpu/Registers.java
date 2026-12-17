@@ -305,6 +305,59 @@ public class Registers {
     }
 
     /**
+     * Reads a register by its event identity.
+     *
+     * @param id the register
+     * @return its current value
+     */
+    public int get(RegisterId id) {
+        switch (id) {
+            case EAX: return eax;
+            case EBX: return ebx;
+            case ECX: return ecx;
+            case EDX: return edx;
+            case EBP: return ebp;
+            case ESP: return esp;
+            case EIP: return eip;
+            case EFLAGS: return eflags;
+            case CR0: return cr0;
+            case CR2: return cr2;
+            case CR3: return cr3;
+            case IDTR: return idtr;
+            case KSP: return ksp;
+            case CPL: return cpl;
+            default: throw new IllegalArgumentException("unknown register: " + id);
+        }
+    }
+
+    /**
+     * Writes a register by its event identity. {@link #setCpl(int)}
+     * validates the privilege level.
+     *
+     * @param id    the register
+     * @param value the new value
+     */
+    public void set(RegisterId id, int value) {
+        switch (id) {
+            case EAX: eax = value; break;
+            case EBX: ebx = value; break;
+            case ECX: ecx = value; break;
+            case EDX: edx = value; break;
+            case EBP: ebp = value; break;
+            case ESP: esp = value; break;
+            case EIP: eip = value; break;
+            case EFLAGS: eflags = value; break;
+            case CR0: cr0 = value; break;
+            case CR2: cr2 = value; break;
+            case CR3: cr3 = value; break;
+            case IDTR: idtr = value; break;
+            case KSP: ksp = value; break;
+            case CPL: setCpl(value); break;
+            default: throw new IllegalArgumentException("unknown register: " + id);
+        }
+    }
+
+    /**
      * Serializes the register file: magic, version, then all values as
      * 32-bit little-endian ints in a fixed order.
      *

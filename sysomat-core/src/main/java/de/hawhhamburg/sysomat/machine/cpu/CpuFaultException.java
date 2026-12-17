@@ -1,0 +1,44 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.machine.cpu;
+
+/**
+ * Base class of the typed exceptions the interpreter raises for CPU
+ * exceptions (#DE, #UD, #GP, #PF, ...). Until the IDT exists (task
+ * T2.1) these propagate out of {@code step()}; afterwards the interrupt
+ * machinery delivers them and turns undeliverable faults into #DF.
+ *
+ * <p>Faults are precise: they are raised before any partial change of the
+ * machine, so {@code eip} still points at the faulting instruction.</p>
+ */
+public class CpuFaultException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
+
+    private final int vector;
+
+    /**
+     * @param vector  the exception vector (0 = #DE, 6 = #UD, 8 = #DF,
+     *                13 = #GP, 14 = #PF)
+     * @param message a human readable cause
+     */
+    public CpuFaultException(int vector, String message) {
+        super("CPU exception #" + vector + ": " + message);
+        this.vector = vector;
+    }
+
+    /**
+     * @return the exception vector number
+     */
+    public int getVector() {
+        return vector;
+    }
+}

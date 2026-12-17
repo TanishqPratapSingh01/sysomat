@@ -35,8 +35,37 @@ public interface Cpu {
     CpuState getState();
 
     /**
+     * Executes exactly one instruction at {@code eip}. Instruction fetch
+     * does not emit events; every state change of the instruction is
+     * reported to the registered {@link CpuListener}s with old and new
+     * values.
+     *
+     * <p>Faults propagate as typed {@link CpuFaultException}s and leave
+     * the machine unchanged (precise exceptions, AGENTS.md section 4.3);
+     * {@code eip} still points at the faulting instruction.</p>
+     */
+    void step();
+
+    /**
      * Resets the CPU to its power-on state: all registers zero, CPL 0,
      * state {@link CpuState#RUNNING}. Memory is not touched here.
      */
     void reset();
+
+    /**
+     * Registers an event listener. The same instance may only be
+     * registered once.
+     *
+     * @param listener the listener to add
+     * @throws IllegalArgumentException if already registered
+     */
+    void addCpuListener(CpuListener listener);
+
+    /**
+     * Removes a previously registered event listener.
+     *
+     * @param listener the listener to remove
+     * @throws IllegalArgumentException if not registered
+     */
+    void removeCpuListener(CpuListener listener);
 }

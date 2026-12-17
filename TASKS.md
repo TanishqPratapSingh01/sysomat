@@ -21,8 +21,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T1.2 (T1.1) Schnittstelle `Cpu`, Register und Flags nach §4.1, Reset, Serialisierung.
   - Abnahme: Tests für Flag-Setzung, Low-Byte-Aliase, Roundtrip der Serialisierung.
   - Erledigt: `Cpu`/`CpuState`, `Registers` mit Flags (CF/ZF/SF/IF/OF), Low-Byte-Aliase, cr0/cr2/cr3/idtr/ksp, CPL-Prüfung, Little-Endian-Serialisierung mit Magic/Version.
-- [ ] T1.3 (T1.2) Befehlskodierung (16 Byte, in `docs/ISA.md` beschrieben), Decode und Execute für Transfer, Arithmetik und Logik mit allen Adressierungsarten. Interpreter, kein JIT. Ereignisse mit alten und neuen Werten.
+- [x] T1.3 (T1.2) Befehlskodierung (16 Byte, in `docs/ISA.md` beschrieben), Decode und Execute für Transfer, Arithmetik und Logik mit allen Adressierungsarten. Interpreter, kein JIT. Ereignisse mit alten und neuen Werten.
   - Abnahme: Golden-Test je Instruktion, `div`/`idiv`-Fehlerfälle melden #DE als Kern-Exception, ungültiger Opcode meldet #UD.
+  - Notiz: Kodierung in `docs/ISA.md` festgelegt; Golden-Tests (Transfer/Arithmetik/Faults) decken alle Instruktionen ab; unsigned `div` nutzt Wiederherstellungsdivision, damit Überlauf sauber als #DE meldet.
 - [ ] T1.4 (T1.3) Sprünge, `call`/`ret`, `push`/`pop`, `nop`, `hlt`, `cli`, `sti`; CPL und Privilegienprüfung.
   - Abnahme: Golden-Tests je Instruktion, Zusammenspiel mit `esp`, privilegierte Instruktionen melden in Ring 3 #GP, präzise Exceptions (kein Teileffekt).
 - [ ] T1.5 (T1.4) Ausführungssteuerung ohne eigene Threads: `step`, `run(n)`, Zustände laufend/wartend/gestoppt/crashed, Haltepunkte, logische Zeit, Reset.

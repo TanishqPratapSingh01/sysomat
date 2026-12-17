@@ -10,16 +10,41 @@
  */
 package de.hawhhamburg.sysomat.machine.cpu;
 
+import de.hawhhamburg.sysomat.machine.MemoryBus;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
- * and no segmenting (AGENTS.md section 4). This first version carries the
- * register file and the execution state; instruction decoding and the
- * execution loop are added by tasks T1.3 to T1.5.
+ * and no segmenting (AGENTS.md section 4). This version executes the
+ * transfer, arithmetic and logic instructions of task T1.3; jumps, stack
+ * operations and privileged instructions follow in T1.4, interrupts in
+ * T2.1.
+ *
+ * <p>The CPU is an interpreter, no JIT. It fetches the 16-byte
+ * instruction at {@code eip} through the {@link MemoryBus}, decodes it
+ * and executes it. Every state change is reported to the registered
+ * {@link CpuListener}s with old and new values. Faults are precise: they
+ * are raised before partial changes and leave {@code eip} pointing at
+ * the faulting instruction.</p>
  */
 public class Edu32Cpu implements Cpu {
 
     private final Registers registers = new Registers();
+    private final MemoryBus bus;
+    private final List<CpuListener> listeners = new ArrayList<>();
     private CpuState state = CpuState.RUNNING;
+
+    /**
+     * @param bus the memory bus this CPU fetches and accesses data
+     *            through; never {@code null}
+     */
+    public Edu32Cpu(MemoryBus bus) {
+        if (bus == null) {
+            throw new IllegalArgumentException("memory bus must not be null");
+        }
+        this.bus = bus;
+    }
 
     @Override
     public Registers getRegisters() {
@@ -32,8 +57,664 @@ public class Edu32Cpu implements Cpu {
     }
 
     @Override
+    public void step() {
+        int eip = registers.getEip();
+        byte[] bytes = fetch(eip);
+        DecodedInstruction instruction = Decoder.decode(bytes);
+        int nextEip = execute(instruction);
+        writeRegister(RegisterId.EIP, nextEip);
+    }
+
+    @Override
     public void reset() {
         registers.reset();
         state = CpuState.RUNNING;
+    }
+
+    @Override
+    public void addCpuListener(CpuListener listener) {
+        if (listeners.contains(listener)) {
+            throw new IllegalArgumentException("listener already registered");
+        }
+        listeners.add(listener);
+    }
+
+    @Override
+    public void removeCpuListener(CpuListener listener) {
+        if (!listeners.remove(listener)) {
+            throw new IllegalArgumentException("listener not registered");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // fetch and dispatch
+    // ------------------------------------------------------------------
+
+    private byte[] fetch(int address) {
+        byte[] bytes = new byte[Decoder.LENGTH];
+        for (int i = 0; i < 4; i++) {
+            int word = bus.readWord(address + i * 4);
+            bytes[i * 4] = (byte) word;
+            bytes[i * 4 + 1] = (byte) (word >>> 8);
+            bytes[i * 4 + 2] = (byte) (word >>> 16);
+            bytes[i * 4 + 3] = (byte) (word >>> 24);
+        }
+        return bytes;
+    }
+
+    /**
+     * Executes one decoded instruction and returns the next {@code eip}.
+     */
+    private int execute(DecodedInstruction ins) {
+        switch (ins.getOpcode()) {
+            case OpCodes.MOV_RM_R:
+                return executeMovRmR(ins);
+            case OpCodes.MOV_R_RM:
+                return executeMovRRm(ins);
+            case OpCodes.MOVZX:
+                return executeMovExtend(ins, false);
+            case OpCodes.MOVSX:
+                return executeMovExtend(ins, true);
+            case OpCodes.LEA:
+                return executeLea(ins);
+            case OpCodes.XCHG:
+                return executeXchg(ins);
+            case OpCodes.ADD:
+            case OpCodes.SUB:
+            case OpCodes.CMP:
+            case OpCodes.AND:
+            case OpCodes.OR:
+            case OpCodes.XOR:
+            case OpCodes.TEST:
+                return executeAlu(ins);
+            case OpCodes.INC:
+                return executeIncDec(ins, true);
+            case OpCodes.DEC:
+                return executeIncDec(ins, false);
+            case OpCodes.NEG:
+                return executeNeg(ins);
+            case OpCodes.NOT:
+                return executeNot(ins);
+            case OpCodes.IMUL:
+                return executeImul(ins);
+            case OpCodes.DIV:
+                return executeDiv(ins, false);
+            case OpCodes.IDIV:
+                return executeDiv(ins, true);
+            case OpCodes.CDQ:
+                return executeCdq();
+            case OpCodes.SHL:
+            case OpCodes.SHR:
+            case OpCodes.SAR:
+                return executeShift(ins);
+            default:
+                throw new InvalidOpcodeFault("opcode not implemented yet: 0x"
+                        + Integer.toHexString(ins.getOpcode()));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // transfer instructions
+    // ------------------------------------------------------------------
+
+    private int executeMovRmR(DecodedInstruction ins) {
+        int srcCode = ins.getReg();
+        if (ins.isImmFlag()) {
+            if (isByteCode(srcCode)) {
+                throw new InvalidOpcodeFault("8-bit register with immediate operand");
+            }
+            writeRm(ins, 4, ins.getImm());
+        } else if (isByteCode(srcCode)) {
+            // mov [mem], al|bl|cl|dl
+            if (ins.getMode() == DecodedInstruction.MODE_REG) {
+                throw new InvalidOpcodeFault("8-bit register destination not allowed");
+            }
+            writeMem(effectiveAddress(ins), 1, readReg8(srcCode));
+        } else {
+            int value = readReg32(srcCode);
+            writeRm(ins, 4, value);
+        }
+        return nextEip();
+    }
+
+    private int executeMovRRm(DecodedInstruction ins) {
+        int destCode = ins.getReg();
+        if (isByteCode(destCode)) {
+            throw new InvalidOpcodeFault("8-bit register destination not allowed");
+        }
+        int value;
+        if (ins.isImmFlag()) {
+            value = ins.getImm();
+        } else {
+            value = readRm(ins, 4);
+        }
+        writeReg32(destCode, value);
+        return nextEip();
+    }
+
+    private int executeMovExtend(DecodedInstruction ins, boolean sign) {
+        int destCode = ins.getReg();
+        requireFullRegister(destCode);
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int width = ins.getWidth();
+        if (width != 8 && width != 16) {
+            throw new InvalidOpcodeFault("invalid movzx/movsx width");
+        }
+        int value;
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            int srcCode = ins.getBase();
+            if (isByteCode(srcCode)) {
+                if (width != 8) {
+                    throw new InvalidOpcodeFault("16-bit source from 8-bit register");
+                }
+                value = readReg8(srcCode);
+            } else {
+                requireFullRegister(srcCode);
+                if (width == 8) {
+                    value = readReg32(srcCode) & 0xFF;
+                } else {
+                    throw new InvalidOpcodeFault("16-bit source from 8-bit-capable register only from memory");
+                }
+            }
+        } else {
+            value = readMem(effectiveAddress(ins), width == 8 ? 1 : 2);
+        }
+        if (sign) {
+            value = width == 8 ? (byte) value : (short) value;
+        } else {
+            value &= (width == 8) ? 0xFF : 0xFFFF;
+        }
+        writeReg32(destCode, value);
+        return nextEip();
+    }
+
+    private int executeLea(DecodedInstruction ins) {
+        requireFullRegister(ins.getReg());
+        int mode = ins.getMode();
+        if (mode == DecodedInstruction.MODE_REG) {
+            throw new InvalidOpcodeFault("lea requires a memory operand");
+        }
+        writeReg32(ins.getReg(), effectiveAddress(ins));
+        return nextEip();
+    }
+
+    private int executeXchg(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int aCode = ins.getReg();
+        requireFullRegister(aCode);
+        int aValue = readReg32(aCode);
+        int bValue;
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            int bCode = ins.getBase();
+            requireFullRegister(bCode);
+            bValue = readReg32(bCode);
+            writeReg32(aCode, bValue);
+            writeReg32(bCode, aValue);
+        } else {
+            int address = effectiveAddress(ins);
+            bValue = readMem(address, 4);
+            writeMem(address, 4, aValue);
+            writeReg32(aCode, bValue);
+        }
+        return nextEip();
+    }
+
+    // ------------------------------------------------------------------
+    // arithmetic and logic instructions
+    // ------------------------------------------------------------------
+
+    private int executeAlu(DecodedInstruction ins) {
+        int a;
+        int src;
+        if (ins.isDirFlag()) {
+            // dest = reg field, src = rm operand (or immediate)
+            a = readReg32(ins.getReg());
+            src = ins.isImmFlag() ? ins.getImm() : readRm(ins, 4);
+        } else {
+            // dest = rm operand, src = reg field (or immediate)
+            a = readRm(ins, 4);
+            src = ins.isImmFlag() ? ins.getImm() : readReg32(ins.getReg());
+        }
+
+        int opcode = ins.getOpcode();
+        int result;
+        boolean cf;
+        boolean of;
+        switch (opcode) {
+            case OpCodes.ADD:
+                result = a + src;
+                cf = cfAdd(a, src);
+                of = ofAdd(a, src, result);
+                break;
+            case OpCodes.SUB:
+            case OpCodes.CMP:
+                result = a - src;
+                cf = cfSub(a, src);
+                of = ofSub(a, src, result);
+                break;
+            case OpCodes.AND:
+                result = a & src;
+                cf = false;
+                of = false;
+                break;
+            case OpCodes.OR:
+                result = a | src;
+                cf = false;
+                of = false;
+                break;
+            case OpCodes.TEST:
+                result = a & src;
+                cf = false;
+                of = false;
+                break;
+            case OpCodes.XOR:
+                result = a ^ src;
+                cf = false;
+                of = false;
+                break;
+            default:
+                throw new InvalidOpcodeFault("internal: unexpected alu opcode");
+        }
+
+        setFlags(result, cf, of);
+
+        if (opcode != OpCodes.CMP && opcode != OpCodes.TEST) {
+            if (ins.isDirFlag()) {
+                writeReg32(ins.getReg(), result);
+            } else {
+                writeRm(ins, 4, result);
+            }
+        }
+        return nextEip();
+    }
+
+    private int executeIncDec(DecodedInstruction ins, boolean increment) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int x = readSingleOperand(ins, 4);
+        int result = increment ? x + 1 : x - 1;
+        int eflags = registers.getEflags();
+        eflags &= ~(Registers.FLAG_ZF | Registers.FLAG_SF | Registers.FLAG_OF);
+        boolean of = increment ? ofAdd(x, 1, result) : ofSub(x, 1, result);
+        if (of) {
+            eflags |= Registers.FLAG_OF;
+        }
+        if (result < 0) {
+            eflags |= Registers.FLAG_SF;
+        }
+        if (result == 0) {
+            eflags |= Registers.FLAG_ZF;
+        }
+        writeRegister(RegisterId.EFLAGS, eflags);
+        writeSingleOperand(ins, 4, result);
+        return nextEip();
+    }
+
+    private int executeNeg(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int x = readSingleOperand(ins, 4);
+        int result = -x;
+        setFlags(result, x != 0, x == Integer.MIN_VALUE);
+        writeSingleOperand(ins, 4, result);
+        return nextEip();
+    }
+
+    private int executeNot(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int x = readSingleOperand(ins, 4);
+        writeSingleOperand(ins, 4, ~x);
+        return nextEip();
+    }
+
+    private int executeImul(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int a = readReg32(ins.getReg());
+        int b = readRm(ins, 4);
+        long product = (long) a * b;
+        int result = (int) product;
+        int high = (int) (product >>> 32);
+        boolean overflow = high != (result >> 31);
+        setFlags(result, overflow, overflow);
+        writeReg32(ins.getReg(), result);
+        return nextEip();
+    }
+
+    private int executeDiv(DecodedInstruction ins, boolean signed) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int divisor = readSingleOperand(ins, 4);
+        int eax = registers.getEax();
+        int edx = registers.getEdx();
+        if (signed) {
+            long dividend = ((long) edx << 32) | (eax & 0xFFFFFFFFL);
+            long divisorSigned = divisor;
+            if (divisorSigned == 0) {
+                throw new DivideErrorFault("idiv", "divide by zero");
+            }
+            if (divisorSigned == -1 && dividend == Long.MIN_VALUE) {
+                // Java wraps this to Long.MIN_VALUE instead of throwing,
+                // but the true quotient 2^63 does not fit into 32 bits.
+                throw new DivideErrorFault("idiv", "quotient overflow");
+            }
+            long quotient = dividend / divisorSigned;
+            if (quotient < Integer.MIN_VALUE || quotient > Integer.MAX_VALUE) {
+                throw new DivideErrorFault("idiv", "quotient overflow");
+            }
+            int remainder = (int) (dividend % divisorSigned);
+            writeRegister(RegisterId.EAX, (int) quotient);
+            writeRegister(RegisterId.EDX, remainder);
+        } else {
+            // Unsigned division: the dividend is an unsigned 64-bit value
+            // carried in a signed long, so signed arithmetic would treat
+            // 0xFFFFFFFFFFFFFFFF as -1 and miss quotient overflows. The
+            // restoring division below works bit by bit and never overflows
+            // the intermediate remainder (remainder < divisor <= 2^32-1).
+            long dividend = ((edx & 0xFFFFFFFFL) << 32) | (eax & 0xFFFFFFFFL);
+            long divisorUnsigned = divisor & 0xFFFFFFFFL;
+            if (divisorUnsigned == 0) {
+                throw new DivideErrorFault("div", "divide by zero");
+            }
+            long quotient = 0;
+            long remainder = 0;
+            for (int bit = 63; bit >= 0; bit--) {
+                remainder = (remainder << 1) | ((dividend >>> bit) & 1);
+                if (remainder >= divisorUnsigned) {
+                    remainder -= divisorUnsigned;
+                    if (bit >= 32) {
+                        throw new DivideErrorFault("div", "quotient overflow");
+                    }
+                    quotient |= (1L << bit);
+                }
+            }
+            writeRegister(RegisterId.EAX, (int) quotient);
+            writeRegister(RegisterId.EDX, (int) remainder);
+        }
+        return nextEip();
+    }
+
+    private int executeCdq() {
+        writeRegister(RegisterId.EDX, registers.getEax() < 0 ? -1 : 0);
+        return nextEip();
+    }
+
+    private int executeShift(DecodedInstruction ins) {
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("invalid operand: immediate source");
+        }
+        int count = ins.isCountFromCl() ? registers.getCl() : ins.getImm() & 0xFF;
+        int n = count & 31;
+        int value = readSingleOperand(ins, 4);
+        int result = value;
+        int eflags = registers.getEflags();
+        if (n == 0) {
+            eflags &= ~(Registers.FLAG_ZF | Registers.FLAG_SF);
+            if (value == 0) {
+                eflags |= Registers.FLAG_ZF;
+            }
+            if (value < 0) {
+                eflags |= Registers.FLAG_SF;
+            }
+        } else {
+            boolean newCf;
+            boolean newOf = false;
+            switch (ins.getOpcode()) {
+                case OpCodes.SHL:
+                    newCf = ((value >>> (32 - n)) & 1) != 0;
+                    result = value << n;
+                    newOf = n == 1 && ((result >>> 31) ^ (newCf ? 1 : 0)) != 0;
+                    break;
+                case OpCodes.SHR:
+                    newCf = ((value >>> (n - 1)) & 1) != 0;
+                    result = value >>> n;
+                    newOf = n == 1 && ((value >>> 31) ^ (result >>> 31)) != 0;
+                    break;
+                default: // SAR
+                    newCf = ((value >>> (n - 1)) & 1) != 0;
+                    result = value >> n;
+                    newOf = false;
+                    break;
+            }
+            eflags &= ~(Registers.FLAG_CF | Registers.FLAG_ZF | Registers.FLAG_SF | Registers.FLAG_OF);
+            if (newCf) {
+                eflags |= Registers.FLAG_CF;
+            }
+            if (newOf) {
+                eflags |= Registers.FLAG_OF;
+            }
+            if (result < 0) {
+                eflags |= Registers.FLAG_SF;
+            }
+            if (result == 0) {
+                eflags |= Registers.FLAG_ZF;
+            }
+        }
+        writeRegister(RegisterId.EFLAGS, eflags);
+        writeSingleOperand(ins, 4, result);
+        return nextEip();
+    }
+
+    // ------------------------------------------------------------------
+    // operand helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * @return the eip after the current instruction; control transfers
+     *         (task T1.4) overwrite the eip themselves
+     */
+    private int nextEip() {
+        return registers.getEip() + Decoder.LENGTH;
+    }
+
+    private int readReg32(int code) {
+        switch (code) {
+            case 0: return registers.getEax();
+            case 1: return registers.getEbx();
+            case 2: return registers.getEcx();
+            case 3: return registers.getEdx();
+            case 4: return registers.getEbp();
+            case 5: return registers.getEsp();
+            default:
+                throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
+        }
+    }
+
+    private void writeReg32(int code, int value) {
+        switch (code) {
+            case 0: writeRegister(RegisterId.EAX, value); break;
+            case 1: writeRegister(RegisterId.EBX, value); break;
+            case 2: writeRegister(RegisterId.ECX, value); break;
+            case 3: writeRegister(RegisterId.EDX, value); break;
+            case 4: writeRegister(RegisterId.EBP, value); break;
+            case 5: writeRegister(RegisterId.ESP, value); break;
+            default:
+                throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
+        }
+    }
+
+    private static boolean isByteCode(int code) {
+        return code >= 8 && code <= 11;
+    }
+
+    private static void requireFullRegister(int code) {
+        if (code < 0 || code > 5) {
+            throw new InvalidOpcodeFault("invalid register code: " + code);
+        }
+    }
+
+    private int readReg8(int code) {
+        switch (code) {
+            case 8: return registers.getAl();
+            case 9: return registers.getBl();
+            case 10: return registers.getCl();
+            case 11: return registers.getDl();
+            default:
+                throw new InvalidOpcodeFault("invalid 8-bit register code: " + code);
+        }
+    }
+
+    /**
+     * Reads the rm operand (mode REG: base register; memory modes: the
+     * operand at the effective address) as a 32-bit value.
+     */
+    private int readRm(DecodedInstruction ins, int size) {
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            return readReg32(ins.getBase());
+        }
+        return readMem(effectiveAddress(ins), size);
+    }
+
+    /**
+     * Writes the rm operand (mode REG: base register; memory modes: the
+     * operand at the effective address).
+     */
+    private void writeRm(DecodedInstruction ins, int size, int value) {
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            writeReg32(ins.getBase(), value);
+        } else {
+            writeMem(effectiveAddress(ins), size, value);
+        }
+    }
+
+    /**
+     * Reads the operand of a single-operand instruction ({@code inc},
+     * {@code dec}, {@code neg}, {@code not}, {@code div}, {@code idiv},
+     * shifts). In mode {@code REG} the operand is named through the reg
+     * field, see {@code docs/ISA.md} section 1.4.
+     */
+    private int readSingleOperand(DecodedInstruction ins, int size) {
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            return readReg32(ins.getReg());
+        }
+        return readMem(effectiveAddress(ins), size);
+    }
+
+    /**
+     * Writes the operand of a single-operand instruction, see
+     * {@link #readSingleOperand}.
+     */
+    private void writeSingleOperand(DecodedInstruction ins, int size, int value) {
+        if (ins.getMode() == DecodedInstruction.MODE_REG) {
+            writeReg32(ins.getReg(), value);
+        } else {
+            writeMem(effectiveAddress(ins), size, value);
+        }
+    }
+
+    private int effectiveAddress(DecodedInstruction ins) {
+        switch (ins.getMode()) {
+            case DecodedInstruction.MODE_ABS:
+                return ins.getDisp();
+            case DecodedInstruction.MODE_BASE:
+                return readReg32(ins.getBase());
+            case DecodedInstruction.MODE_BASE_DISP:
+                return readReg32(ins.getBase()) + ins.getDisp();
+            case DecodedInstruction.MODE_INDEX: {
+                int indexCode = ins.getIndex();
+                if (indexCode < 0 || indexCode > 5) {
+                    throw new InvalidOpcodeFault("invalid index register code: " + indexCode);
+                }
+                if (ins.getScale() < 0) {
+                    throw new InvalidOpcodeFault("invalid index scale");
+                }
+                return readReg32(ins.getBase()) + readReg32(indexCode) * ins.getScale()
+                        + ins.getDisp();
+            }
+            default:
+                throw new InvalidOpcodeFault("invalid addressing mode: " + ins.getMode());
+        }
+    }
+
+    private int readMem(int address, int size) {
+        int value;
+        if (size == 1) {
+            value = bus.readByte(address);
+        } else if (size == 2) {
+            value = bus.readByte(address) | (bus.readByte(address + 1) << 8);
+        } else {
+            value = bus.readWord(address);
+        }
+        emit(new MemoryReadEvent(address, size, value));
+        return value;
+    }
+
+    private void writeMem(int address, int size, int value) {
+        int oldValue;
+        if (size == 1) {
+            oldValue = bus.readByte(address);
+            bus.writeByte(address, value);
+        } else if (size == 2) {
+            oldValue = bus.readByte(address) | (bus.readByte(address + 1) << 8);
+            bus.writeByte(address, value);
+            bus.writeByte(address + 1, value >>> 8);
+        } else {
+            oldValue = bus.readWord(address);
+            bus.writeWord(address, value);
+        }
+        emit(new MemoryWriteEvent(address, size, oldValue, value));
+    }
+
+    // ------------------------------------------------------------------
+    // flags and events
+    // ------------------------------------------------------------------
+
+    private void setFlags(int result, boolean cf, boolean of) {
+        int eflags = registers.getEflags();
+        eflags &= ~(Registers.FLAG_CF | Registers.FLAG_ZF | Registers.FLAG_SF | Registers.FLAG_OF);
+        if (cf) {
+            eflags |= Registers.FLAG_CF;
+        }
+        if (of) {
+            eflags |= Registers.FLAG_OF;
+        }
+        if (result < 0) {
+            eflags |= Registers.FLAG_SF;
+        }
+        if (result == 0) {
+            eflags |= Registers.FLAG_ZF;
+        }
+        writeRegister(RegisterId.EFLAGS, eflags);
+    }
+
+    private static boolean cfAdd(int a, int b) {
+        return (a & 0xFFFFFFFFL) + (b & 0xFFFFFFFFL) > 0xFFFFFFFFL;
+    }
+
+    private static boolean cfSub(int a, int b) {
+        return (a & 0xFFFFFFFFL) < (b & 0xFFFFFFFFL);
+    }
+
+    private static boolean ofAdd(int a, int b, int result) {
+        return ((a ^ result) & (b ^ result) & 0x80000000) != 0;
+    }
+
+    private static boolean ofSub(int a, int b, int result) {
+        return ((a ^ b) & (a ^ result) & 0x80000000) != 0;
+    }
+
+    private void writeRegister(RegisterId id, int value) {
+        int old = registers.get(id);
+        if (old == value) {
+            return;
+        }
+        registers.set(id, value);
+        emit(new RegisterWriteEvent(id, old, value));
+    }
+
+    private void emit(CpuEvent event) {
+        for (CpuListener listener : listeners) {
+            listener.onCpuEvent(event);
+        }
     }
 }
