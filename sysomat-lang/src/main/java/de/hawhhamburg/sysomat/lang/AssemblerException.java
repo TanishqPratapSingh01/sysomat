@@ -1,0 +1,71 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.lang;
+
+/**
+ * A syntax or semantic error of the assembler (task T4.1, AGENTS.md
+ * section 5). Every exception names the source line it occurred in, so
+ * the message can be shown next to the offending line of the listing.
+ */
+public class AssemblerException extends Exception {
+
+    private static final long serialVersionUID = 1L;
+
+    /** The kind of error. */
+    public enum Reason {
+        /** A token appeared where the grammar expects something else. */
+        UNEXPECTED_TOKEN,
+        /** The mnemonic is not an EDU32 instruction or directive. */
+        UNKNOWN_MNEMONIC,
+        /** The name is not a register of the EDU32. */
+        UNKNOWN_REGISTER,
+        /** A label or constant was used before it exists. */
+        UNKNOWN_SYMBOL,
+        /** A label, constant or symbol is defined twice. */
+        DUPLICATE_SYMBOL,
+        /** The operands do not fit the instruction. */
+        INVALID_OPERANDS,
+        /** An expression is malformed or divides by zero. */
+        INVALID_EXPRESSION,
+        /** A constant expression refers to itself. */
+        CIRCULAR_EXPRESSION,
+        /** A value does not fit its field. */
+        VALUE_OUT_OF_RANGE,
+        /** The section name is not one of .text or .data. */
+        INVALID_SECTION,
+        /** A directive is missing or malformed. */
+        INVALID_DIRECTIVE
+    }
+
+    private final int line;
+    private final Reason reason;
+
+    /**
+     * @param line   the 1-based source line
+     * @param reason the kind of error
+     * @param message the human-readable detail
+     */
+    public AssemblerException(int line, Reason reason, String message) {
+        super("line " + line + ": " + message + " [" + reason + "]");
+        this.line = line;
+        this.reason = reason;
+    }
+
+    /** @return the 1-based source line of the error */
+    public int getLine() {
+        return line;
+    }
+
+    /** @return the kind of error */
+    public Reason getReason() {
+        return reason;
+    }
+}

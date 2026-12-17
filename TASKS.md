@@ -57,7 +57,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M4: Assembler und Loader
 
-- [ ] T4.1 (T3.3) Zweidurchlauf-Assembler und Disassembler nach §5, Fehlerdiagnose mit Zeile, symbolisches Listing.
+- [x] T4.1 (T3.3) Zweidurchlauf-Assembler und Disassembler nach §5, Fehlerdiagnose mit Zeile, symbolisches Listing. Alle Instruktionsfamilien, Direktiven, Vorwärts-/Rückwärtsreferenzen und Roundtrip-Tests abgedeckt.
+  Notiz: Binärformat-Magic `SYSO` little endian; Assembler gibt symbolisches Listing mit Quellzeilenbezug aus, Disassembler rendert unbekannte Opcodes als `db`.
   - Abnahme: Roundtrip-Tests, Fehlermeldungen mit Zeilennummer, Vorwärts- und Rückwärtsreferenzen, jede Direktive getestet.
 - [ ] T4.2 (T4.1) Loader: Binärformat laden, Adressraum nach §4.4 aufbauen, Startzustand herstellen.
   - Abnahme: Testprogramm läuft in Ring 3 bis zum `int 0x80`, Speicherinhalte und Seitenrechte stimmen.
@@ -130,6 +131,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T3.2, Semantik injizierbarer TLB-Fehlschläge: erzwungener Miss oder gefälschte Fehlfunktion?, Zwischenlösung: Lookup gibt forced miss zurück, Page Walk antwortet trotzdem — Maschine bleibt korrekt, Miss-Pfad nur observierbar.)
 - (T3.3, Statuskodierung des Swap-Geräts nicht spezifiziert, Zwischenlösung: 0=ok, 1=ungültiger Slot, 2=ungültiger Rahmen, 3=ungültiges Kommando; StatusRegister lesbar.)
 - (T3.3, wie meldet der Kernel unbedienbare Seitenfehler an die Anwendung?, Zwischenlösung: UnservedPageFaultException (RuntimeException) aus step(), typischer Cause + cr2 + Fehlercode; Maschine stellt vorher den unterbrochenen Kontext wieder her.)
+- (T4.1, Einsprungadresse nicht spezifiziert, Zwischenlösung: entry = virtuelle Adresse des ersten Segments; keine `entry`-Direktive.)
+- (T4.1, Kommentare und Section-Namen nicht festgelegt, Zwischenlösung: Kommentare ab `;`, nur `.text`/`.data`; `org` setzt den Location-Counter absolut; movzx/movsx tragen optionales `byte`/`word`-Schlüsselwort, Default 8 Bit.)
 
 ## Vorschläge
 
