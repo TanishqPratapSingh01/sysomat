@@ -60,8 +60,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T4.1 (T3.3) Zweidurchlauf-Assembler und Disassembler nach §5, Fehlerdiagnose mit Zeile, symbolisches Listing. Alle Instruktionsfamilien, Direktiven, Vorwärts-/Rückwärtsreferenzen und Roundtrip-Tests abgedeckt.
   Notiz: Binärformat-Magic `SYSO` little endian; Assembler gibt symbolisches Listing mit Quellzeilenbezug aus, Disassembler rendert unbekannte Opcodes als `db`.
   - Abnahme: Roundtrip-Tests, Fehlermeldungen mit Zeilennummer, Vorwärts- und Rückwärtsreferenzen, jede Direktive getestet.
-- [ ] T4.2 (T4.1) Loader: Binärformat laden, Adressraum nach §4.4 aufbauen, Startzustand herstellen.
+- [x] T4.2 (T4.1) Loader: Binärformat laden, Adressraum nach §4.4 aufbauen, Startzustand herstellen.
   - Abnahme: Testprogramm läuft in Ring 3 bis zum `int 0x80`, Speicherinhalte und Seitenrechte stimmen.
+  Notiz: Loader baut Maschine komplett auf (RAM, MMU, Geräte, IDT, Park-Seite); 0x80-Handler parkt vorerst, echte Syscalls folgen in T5.2.
 
 ## M5: Prozesse und Scheduling
 
@@ -133,6 +134,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T3.3, wie meldet der Kernel unbedienbare Seitenfehler an die Anwendung?, Zwischenlösung: UnservedPageFaultException (RuntimeException) aus step(), typischer Cause + cr2 + Fehlercode; Maschine stellt vorher den unterbrochenen Kontext wieder her.)
 - (T4.1, Einsprungadresse nicht spezifiziert, Zwischenlösung: entry = virtuelle Adresse des ersten Segments; keine `entry`-Direktive.)
 - (T4.1, Kommentare und Section-Namen nicht festgelegt, Zwischenlösung: Kommentare ab `;`, nur `.text`/`.data`; `org` setzt den Location-Counter absolut; movzx/movsx tragen optionales `byte`/`word`-Schlüsselwort, Default 8 Bit.)
+- (T4.2, Default-Parameter des Loaders nicht spezifiziert, Zwischenlösung: RAM 64 MiB (Minimum 1 MiB), 1024 Swap-Slots, User-Stack 4 Seiten, Kernel-Stack 2 Seiten; IDT/Park-Seite direkt nach den Segmenten.)
+- (T4.2, Kernel-Direktabbildung: voller RAM unter 0xC0000000, MMIO-Seiten identisch gemappt (Konsole nutzerlesbar, Timer/Swap nur Kernel); Boot-Info-Seite 0xC0001000 wird erst in T5.1 gefüllt.)
 
 ## Vorschläge
 
