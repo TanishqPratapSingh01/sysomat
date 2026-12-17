@@ -198,7 +198,31 @@ public class Edu32Cpu implements Cpu {
 
     @Override
     public void idle() {
+        // An idle cycle advances the devices too: a waiting CPU must
+        // not stall the timer, or a sleeping process (AGENTS.md section
+        // 4.6) could never wake.
+        tickDevices();
         logicalTime++;
+    }
+
+    /**
+     * Stops the machine (AGENTS.md section 4.6: all processes
+     * terminated). {@link #run(int)} then makes no progress;
+     * {@link #step()} still executes a single instruction, because the
+     * state-aware control lives in {@code run}.
+     */
+    public void stop() {
+        setState(CpuState.STOPPED);
+    }
+
+    /**
+     * Puts the CPU into the waiting state, the dispatch-level
+     * equivalent of {@code hlt} with interrupts enabled (AGENTS.md
+     * section 4.6: no process is ready). The CPU wakes for the next
+     * pending interrupt; idle cycles keep the devices running.
+     */
+    public void waitForInterrupt() {
+        setState(CpuState.WAITING);
     }
 
     @Override

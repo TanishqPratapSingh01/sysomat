@@ -58,9 +58,10 @@ import java.util.Map;
  * initial state sets {@code cr0.PG}, the {@code idtr} and CPL 3; the
  * per-process {@code cr3}, {@code eip}, {@code esp}, {@code ksp} and
  * {@code eflags} come from the process context via the kernel's first
- * dispatch. A placeholder Java handler for the syscall vector
- * {@code 0x80} (DPL 3) records the trap and parks the machine; the real
- * syscall semantics arrive with task T5.2.</p>
+ * dispatch. The kernel's Java handlers are registered on the CPU: the
+ * syscall vector {@code 0x80} (DPL 3) with the syscalls of AGENTS.md
+ * section 4.6, the timer vector 32 and the fault vectors {0, 6, 13, 14}
+ * (DPL 0).</p>
  *
  * <p>This class is headless and uses no forbidden API (AGENTS.md
  * section 3.2); it is part of {@code sysomat-lang} and may be compiled
@@ -117,11 +118,7 @@ public class Loader {
 
     private int idtFrame = -1;
     private int parkFrame = -1;
-    private boolean syscallHandlerRegistered;
-
-    private int syscallCount;
-    private int lastSyscallNumber;
-    private int lastSyscallEip;
+    private boolean kernelHandlersRegistered;
 
     /**
      * Builds a loader with the default RAM size, swap slot count and
@@ -176,8 +173,9 @@ public class Loader {
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         this.mmuBus = new MmuBus(deviceBus, registers);
         this.cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
-        this.kernel = new Kernel(registers, memory, mmuBus.getMmu().getTlb(),
-                FIRST_FRAME, ramSize - FIRST_FRAME, swapSlots, maxProcesses);
+        this.kernel = new Kernel(registers, memory, mmuBus.getMmu(),
+                cpu, console, FIRST_FRAME, ramSize - FIRST_FRAME,
+                swapSlots, maxProcesses);
     }
 
     /**
@@ -198,16 +196,13 @@ public class Loader {
         }
         allocator.reset();
         sharedTables.clear();
-        syscallCount = 0;
-        lastSyscallNumber = 0;
-        lastSyscallEip = 0;
         kernel.reset();
 
         buildSharedMappings();
         Process first = createProcess(program);
         establishSystemState();
         kernel.switchTo(first);
-        registerSyscallHandler();
+        registerKernelHandlers();
         return first;
     }
 
@@ -325,21 +320,6 @@ public class Loader {
     /** @return the virtual address the user stack top ({@code esp}) starts at */
     public int getStackTopVirtual() {
         return STACK_TOP_VA;
-    }
-
-    /** @return how often the syscall vector trapped since the last load */
-    public int getSyscallCount() {
-        return syscallCount;
-    }
-
-    /** @return {@code eax} at the last syscall trap (the syscall number) */
-    public int getLastSyscallNumber() {
-        return lastSyscallNumber;
-    }
-
-    /** @return the user {@code eip} at the last syscall trap */
-    public int getLastSyscallEip() {
-        return lastSyscallEip;
     }
 
     // --- shared machine mappings --------------------------------------
@@ -471,21 +451,23 @@ public class Loader {
     }
 
     /**
-     * Registers the placeholder syscall handler: it records the trap and
-     * parks the machine so a bounded {@code run} reaches a quiet state.
-     * Task T5.2 replaces it with the real syscall dispatch.
+     * Registers the Java kernel handlers on the CPU: the syscall vector
+     * {@code 0x80} (DPL 3, reachable from user code), the timer vector
+     * 32 and the fault vectors {0, 6, 13, 14} (DPL 0 — only the machine
+     * delivers them). A faulty ring-3 process ends with a visible cause;
+     * the machine keeps running (AGENTS.md sections 4.3 and 4.6).
      */
-    private void registerSyscallHandler() {
-        if (syscallHandlerRegistered) {
+    private void registerKernelHandlers() {
+        if (kernelHandlersRegistered) {
             return;
         }
-        syscallHandlerRegistered = true;
-        cpu.registerInterruptHandler(SYSCALL_VECTOR, 3, (vector, frame, regs) -> {
-            syscallCount++;
-            lastSyscallNumber = regs.getEax();
-            lastSyscallEip = frame.getEip();
-            frame.setEip(PARK_VA);
-        });
+        kernelHandlersRegistered = true;
+        cpu.registerInterruptHandler(SYSCALL_VECTOR, 3, kernel.createSyscallHandler());
+        cpu.registerInterruptHandler(TimerDevice.INTERRUPT_VECTOR, 0,
+                kernel.createTimerHandler());
+        for (int vector : Kernel.FAULT_VECTORS) {
+            cpu.registerInterruptHandler(vector, 0, kernel.createFaultHandler());
+        }
     }
 
     // --- page table helpers ------------------------------------------

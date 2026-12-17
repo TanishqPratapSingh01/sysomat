@@ -16,20 +16,21 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import de.hawhhamburg.sysomat.kernel.Process;
 import de.hawhhamburg.sysomat.kernel.ProcessContext;
 import de.hawhhamburg.sysomat.kernel.ProcessState;
-import de.hawhhamburg.sysomat.machine.cpu.Registers;
+import de.hawhhamburg.sysomat.machine.cpu.CpuState;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Golden test for the context switch of task T5.1: two processes with
- * separate address spaces exchange the CPU through a real trap frame.
- * Program A reads its {@code value} (11) and executes {@code int 0x81},
- * whose Java handler switches to program B; B reads the value at the
- * same virtual address (22 — proof that the address spaces are
- * separate), makes a syscall that parks the machine. Switching back to
- * A must restore its complete state. The event sequence of the switch
- * step is compared against the expected list.
+ * Golden test for the context switch of tasks T5.1 and T5.2: two
+ * processes with separate address spaces exchange the CPU through a
+ * real trap frame. Program A reads its {@code value} (11) and executes
+ * {@code int 0x81}, whose Java handler switches to program B; B reads
+ * the value at the same virtual address (22 — proof that the address
+ * spaces are separate), writes "OK" to the console through the write
+ * syscall and exits; the kernel dispatches A, which resumes after the
+ * {@code int} and exits too. The event sequence of the switch step is
+ * compared against the expected list.
  */
 class ContextSwitchGoldenTest {
 
@@ -43,6 +44,9 @@ class ContextSwitchGoldenTest {
             "    mov eax, [value]",   // 0x400000
             "    int 0x81",           // 0x400010: switch to B
             "    nop",                // 0x400020: resumption point
+            "    mov eax, 1",         // 0x400030: exit
+            "    xor ebx, ebx",       // 0x400040
+            "    int 0x80",           // 0x400050
             "section .data",
             "value:",
             "    dd 11");
@@ -50,12 +54,19 @@ class ContextSwitchGoldenTest {
     private static final String PROGRAM_B = String.join("\n",
             "section .text",
             "start:",
-            "    mov ebx, [value]",   // 0x400000
-            "    mov eax, 5",         // 0x400010
-            "    int 0x80",           // 0x400020: syscall, then park
+            "    mov edx, [value]",   // 0x400000: edx = 22
+            "    mov eax, 2",         // 0x400010: write
+            "    mov ebx, message",   // 0x400020
+            "    mov ecx, 2",         // 0x400030
+            "    int 0x80",           // 0x400040: write \"OK\"
+            "    mov eax, 1",         // 0x400050: exit
+            "    xor ebx, ebx",       // 0x400060
+            "    int 0x80",           // 0x400070
             "section .data",
             "value:",
-            "    dd 22");
+            "    dd 22",
+            "message:",
+            "    db 79, 75");         // "OK"
 
     @Test
     void contextSwitchThroughTrapFrameIsGolden() throws Exception {
@@ -80,10 +91,12 @@ class ContextSwitchGoldenTest {
 
         // The golden event sequence of the switch step: the trap frame
         // pushes onto A's kernel stack (A's ksp is 0xC0012000), the
-        // handler switches without machine-visible register writes, and
-        // the implicit iret is silent: switchTo already applied B's
-        // context and redirected the frame, so every restore writes the
-        // value that is already live.
+        // handler switches without machine-visible register writes
+        // (the kernel writes the register file outside the CPU's event
+        // path), and the implicit iret is silent: switchTo already
+        // applied B's context — including the forced IF — and redirected
+        // the frame, so every restore writes the value that is already
+        // live.
         assertEquals(List.of(
                 "reg ESP BFFFF000 -> C0012000",
                 "reg ESP C0012000 -> C0011FFC",
@@ -99,19 +112,17 @@ class ContextSwitchGoldenTest {
                 "reg EFLAGS 00000202 -> 00000002"),
                 events, "the event sequence of the switch step");
 
-        // B now runs to its syscall and parks.
-        loader.getCpu().addBreakpoint(Loader.PARK_VA);
-        loader.getCpu().run(10);
+        // B runs its syscalls and exits; the kernel dispatches A, which
+        // resumes after the int and exits; the machine stops.
+        loader.getCpu().run(100);
 
-        assertEquals(b, loader.getKernel().getRunning());
-        assertEquals(ProcessState.RUNNING, b.getState());
-        assertEquals(ProcessState.READY, a.getState());
-        assertEquals(1, loader.getSyscallCount());
-        assertEquals(5, loader.getLastSyscallNumber());
-        assertEquals(0x400030, loader.getLastSyscallEip());
-        assertEquals(22, loader.getRegisters().getEbx(),
-                "B read the value at the same virtual address — its own");
-        assertEquals(Loader.PARK_VA, loader.getRegisters().getEip());
+        assertEquals("OK", loader.getConsole().getOutputText(),
+                "B wrote through the write syscall");
+        assertEquals(ProcessState.TERMINATED, b.getState());
+        assertEquals(0, b.getExitCode());
+        assertEquals(ProcessState.TERMINATED, a.getState());
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState(),
+                "the machine stops when the last process ended");
 
         // A's saved context: the complete state at the trap.
         ProcessContext ca = a.getContext();
@@ -126,20 +137,5 @@ class ContextSwitchGoldenTest {
         assertEquals(0x202, ca.getEflags(), "the entry flags, IF included");
         assertNotEquals(b.getContext().getCr3(), ca.getCr3(),
                 "the processes have separate page directories");
-
-        // Switching back restores A's complete live state.
-        loader.getKernel().switchTo(a);
-        Registers regs = loader.getRegisters();
-        assertEquals(a, loader.getKernel().getRunning());
-        assertEquals(11, regs.getEax());
-        assertEquals(0, regs.getEbx());
-        assertEquals(0, regs.getEcx());
-        assertEquals(0, regs.getEdx());
-        assertEquals(0, regs.getEbp());
-        assertEquals(Loader.STACK_TOP_VA, regs.getEsp());
-        assertEquals(0x400020, regs.getEip());
-        assertEquals(0x202, regs.getEflags());
-        assertEquals(ca.getCr3(), regs.getCr3());
-        assertEquals(ca.getKsp(), regs.getKsp());
     }
 }

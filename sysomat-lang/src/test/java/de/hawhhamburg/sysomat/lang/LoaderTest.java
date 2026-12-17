@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.hawhhamburg.sysomat.kernel.Kernel;
 import de.hawhhamburg.sysomat.kernel.Process;
 import de.hawhhamburg.sysomat.kernel.ProcessState;
 import de.hawhhamburg.sysomat.machine.cpu.CpuState;
@@ -21,11 +22,12 @@ import de.hawhhamburg.sysomat.machine.cpu.Registers;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests for the loader of task T4.2 (AGENTS.md section 4.4): the initial
- * state is correct, a ring-3 program runs to its {@code int 0x80}, the
- * segment contents arrive in memory unchanged, and the page permissions
- * hold (read-only text, protected kernel and device pages, reachable
- * console, writable data and user stack).
+ * Tests for the loader of tasks T4.2 and T5.2 (AGENTS.md sections 4.4
+ * and 4.6): the initial state is correct, a ring-3 program runs its
+ * syscalls (write, exit), the segment contents arrive in memory
+ * unchanged, and the page permissions hold — a faulting process ends
+ * with a visible cause and the machine stops when the last process is
+ * gone.
  */
 class LoaderTest {
 
@@ -41,8 +43,8 @@ class LoaderTest {
         return loader;
     }
 
-    private void runToPark(Loader loader) {
-        loader.getCpu().addBreakpoint(loader.getParkVirtual());
+    /** Runs until the machine stops (all processes ended) or faults. */
+    private void runToEnd(Loader loader) {
         loader.getCpu().run(1000);
     }
 
@@ -71,32 +73,51 @@ class LoaderTest {
                 "the kernel stack lives in the kernel direct map");
     }
 
-    // --- a ring-3 program runs to its syscall ---
+    // --- syscalls from ring 3 ---
 
     @Test
-    void ring3ProgramRunsToSyscall() throws Exception {
+    void ring3ProgramWritesAndExits() throws Exception {
         Program program = assembler.assemble(String.join("\n",
                 "section .text",
                 "start:",
-                "    mov eax, [value]",
-                "    add eax, 1",
-                "    mov [value], eax",
-                "    mov ebx, 0xF0001000",
-                "    mov [ebx], eax",
-                "    mov eax, 42",
+                "    mov eax, 2",       // write
+                "    mov ebx, msg",
+                "    mov ecx, 1",
+                "    int 0x80",
+                "    mov eax, 1",       // exit
+                "    xor ebx, ebx",
                 "    int 0x80",
                 "section .data",
-                "value:",
-                "    dd 64"));
+                "msg:",
+                "    db 65"));
         Loader loader = loaderWith(program);
-        runToPark(loader);
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
 
-        assertEquals(1, loader.getSyscallCount(), "the syscall trapped once");
-        assertEquals(42, loader.getLastSyscallNumber(), "eax carried the syscall number");
-        assertEquals(Loader.PARK_VA, loader.getCpu().getRegisters().getEip(),
-                "the machine parked after the trap");
         assertEquals("A", loader.getConsole().getOutputText(),
-                "ring-3 code wrote the console through MMIO");
+                "the write syscall reached the console");
+        assertEquals(ProcessState.TERMINATED, first.getState());
+        assertEquals(0, first.getExitCode());
+        assertEquals(0, first.getFaultVector(), "a clean exit has no cause");
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState(),
+                "the machine stops when the last process ended");
+    }
+
+    @Test
+    void unknownSyscallEndsTheProcessWithACause() throws Exception {
+        Program program = assembler.assemble(String.join("\n",
+                "section .text",
+                "start:",
+                "    mov eax, 99",
+                "    int 0x80"));
+        Loader loader = loaderWith(program);
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
+        assertEquals(ProcessState.TERMINATED, first.getState());
+        assertEquals(0xFF, first.getExitCode());
+        assertEquals(Kernel.SYSCALL_VECTOR, first.getFaultVector(),
+                "the syscall vector is the visible cause");
     }
 
     @Test
@@ -128,10 +149,14 @@ class LoaderTest {
                 "    mov eax, 5",
                 "    mov [0x400000], eax",
                 "    int 0x80")));
-        loader.getCpu().run(100);
-        assertEquals(CpuState.CRASHED, loader.getCpu().getState(),
-                "a write to read-only text faults");
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
         assertEquals(Loader.TEXT_VA, loader.getRegisters().getCr2());
+        assertEquals(ProcessState.TERMINATED, first.getState(),
+                "a write to read-only text ends the process");
+        assertEquals(14, first.getFaultVector(), "#PF is the visible cause");
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
     }
 
     @Test
@@ -141,10 +166,14 @@ class LoaderTest {
                 "start:",
                 "    mov eax, [0xC0000000]",
                 "    int 0x80")));
-        loader.getCpu().run(100);
-        assertEquals(CpuState.CRASHED, loader.getCpu().getState(),
-                "a ring-3 read of a kernel page faults");
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
         assertEquals(KERNEL_MAP, loader.getRegisters().getCr2());
+        assertEquals(ProcessState.TERMINATED, first.getState(),
+                "a ring-3 read of a kernel page ends the process");
+        assertEquals(14, first.getFaultVector());
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
     }
 
     @Test
@@ -154,10 +183,14 @@ class LoaderTest {
                 "start:",
                 "    mov eax, [0xF0000000]",
                 "    int 0x80")));
-        loader.getCpu().run(100);
-        assertEquals(CpuState.CRASHED, loader.getCpu().getState(),
-                "the timer MMIO page is kernel-only");
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
         assertEquals(TIMER_MMIO, loader.getRegisters().getCr2());
+        assertEquals(ProcessState.TERMINATED, first.getState(),
+                "the timer MMIO page is kernel-only");
+        assertEquals(14, first.getFaultVector());
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
     }
 
     @Test
@@ -167,13 +200,15 @@ class LoaderTest {
                 "start:",
                 "    mov eax, 99",
                 "    mov [value], eax",
+                "    mov eax, 1",
+                "    xor ebx, ebx",
                 "    int 0x80",
                 "section .data",
                 "value:",
                 "    dd 0"));
         Loader loader = loaderWith(program);
         Process first = loader.getKernel().getRunning();
-        runToPark(loader);
+        runToEnd(loader);
 
         int valueVa = program.getSymbols().get("value");
         int physical = loader.getMmu().translateAddress(valueVa, 3,
@@ -184,18 +219,25 @@ class LoaderTest {
 
     @Test
     void stackPagesAreMappedUserWritable() throws Exception {
-        Loader loader = loaderWith(assembler.assemble(String.join("\n",
+        Program program = assembler.assemble(String.join("\n",
                 "section .text",
                 "start:",
                 "    mov eax, 0x11111111",
                 "    push eax",
                 "    pop ebx",
-                "    mov eax, 3",
-                "    int 0x80")));
-        runToPark(loader);
-        assertEquals(0x11111111, loader.getRegisters().getEbx(),
+                "    push ebx",
+                "    mov eax, 1",
+                "    xor ebx, ebx",
+                "    int 0x80"));
+        Loader loader = loaderWith(program);
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
+        // the pushed value sits on the user stack below the top
+        int physical = loader.getMmu().translateAddress(
+                Loader.STACK_TOP_VA - 4, 3, first.getContext().getCr3(), false);
+        assertEquals(0x11111111, loader.getMemory().readWord(physical),
                 "the user stack works from ring 3");
-        assertEquals(3, loader.getLastSyscallNumber());
     }
 
     @Test
@@ -208,9 +250,12 @@ class LoaderTest {
         byte[] image = BinaryFormat.write(program);
         Loader loader = new Loader(RAM);
         loader.loadBinary(image);
-        runToPark(loader);
-        assertEquals(1, loader.getSyscallCount());
-        assertEquals(7, loader.getLastSyscallNumber());
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader);
+
+        assertEquals(ProcessState.TERMINATED, first.getState());
+        assertEquals(Kernel.SYSCALL_VECTOR, first.getFaultVector(),
+                "7 is no known syscall number");
     }
 
     @Test

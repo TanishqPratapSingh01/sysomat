@@ -94,9 +94,10 @@ public interface Cpu {
     long getLogicalTime();
 
     /**
-     * Advances the logical time by one idle cycle. The caller uses this
-     * when the machine has no work to do, for example while the CPU
-     * waits for an interrupt that has not arrived yet.
+     * Advances the logical time by one idle cycle and lets the devices
+     * tick once, so a waiting CPU does not stall the timer. The caller
+     * uses this when the machine has no work to do, for example while
+     * the CPU waits for an interrupt that has not arrived yet.
      */
     void idle();
 

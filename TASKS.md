@@ -69,7 +69,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T5.1 (T4.2) Prozesstabelle, Kontext, Zustände ready/running/blocked/terminated, Kontextwechsel über den Trap-Frame inklusive `ksp` und `cr3`, Boot-Info-Seite.
   - Abnahme: Golden-Test eines Kontextwechsels mit vollständiger Zustandsprüfung, zwei Prozesse mit getrennten Adressräumen.
   Notiz: Kernel (core) mit ProcessTable/BootInfo; switchTo(target, frame) nimmt Fluchtstellung aus dem Frame, TLB-Flush bei cr3-Wechsel; Loader.createProcess für weitere Prozesse; IDT/Park auf festen Adressen unter 0x400000.
-- [ ] T5.2 (T5.1) Syscalls nach §4.6, Prozessende bei Exceptions, Leerlauf.
+- [x] T5.2 (T5.1) Syscalls nach §4.6, Prozessende bei Exceptions, Leerlauf.
+  Notiz: exit/write/yield/sleep über 0x80; Fehler (0/6/13/14) beenden nur den Ring-3-Prozess; Timer weckt sleep; Dispatch erzwingt IF, idle() taktet Geräte.
   - Abnahme: Test je Syscall, `sleep` blockiert und weckt korrekt, ein fehlerhafter Prozess beendet nur sich selbst.
 - [ ] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
   - Abnahme: Drei Prozesse ergeben die erwartete Reihenfolge; Verweil- und Wartezeit in logischer Zeit korrekt.
@@ -140,6 +141,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T5.1, IDT- und Park-Seite brauchen feste Adressen über alle Prozesse, Zwischenlösung: reservierte Seiten 0x003FE000/0x003FF000 unterhalb des konventionellen .text; Programme, die dorthin `org`en, kollidieren.)
 - (T5.1, Kernel-Registerwrite beim Kontextwechsel erscheint nicht im CPU-Ereignisstrom (direkte Setter, §6 verlangt Ereignisse), Zwischenlösung: Golden-Test dokumentiert den sichtbaren Trap-Push/Restore; eigene Kernel-Ereignisse ggf. mit der Beobachtungsschicht (M7).)
 - (T5.1, Loader-API für Multiple Prozesse: getPageDirectory()/getKernelStackTop() entfallen (Single-Prozess-Konzepte), load() gibt das erste Process zurück, Frame-Pool ab 0x2000 (Boot-Info bei 0x1000), maxProcesses default 64.)
+- (T5.2, Dispatch erzwingt IF in den wiederaufgenommenen Flags (Ring 3 kann kein `sti`, sonst könnte der Timer sleep nicht wecken); der T5.1-Golden-Test bleibt unverändert (12 Ereignisse), weil Kernel-Registerwrites den CPU-Ereignisstrom nicht sehen (siehe oben).)
+- (T5.2, Unbekannte Syscall-Nummer beendet den Prozess mit exit 0xFF und faultVector 0x80; write mit ungültiger Adresse endet wie ein Seitenfehler (faultVector 14). Konservative Zwischenlösung, Genauigkeit bitte in T5.3/Review klären.)
+- (T5.2, Java-Fehlerhandler für 0/6/13/14 vs. T3.3 PageFaultHandler: der Kernel-Handler gilt nur für Ring-3-Faults, Ring-0-Faults werfen IllegalStateException (Kernel-Bug). IDT-Gast-Handler hätten Vorrang (AGENTS.md 3.3).)
+- (T5.2, idle() taktet die Geräte weiter (ein wartender CPU darf den Timer nicht blockieren); run() bricht bei WAITING ohne ausstehenden Interrupt ab, das Testskript ruft idle() auf.)
 
 ## Vorschläge
 

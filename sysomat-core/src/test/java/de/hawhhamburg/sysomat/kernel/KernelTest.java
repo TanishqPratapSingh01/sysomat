@@ -15,16 +15,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.hawhhamburg.sysomat.machine.PhysicalMemory;
+import de.hawhhamburg.sysomat.machine.cpu.Edu32Cpu;
 import de.hawhhamburg.sysomat.machine.cpu.Registers;
 import de.hawhhamburg.sysomat.machine.cpu.TrapFrame;
+import de.hawhhamburg.sysomat.machine.devices.ConsoleDevice;
+import de.hawhhamburg.sysomat.machine.mmu.Mmu;
 import de.hawhhamburg.sysomat.machine.mmu.Tlb;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests for the kernel of task T5.1: the boot-info page, the process
- * table, the process states and the context switch — both the plain
- * form and the form driven through a trap frame.
+ * Tests for the kernel of tasks T5.1 and T5.2: the boot-info page, the
+ * process table, the process states and the context switch — both the
+ * plain form and the form driven through a trap frame.
  */
 class KernelTest {
 
@@ -35,6 +38,8 @@ class KernelTest {
 
     private PhysicalMemory memory;
     private Registers registers;
+    private Mmu mmu;
+    private Edu32Cpu cpu;
     private Tlb tlb;
     private Kernel kernel;
 
@@ -42,13 +47,15 @@ class KernelTest {
     void setUp() {
         memory = new PhysicalMemory(64 * 1024);
         registers = new Registers();
-        tlb = new Tlb(16);
+        mmu = new Mmu(memory);
+        cpu = new Edu32Cpu(memory);
+        tlb = mmu.getTlb();
         kernel = newKernel(MAX_PROCESSES);
     }
 
     private Kernel newKernel(int maxProcesses) {
-        return new Kernel(registers, memory, tlb, POOL_START, POOL_SIZE,
-                SWAP_SLOTS, maxProcesses);
+        return new Kernel(registers, memory, mmu, cpu, new ConsoleDevice(),
+                POOL_START, POOL_SIZE, SWAP_SLOTS, maxProcesses);
     }
 
     private static ProcessContext context(int cr3, int ksp, int eip, int esp) {
@@ -171,7 +178,7 @@ class KernelTest {
         int frameBase = 0x3F00;
         memory.writeWord(frameBase, 0x1020);        // eip: after the int
         memory.writeWord(frameBase + 4, Registers.USER_CS);
-        memory.writeWord(frameBase + 8, 0x202);     // eflags at entry
+        memory.writeWord(frameBase + 8, 0x200);     // eflags at entry (no IF)
         memory.writeWord(frameBase + 12, 0x7FF0);   // saved user esp
         memory.writeWord(frameBase + 16, Registers.USER_SS);
         TrapFrame frame = new TrapFrame(memory, frameBase, 0x81, true, -1);
@@ -184,14 +191,17 @@ class KernelTest {
 
         kernel.switchTo(b, frame);
 
-        // a's context took the user state from the frame
+        // a's context took the user state from the frame; the entry
+        // flags carry no IF (interrupts are off on delivery)
         assertEquals(0x7FF0, a.getContext().getEsp());
-        assertEquals(0x202, a.getContext().getEflags());
+        assertEquals(0x200, a.getContext().getEflags());
         assertEquals(0x1020, a.getContext().getEip());
-        // the frame now resumes b after the implicit iret
+        // the frame now resumes b after the implicit iret; b's context
+        // has default flags, so the resumed value carries only IF — the
+        // kernel does the sti ring 3 cannot (T5.2)
         assertEquals(0x2000, frame.getEip());
         assertEquals(0x9000, frame.getSavedEsp());
-        assertEquals(0, frame.getEflags());
+        assertEquals(0x200, frame.getEflags());
     }
 
     @Test
@@ -233,8 +243,15 @@ class KernelTest {
     @Test
     void constructorAndProcessValidateArguments() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Kernel(null, memory, tlb, POOL_START, POOL_SIZE,
+                () -> new Kernel(null, memory, mmu, cpu, new ConsoleDevice(),
+                        POOL_START, POOL_SIZE, SWAP_SLOTS, MAX_PROCESSES));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Kernel(registers, memory, mmu, null,
+                        new ConsoleDevice(), POOL_START, POOL_SIZE,
                         SWAP_SLOTS, MAX_PROCESSES));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Kernel(registers, memory, mmu, cpu, null,
+                        POOL_START, POOL_SIZE, SWAP_SLOTS, MAX_PROCESSES));
         assertThrows(IllegalArgumentException.class,
                 () -> newKernel(0));
         assertThrows(IllegalArgumentException.class,

@@ -22,6 +22,9 @@ public class Process {
     private final int pid;
     private final ProcessContext context;
     private ProcessState state;
+    private int exitCode;
+    private int faultVector;
+    private int sleepTicks;
 
     /**
      * Creates a process in state {@link ProcessState#READY}.
@@ -61,6 +64,46 @@ public class Process {
     /** @return the saved execution context */
     public ProcessContext getContext() {
         return context;
+    }
+
+    /**
+     * @return the exit code of a terminated process: the {@code code}
+     *         argument of its {@code exit} syscall
+     */
+    public int getExitCode() {
+        return exitCode;
+    }
+
+    /** @param exitCode the new exit code */
+    public void setExitCode(int exitCode) {
+        this.exitCode = exitCode;
+    }
+
+    /**
+     * @return the vector that ended the process with an exception
+     *         (#DE 0, #UD 6, #GP 13, #PF 14, or the syscall vector for
+     *         an unknown syscall), 0 when the process exited cleanly
+     */
+    public int getFaultVector() {
+        return faultVector;
+    }
+
+    /** @param faultVector the new fault vector */
+    public void setFaultVector(int faultVector) {
+        this.faultVector = faultVector;
+    }
+
+    /**
+     * @return the remaining timer interrupts of a blocked process
+     *         (task T5.2: {@code sleep} counts them down)
+     */
+    public int getSleepTicks() {
+        return sleepTicks;
+    }
+
+    /** @param sleepTicks the new remaining timer interrupts */
+    public void setSleepTicks(int sleepTicks) {
+        this.sleepTicks = sleepTicks;
     }
 
     @Override
