@@ -29,6 +29,8 @@ class MmuTest {
 
     /** Physical base of the page directory. */
     private static final int PD = 0x3000;
+    /** Physical base of the second page directory, for the flush test. */
+    private static final int PD2 = 0x5000;
     /** Physical base of the page table. */
     private static final int PT = 0x4000;
     /** A virtual page used by the tests. */
@@ -142,6 +144,82 @@ class MmuTest {
     @Test
     void constructorRejectsNull() {
         assertThrows(IllegalArgumentException.class, () -> new Mmu(null));
+    }
+
+    // --- TLB integration (task T3.2) ---
+
+    @Test
+    void secondTranslationOfAPageHitsTheTlb() {
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mmu.translateAddress(VIRT, 0, PD, false);
+        mmu.translateAddress(VIRT + 0x100, 0, PD, false);
+        assertEquals(1, mmu.getTlb().getMissCount());
+        assertEquals(1, mmu.getTlb().getHitCount());
+    }
+
+    @Test
+    void staleEntryRemainsEffectiveUntilCr3Changes() {
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mmu.translateAddress(VIRT, 0, PD, false); // miss, caches the leaf
+        // software clears the A bit behind the TLB's back
+        int leafAddress = PT + ((VIRT >>> 12) & 0x3FF) * 4;
+        memory.writeWord(leafAddress,
+                memory.readWord(leafAddress) & ~Mmu.ENTRY_ACCESSED);
+        // the hit serves from the stale entry: A is not written back
+        mmu.translateAddress(VIRT, 0, PD, false);
+        assertEquals(0, memory.readWord(leafAddress) & Mmu.ENTRY_ACCESSED,
+                "the stale TLB entry masks the cleared A bit");
+        assertEquals(1, mmu.getTlb().getHitCount());
+        // a new cr3 flushes; the walk sets A again
+        memory.writeWord(PD2 + ((VIRT >>> 22) & 0x3FF) * 4,
+                PT | Mmu.ENTRY_PRESENT);
+        mmu.translateAddress(VIRT, 0, PD2, false);
+        assertEquals(1, mmu.getTlb().getFlushCount());
+        assertEquals(Mmu.ENTRY_ACCESSED,
+                memory.readWord(leafAddress) & Mmu.ENTRY_ACCESSED,
+                "the walk after the flush sets A again");
+    }
+
+    @Test
+    void writeHitWritesTheDirtyBitBack() {
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US); // no R/W: ring 0 writes
+        mmu.translateAddress(VIRT, 0, PD, false); // miss: read, D stays clear
+        int leafAddress = PT + ((VIRT >>> 12) & 0x3FF) * 4;
+        assertEquals(0, memory.readWord(leafAddress) & Mmu.ENTRY_DIRTY);
+        mmu.translateAddress(VIRT, 0, PD, true); // hit: D written back
+        assertEquals(Mmu.ENTRY_DIRTY,
+                memory.readWord(leafAddress) & Mmu.ENTRY_DIRTY,
+                "the hit writes D back to the page table");
+    }
+
+    @Test
+    void capacityEvictsTheOldestPage() {
+        Mmu small = new Mmu(memory, 2);
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        map(VIRT + 0x1000, 0x5000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        map(VIRT + 0x2000, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        small.translateAddress(VIRT, 0, PD, false); // miss, fills slot 0
+        small.translateAddress(VIRT + 0x1000, 0, PD, false); // miss, fills slot 1
+        small.translateAddress(VIRT + 0x2000, 0, PD, false); // evicts VIRT
+        assertEquals(1, small.getTlb().getEvictionCount());
+        // unmap the evicted page: only a miss can reveal the eviction
+        memory.writeWord(PT + ((VIRT >>> 12) & 0x3FF) * 4, 0);
+        assertThrows(PageFaultException.class,
+                () -> small.translateAddress(VIRT, 0, PD, false),
+                "the evicted page walks and faults");
+        // the surviving page still hits
+        small.translateAddress(VIRT + 0x1000, 0, PD, false);
+        assertEquals(1, small.getTlb().getHitCount());
+    }
+
+    @Test
+    void nonPresentPagesAreNeverCached() {
+        assertThrows(PageFaultException.class,
+                () -> mmu.translateAddress(VIRT, 0, PD, false), "not present faults");
+        assertEquals(0, mmu.getTlb().snapshot().size(), "nothing cached");
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mmu.translateAddress(VIRT, 0, PD, false); // now it maps
+        assertEquals(1, mmu.getTlb().snapshot().size());
     }
 
     // --- helpers ---

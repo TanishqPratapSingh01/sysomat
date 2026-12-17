@@ -386,9 +386,36 @@ PWT/PCD caching control.
 Ring 3 may access a page only when its leaf entry has U/S set; writing
 additionally requires R/W. Ring 0 ignores R/W, like the 80386. Any
 access, instruction fetch included, sets A; a write sets D. Clearing A
-bits requires flushing the TLB (task T3.2); a write of `cr3` flushes it
+bits requires flushing the TLB; a write of `cr3` flushes it
 and is the only invalidation mechanism, there is no `invlpg` (the
 80486 introduced it).
+
+### 7.2.1 The TLB
+
+The TLB is fully associative with a configurable number of entries
+(default 16) and FIFO replacement. A hit answers the protection check
+and the translation without a page walk; the cached leaf entry is the
+page table entry as loaded by the walk, so protection is checked from
+the cache. Non-present entries are never cached.
+
+The walk that fills an entry sets A, so the cached A bit is always
+set: software that clears an A bit in memory keeps seeing the stale
+entry until the TLB is flushed. A write that hits an entry whose
+cached D bit is clear sets D in the page table (write-back to the
+cached leaf address) and in the entry, like the 80386.
+
+Invalidation happens when the TLB first sees a different `cr3`: the
+entries of the old address space are dropped, and the next lookups walk
+again. There is no other invalidation path; writing the same `cr3`
+value again is a no-op (a deviation from the 80386, section 7.5).
+
+For teaching, lookup failures can be injected: at chosen lookup
+ordinals or with a seeded probability, a lookup reports a miss even
+when a matching entry exists. The page walk still answers, so the
+machine stays correct and the miss path becomes observable; the
+injection is deterministic for a fixed seed. TLB hits, misses, flushes
+and evictions are reported to `TlbListener`s on a separate channel;
+they are not part of the deterministic CPU event stream.
 
 Device MMIO ranges are mapped like RAM: the entry's frame field holds
 the device address, so U/S and R/W protect devices uniformly. The
@@ -433,6 +460,8 @@ the code after it must already be mapped.
   privileged delivery).
 - #PF error codes and `cr2` follow the 80386; the trap frame layout
   follows section 5.2.
+- Writing the same `cr3` value again does not flush the TLB; the 80386
+  flushes on any write of `cr3` (section 7.2.1).
 
 ## 8. Logical time
 

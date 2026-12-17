@@ -32,6 +32,11 @@ import java.util.List;
  * T3.2). The walk reads and updates page tables through the given bus
  * without emitting CPU events, like instruction fetch.</p>
  *
+ * <p>Translations are cached in the fully associative {@link Tlb} with
+ * FIFO replacement (default 16 entries); a hit answers protection and
+ * translation without a walk, and a cr3 change flushes the cache. See
+ * {@code docs/ISA.md} section 7.</p>
+ *
  * <p>Simplifications compared to the 80386: the leaf entry alone decides
  * U/S and R/W (directory entries only need P), and there is no PWT/PCD
  * caching control.</p>
@@ -63,6 +68,7 @@ public class Mmu {
     private static final int ENTRIES_PER_TABLE = 1024;
 
     private final MemoryBus pageTableBus;
+    private final Tlb tlb;
 
     /**
      * @param pageTableBus the bus the page tables are read and updated
@@ -70,10 +76,29 @@ public class Mmu {
      *            {@code null}
      */
     public Mmu(MemoryBus pageTableBus) {
+        this(pageTableBus, Tlb.DEFAULT_CAPACITY);
+    }
+
+    /**
+     * @param pageTableBus the bus the page tables are read and updated
+     *            through; it serves physical addresses; never
+     *            {@code null}
+     * @param tlbCapacity  the number of TLB entries
+     */
+    public Mmu(MemoryBus pageTableBus, int tlbCapacity) {
         if (pageTableBus == null) {
             throw new IllegalArgumentException("page table bus must not be null");
         }
         this.pageTableBus = pageTableBus;
+        this.tlb = new Tlb(tlbCapacity);
+    }
+
+    /**
+     * @return the translation lookaside buffer, for counters, listeners
+     *         and miss injection
+     */
+    public Tlb getTlb() {
+        return tlb;
     }
 
     /**
@@ -89,6 +114,28 @@ public class Mmu {
      *             access violates U/S or R/W
      */
     public int translateAddress(int virtualAddress, int cpl, int cr3, boolean write) {
+        int offset = virtualAddress & OFFSET_MASK;
+        Tlb.Entry cached = tlb.lookup(virtualAddress >>> 12, cr3);
+        if (cached != null) {
+            int cachedLeaf = cached.getLeafEntry();
+            if (cpl == 3 && (cachedLeaf & ENTRY_US) == 0) {
+                throw protection(virtualAddress, cpl, write,
+                        "kernel page accessed from ring 3");
+            }
+            if (write && cpl != 0 && (cachedLeaf & ENTRY_RW) == 0) {
+                throw protection(virtualAddress, cpl, write,
+                        "read-only page written from ring 3");
+            }
+            if (write && (cachedLeaf & ENTRY_DIRTY) == 0) {
+                // The cached D bit is clear: write D back to the page
+                // table, like the walk on a miss would.
+                cachedLeaf |= ENTRY_DIRTY;
+                cached.setLeafEntry(cachedLeaf);
+                pageTableBus.writeWord(cached.getLeafAddress(), cachedLeaf);
+            }
+            return cached.getFrame() | offset;
+        }
+        // Miss: walk the page tables, update A/D and cache the result.
         int directoryBase = cr3 & FRAME_MASK;
         int directoryEntry = pageTableBus.readWord(
                 directoryBase + ((virtualAddress >>> 22) & 0x3FF) * 4);
@@ -115,7 +162,8 @@ public class Mmu {
             leafEntry |= ENTRY_DIRTY;
             pageTableBus.writeWord(leafAddress, leafEntry);
         }
-        return (leafEntry & FRAME_MASK) | (virtualAddress & OFFSET_MASK);
+        tlb.insert(virtualAddress >>> 12, leafEntry & FRAME_MASK, leafEntry, leafAddress);
+        return (leafEntry & FRAME_MASK) | offset;
     }
 
     /**

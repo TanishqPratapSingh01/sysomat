@@ -19,6 +19,7 @@ import de.hawhhamburg.sysomat.machine.devices.DeviceSpace;
 import de.hawhhamburg.sysomat.machine.devices.TimerDevice;
 import de.hawhhamburg.sysomat.machine.mmu.Mmu;
 import de.hawhhamburg.sysomat.machine.mmu.MmuBus;
+import de.hawhhamburg.sysomat.machine.mmu.Tlb;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +68,7 @@ class PagingGoldenTest extends GoldenTestBase {
     private DeviceSpace deviceSpace;
     private TimerDevice timer;
     private ConsoleDevice console;
+    private MmuBus mmuBus;
 
     @BeforeEach
     @Override
@@ -79,7 +81,8 @@ class PagingGoldenTest extends GoldenTestBase {
         deviceSpace.addDevice(console);
         Registers registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
-        cpu = new Edu32Cpu(new MmuBus(deviceBus, registers), deviceSpace, registers);
+        mmuBus = new MmuBus(deviceBus, registers);
+        cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
         cpu.addCpuListener(event -> events.add(event.describe()));
     }
 
@@ -477,6 +480,36 @@ class PagingGoldenTest extends GoldenTestBase {
                 .base(CR3_CODE).build());
         cpu.step();
         assertEquals(CpuState.CRASHED, cpu.getState());
+    }
+
+    // --- TLB (task T3.2) ---
+
+    @Test
+    void repeatedPagedAccessHitsTheTlb() {
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(DATA_V, 0x2000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        memory.writeWord(0x2000, 0x2A);
+        enablePaging(PD);
+        cpu.getRegisters().setEip(CODE_V);
+        // mov eax, [DATA_V]
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_R_RM).reg(EAX).mode(1)
+                .disp(DATA_V).build());
+        // mov ebx, [DATA_V]
+        load(0x1010, InstrBuilder.of(OpCodes.MOV_R_RM).reg(EBX).mode(1)
+                .disp(DATA_V).build());
+
+        cpu.step();
+        cpu.step();
+        // Per instruction, the fetch reads four words of the code page:
+        // the first is a miss, the next three hit. The data access adds
+        // one miss (step 1) or one hit (step 2).
+        Tlb tlb = mmuBus.getMmu().getTlb();
+        assertEquals(2, tlb.getMissCount(), "code page and data page");
+        assertEquals(8, tlb.getHitCount(),
+                "3 fetch hits + 4 fetch hits + 1 data hit");
+        assertEquals(0x2A, cpu.getRegisters().getEax());
+        assertEquals(0x2A, cpu.getRegisters().getEbx());
+        assertEquals(CpuState.RUNNING, cpu.getState());
     }
 
     // --- nested fault guard ---

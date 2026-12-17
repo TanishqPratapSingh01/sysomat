@@ -39,6 +39,17 @@ public class MmuBus implements MemoryBus {
      *                  the CPL; never {@code null}
      */
     public MmuBus(MemoryBus backing, Registers registers) {
+        this(backing, registers, Tlb.DEFAULT_CAPACITY);
+    }
+
+    /**
+     * @param backing     the bus served for physical addresses; never
+     *                    {@code null}
+     * @param registers   the live register file for PG, {@code cr3} and
+     *                    the CPL; never {@code null}
+     * @param tlbCapacity the number of TLB entries
+     */
+    public MmuBus(MemoryBus backing, Registers registers, int tlbCapacity) {
         if (backing == null) {
             throw new IllegalArgumentException("backing bus must not be null");
         }
@@ -47,7 +58,7 @@ public class MmuBus implements MemoryBus {
         }
         this.backing = backing;
         this.registers = registers;
-        this.mmu = new Mmu(backing);
+        this.mmu = new Mmu(backing, tlbCapacity);
     }
 
     /**
