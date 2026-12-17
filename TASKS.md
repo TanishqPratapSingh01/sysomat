@@ -75,7 +75,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T5.3 (T5.2) Scheduler-Schnittstelle in Java (Anlass: Timer, `yield`, `sleep`, Ende) und Round Robin mit konfigurierbarer Zeitscheibe.
   Notiz: Scheduler-Interface spiegelt den SysC-Upcall `sched_pick`; Timer-Periode ist die Zeitscheibe; ProcessTimingTracker liefert Run-/Warte-/Blockierzeiten in logischer Zeit.
   - Abnahme: Drei Prozesse ergeben die erwartete Reihenfolge; Verweil- und Wartezeit in logischer Zeit korrekt.
-- [ ] T5.4 (T5.3) Vollständiger Snapshot (CPU, RAM, Swap, TLB, Geräte, Kernel-Zustand, Konfiguration) und Ablaufprotokoll.
+- [x] T5.4 (T5.3) Vollständiger Snapshot (CPU, RAM, Swap, TLB, Geräte, Kernel-Zustand, Konfiguration) und Ablaufprotokoll.
+  Notiz: MachineSnapshot (lang) serialisiert die ganze Maschine; EventLog (core) zeichnet Ereignisse mit logischem Zeitstempel auf; Save/Load/Weiterlauf ist Golden-geprüft.
   - Abnahme: Speichern, Laden und Weiterlaufen ergibt dieselbe Ereignisfolge wie der ununterbrochene Lauf.
 
 ## M6: SysC
@@ -148,6 +149,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T5.2, idle() taktet die Geräte weiter (ein wartender CPU darf den Timer nicht blockieren); run() bricht bei WAITING ohne ausstehenden Interrupt ab, das Testskript ruft idle() auf.)
 - (T5.3, Zeitscheibe = Timer-Periode: der Loader setzt keinen Default-Reload, Tests konfigurieren `timer.setReload(quantum)` plus enable; jeder Timer-Interrupt preemptet jetzt (Round Robin).)
 - (T5.3, Timing-Attribution: ein Dispatch innerhalb eines Liefer-Schritts bucht dessen Takt dem hereinkommenden Prozess; die Invariante `turnaround = run + wait + blocked` ist getestet, feingranulare Abrechnung folgt mit der UI-Statistik.)
+- (T5.4, Snapshot-Format ist versionsbehaftet (Magic `SYSS`, Version 1); Dateizugriff liegt absichtlich im UI-Modul (AGENTS.md 3.2), MachineSnapshot arbeitet nur auf `byte[]`. Breakpoints und Haltepunkte reisen mit.)
 
 ## Vorschläge
 

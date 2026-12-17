@@ -76,6 +76,23 @@ public class ProcessTiming {
         }
     }
 
+    /**
+     * Restores the whole record from snapshot data (task T5.4).
+     */
+    void restoreAll(int restoredSubmittedAt, int restoredFirstDispatchAt,
+            int restoredFinishedAt, long restoredRunTicks,
+            long restoredWaitTicks, long restoredBlockedTicks,
+            int restoredDispatchCount, int restoredSinceMark) {
+        submittedAt = restoredSubmittedAt;
+        firstDispatchAt = restoredFirstDispatchAt;
+        finishedAt = restoredFinishedAt;
+        runTicks = restoredRunTicks;
+        waitTicks = restoredWaitTicks;
+        blockedTicks = restoredBlockedTicks;
+        dispatchCount = restoredDispatchCount;
+        sinceMark = restoredSinceMark;
+    }
+
     // --- read side -----------------------------------------------------
 
     /** @return the process identifier */
@@ -101,6 +118,14 @@ public class ProcessTiming {
     /** @return how many times the process was dispatched */
     public int getDispatchCount() {
         return dispatchCount;
+    }
+
+    /**
+     * @return the internal since-mark (snapshot save, task T5.4): the
+     *         logical time the process last changed state
+     */
+    public int getSinceMark() {
+        return sinceMark;
     }
 
     /** @return the logical time the process ran on the CPU */

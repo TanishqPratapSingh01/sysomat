@@ -70,6 +70,16 @@ public class ProcessTimingTracker {
         timingFor(pid).finished(logicalTime);
     }
 
+    /**
+     * Restores one record from snapshot data (task T5.4).
+     */
+    public void restoreTiming(int pid, int submittedAt, int firstDispatchAt,
+            int finishedAt, long runTicks, long waitTicks, long blockedTicks,
+            int dispatchCount, int sinceMark) {
+        timingFor(pid).restoreAll(submittedAt, firstDispatchAt, finishedAt,
+                runTicks, waitTicks, blockedTicks, dispatchCount, sinceMark);
+    }
+
     /** @return the record of a process, or {@code null} when unknown */
     public ProcessTiming get(int pid) {
         return timings.get(pid);

@@ -100,6 +100,19 @@ public class ConsoleDevice implements Device {
     }
 
     /**
+     * Replaces the output buffer (snapshot restore, task T5.4).
+     *
+     * @param values the characters written so far, in order;
+     *               {@code null} clears the buffer
+     */
+    public void restoreOutput(List<Integer> values) {
+        output.clear();
+        if (values != null) {
+            output.addAll(values);
+        }
+    }
+
+    /**
      * The output buffer as text, one Latin-1 character per byte. Useful
      * for assertions and for the UI later.
      *

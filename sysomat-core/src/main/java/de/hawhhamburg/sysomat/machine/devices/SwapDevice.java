@@ -185,6 +185,52 @@ public class SwapDevice implements Device {
         return status;
     }
 
+    /**
+     * @return the slot register value (snapshot save, task T5.4)
+     */
+    public int getSlot() {
+        return slot;
+    }
+
+    /**
+     * @return the frame register value (snapshot save, task T5.4)
+     */
+    public int getFrame() {
+        return frame;
+    }
+
+    /**
+     * @return a copy of the swap storage: {@code slotCount * PAGE_SIZE}
+     *         bytes (snapshot save, task T5.4)
+     */
+    public byte[] dumpStorage() {
+        return storage.clone();
+    }
+
+    /**
+     * Restores the slot, frame and status registers and the storage
+     * image (snapshot restore, task T5.4).
+     *
+     * @param restoredSlot   the slot register
+     * @param restoredFrame  the frame register
+     * @param restoredStatus the status register
+     * @param image          the storage image, {@code slotCount *
+     *                     PAGE_SIZE} bytes
+     * @throws IllegalArgumentException if the image has the wrong length
+     */
+    public void restoreRegisters(int restoredSlot, int restoredFrame,
+            int restoredStatus, byte[] image) {
+        if (image == null || image.length != storage.length) {
+            throw new IllegalArgumentException(
+                    "swap storage image must have exactly "
+                            + storage.length + " bytes");
+        }
+        slot = restoredSlot;
+        frame = restoredFrame;
+        status = restoredStatus;
+        System.arraycopy(image, 0, storage, 0, storage.length);
+    }
+
     private int runCommand(int command, int targetSlot, int targetFrame) {
         if (command != COMMAND_PAGE_IN && command != COMMAND_PAGE_OUT) {
             return STATUS_INVALID_COMMAND;

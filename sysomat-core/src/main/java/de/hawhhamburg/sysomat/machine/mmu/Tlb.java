@@ -351,6 +351,55 @@ public class Tlb {
         return evictions;
     }
 
+    /**
+     * @param index the entry index
+     * @return the entry at that index, valid or not (snapshot save,
+     *         task T5.4)
+     */
+    public Entry getEntry(int index) {
+        return entries[index];
+    }
+
+    /** @return the FIFO insertion cursor (snapshot save, task T5.4) */
+    public int getNextInsert() {
+        return nextInsert;
+    }
+
+    /** @return the cr3 the cache currently belongs to (snapshot save) */
+    public int getCurrentCr3() {
+        return currentCr3;
+    }
+
+    /** @return whether {@link #getCurrentCr3()} names a loaded directory */
+    public boolean isCr3Loaded() {
+        return cr3Loaded;
+    }
+
+    /**
+     * Restores one entry directly (snapshot restore, task T5.4).
+     */
+    public void restoreEntry(int index, int vpn, int frame, int leafEntry,
+            int leafAddress, boolean valid) {
+        entries[index].load(vpn, frame, leafEntry, leafAddress);
+        entries[index].valid = valid;
+    }
+
+    /**
+     * Restores the insertion cursor, the cache generation and the
+     * statistics (snapshot restore, task T5.4).
+     */
+    public void restoreCounters(int restoredNextInsert, int restoredCr3,
+            boolean restoredCr3Loaded, long restoredHits, long restoredMisses,
+            long restoredFlushes, long restoredEvictions) {
+        nextInsert = restoredNextInsert;
+        currentCr3 = restoredCr3;
+        cr3Loaded = restoredCr3Loaded;
+        hits = restoredHits;
+        misses = restoredMisses;
+        flushes = restoredFlushes;
+        evictions = restoredEvictions;
+    }
+
     /** @return a copy of the entries, for debugging and the UI */
     public List<Entry> snapshot() {
         List<Entry> result = new ArrayList<>();

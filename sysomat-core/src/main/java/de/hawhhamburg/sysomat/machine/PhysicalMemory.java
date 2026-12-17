@@ -112,6 +112,27 @@ public class PhysicalMemory implements MemoryBus {
     }
 
     /**
+     * @return a copy of the whole RAM image (task T5.4 snapshots)
+     */
+    public byte[] dump() {
+        return ram.clone();
+    }
+
+    /**
+     * Overwrites the RAM from a complete image (snapshot restore).
+     *
+     * @param image exactly {@link #size()} bytes
+     * @throws IllegalArgumentException if the image has the wrong length
+     */
+    public void load(byte[] image) {
+        if (image == null || image.length != ram.length) {
+            throw new IllegalArgumentException(
+                    "memory image must have exactly " + ram.length + " bytes");
+        }
+        System.arraycopy(image, 0, ram, 0, ram.length);
+    }
+
+    /**
      * Registers an access listener. The same listener instance may only be
      * registered once.
      *

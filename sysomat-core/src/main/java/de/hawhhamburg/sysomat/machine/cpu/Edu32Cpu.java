@@ -246,6 +246,84 @@ public class Edu32Cpu implements Cpu {
         pendingCrashAfterIret = false;
     }
 
+    // --- snapshot support (task T5.4) ----------------------------------
+
+    /**
+     * Sets the execution state directly, without a state-change event
+     * (snapshot restore).
+     *
+     * @param restored the state to restore
+     */
+    public void restoreState(CpuState restored) {
+        state = restored;
+    }
+
+    /**
+     * Sets the logical time (snapshot restore).
+     *
+     * @param time the logical time to restore
+     */
+    public void setLogicalTime(long time) {
+        logicalTime = time;
+    }
+
+    /** @return whether a double fault is pending after the next iret */
+    public boolean isPendingCrashAfterIret() {
+        return pendingCrashAfterIret;
+    }
+
+    /**
+     * Sets the pending double-fault flag (snapshot restore).
+     *
+     * @param pending the value to restore
+     */
+    public void setPendingCrashAfterIret(boolean pending) {
+        pendingCrashAfterIret = pending;
+    }
+
+    /** @return the pending interrupt vectors, ascending */
+    public int[] getPendingInterrupts() {
+        int[] vectors = new int[pendingInterrupts.size()];
+        int i = 0;
+        for (int vector : pendingInterrupts) {
+            vectors[i++] = vector;
+        }
+        return vectors;
+    }
+
+    /**
+     * Replaces the pending interrupt set (snapshot restore).
+     *
+     * @param vectors the pending vectors, ascending
+     */
+    public void restorePendingInterrupts(int[] vectors) {
+        pendingInterrupts.clear();
+        if (vectors != null) {
+            for (int vector : vectors) {
+                pendingInterrupts.add(vector);
+            }
+        }
+    }
+
+    /** @return the breakpoint addresses */
+    public List<Integer> getBreakpoints() {
+        List<Integer> result = new ArrayList<>(breakpoints);
+        result.sort(null);
+        return result;
+    }
+
+    /**
+     * Replaces the breakpoint set (snapshot restore).
+     *
+     * @param addresses the breakpoint addresses
+     */
+    public void restoreBreakpoints(List<Integer> addresses) {
+        breakpoints.clear();
+        if (addresses != null) {
+            breakpoints.addAll(addresses);
+        }
+    }
+
     @Override
     public void addCpuListener(CpuListener listener) {
         if (listeners.contains(listener)) {

@@ -324,6 +324,65 @@ public class Loader {
         return STACK_TOP_VA;
     }
 
+    // --- snapshot support (task T5.4) ----------------------------------
+
+    /** @return the physical frame of the shared IDT page */
+    public int getIdtFrame() {
+        return idtFrame;
+    }
+
+    /** @return the physical frame of the shared park page */
+    public int getParkFrame() {
+        return parkFrame;
+    }
+
+    /** @return the physical RAM size in bytes */
+    public int getRamSize() {
+        return ramSize;
+    }
+
+    /**
+     * Restores the shared IDT and park page frames (snapshot restore).
+     *
+     * @param restoredIdtFrame  the IDT page frame
+     * @param restoredParkFrame the park page frame
+     */
+    public void restoreSharedPages(int restoredIdtFrame, int restoredParkFrame) {
+        idtFrame = restoredIdtFrame;
+        parkFrame = restoredParkFrame;
+    }
+
+    /** @return the frame pool cursor of the loader */
+    public int getAllocatorNext() {
+        return allocator.getNext();
+    }
+
+    /**
+     * Restores the frame pool cursor (snapshot restore).
+     *
+     * @param next the physical address the pool continues at
+     */
+    public void restoreAllocatorNext(int next) {
+        allocator.setNext(next);
+    }
+
+    /** @return a copy of the machine-wide table links (directory index to table) */
+    public Map<Integer, Integer> getSharedTablesCopy() {
+        return new HashMap<>(sharedTables);
+    }
+
+    /**
+     * Replaces the machine-wide table links (snapshot restore).
+     *
+     * @param tables the directory index to physical table map
+     */
+    public void restoreSharedTables(Map<Integer, Integer> tables) {
+        sharedTables.clear();
+        if (tables != null) {
+            sharedTables.putAll(tables);
+        }
+    }
+
     // --- shared machine mappings --------------------------------------
 
     /**
@@ -458,8 +517,10 @@ public class Loader {
      * 32 and the fault vectors {0, 6, 13, 14} (DPL 0 — only the machine
      * delivers them). A faulty ring-3 process ends with a visible cause;
      * the machine keeps running (AGENTS.md sections 4.3 and 4.6).
+     * Package-private: the snapshot restore of task T5.4 re-attaches
+     * the handlers to a fresh CPU.
      */
-    private void registerKernelHandlers() {
+    void registerKernelHandlers() {
         if (kernelHandlersRegistered) {
             return;
         }
@@ -537,6 +598,14 @@ public class Loader {
 
         void reset() {
             next = FIRST_FRAME;
+        }
+
+        int getNext() {
+            return next;
+        }
+
+        void setNext(int value) {
+            next = value;
         }
 
         int allocate() {

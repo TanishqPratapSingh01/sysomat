@@ -159,4 +159,22 @@ public class TimerDevice implements Device {
     public int getTicksUntilInterrupt() {
         return enabled ? counter : -1;
     }
+
+    /**
+     * Sets the remaining counter directly (snapshot restore, task
+     * T5.4); the next {@link #tick()} decrements from this value.
+     *
+     * @param value the counter value to restore
+     */
+    public void setCounter(int value) {
+        counter = value;
+    }
+
+    /**
+     * @return the raw counter value, independent of the enabled state
+     *         (snapshot save, task T5.4)
+     */
+    public int getCounter() {
+        return counter;
+    }
 }

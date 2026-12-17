@@ -62,4 +62,21 @@ public class RoundRobinScheduler implements Scheduler {
     public void reset() {
         lastPicked = -1;
     }
+
+    /**
+     * @return the PID picked last, {@code -1} before the first pick
+     *         (snapshot save, task T5.4)
+     */
+    public int getLastPicked() {
+        return lastPicked;
+    }
+
+    /**
+     * Sets the rotation cursor (snapshot restore, task T5.4).
+     *
+     * @param pid the PID to resume the rotation after
+     */
+    public void setLastPicked(int pid) {
+        lastPicked = pid;
+    }
 }

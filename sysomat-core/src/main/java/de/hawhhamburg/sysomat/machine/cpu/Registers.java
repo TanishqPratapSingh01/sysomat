@@ -466,6 +466,33 @@ public class Registers {
         return registers;
     }
 
+    /**
+     * Restores this register file in place from {@link #toBytes()} —
+     * the live instance stays the one the CPU, MMU and kernel use
+     * (snapshot restore, task T5.4).
+     *
+     * @param data the serialized form
+     * @throws IllegalArgumentException if the data is too short, has a
+     *         wrong magic or an unknown version
+     */
+    public void restoreFrom(byte[] data) {
+        Registers restored = fromBytes(data);
+        eax = restored.eax;
+        ebx = restored.ebx;
+        ecx = restored.ecx;
+        edx = restored.edx;
+        ebp = restored.ebp;
+        esp = restored.esp;
+        eip = restored.eip;
+        eflags = restored.eflags;
+        cr0 = restored.cr0;
+        cr2 = restored.cr2;
+        cr3 = restored.cr3;
+        idtr = restored.idtr;
+        ksp = restored.ksp;
+        setCpl(restored.getCpl());
+    }
+
     private static int putInt(byte[] data, int offset, int value) {
         data[offset] = (byte) value;
         data[offset + 1] = (byte) (value >>> 8);
