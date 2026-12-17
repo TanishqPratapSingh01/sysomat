@@ -302,7 +302,46 @@ a guest #DF handler enters `CRASHED` after the restore.
   reloads `ksp` instead of a TSS.
 - #DF carries error code 0.
 
-## 6. Logical time
+## 6. Devices, ports and MMIO
+
+### 6.1 Device model
+
+Devices (timer, console, swap) own 32-bit registers that are reachable
+through I/O ports and through memory-mapped addresses with identical
+effect (AGENTS.md section 4.5). Register `i` of a device with port base
+`P` and MMIO base `M` sits at port `P + i` and at address `M + 4*i`.
+
+The `DeviceBus` serves device registers from the MMIO ranges and
+everything else from RAM. Device accesses are 32-bit and aligned: byte
+accesses and unaligned word accesses inside a device range raise a
+range exception. Because MMIO works through ordinary loads and stores,
+ring-3 code can reach the console without `in`/`out`.
+
+### 6.2 in / out
+
+`in eax, port` and `out port, eax` are privileged; ring 3 raises #GP
+with error code 0. The port is the imm32 field when the IMM bit is set,
+otherwise `edx`; ports are 8-bit (`port & 0xFF`). Reads of unknown ports
+return zero, writes to unknown ports are ignored. `in` writes eax and so
+emits a register event; `out` emits no device event, the effect is
+visible in the device state.
+
+### 6.3 Timer
+
+| Register | Port | MMIO | Effect |
+|---|---|---|---|
+| Reload | 0x40 | 0xF0000000 | instruction ticks per interrupt; writing also loads the counter |
+| Control | 0x41 | 0xF0000004 | bit 0 enables the timer |
+| Remaining | 0x42 | 0xF0000008 | read-only remaining counter |
+
+The timer ticks once per instruction step, never on interrupt delivery
+or idle cycles. When the counter reaches zero the device fires vector
+32 and reloads the counter, so interrupts arrive every `reload` ticks;
+a reload of zero fires on every tick. The queryable next due time is
+the remaining counter (or -1 while disabled). A negative reload value
+from a port write is ignored.
+
+## 7. Logical time
 
 The logical clock counts executed instructions and idle cycles, never
 wall-clock time (AGENTS.md section 4.7). With the same start state,

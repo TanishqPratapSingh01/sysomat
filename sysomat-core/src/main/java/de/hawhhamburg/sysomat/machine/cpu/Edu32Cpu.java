@@ -11,6 +11,8 @@
 package de.hawhhamburg.sysomat.machine.cpu;
 
 import de.hawhhamburg.sysomat.machine.MemoryBus;
+import de.hawhhamburg.sysomat.machine.devices.Device;
+import de.hawhhamburg.sysomat.machine.devices.DeviceSpace;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,9 +24,10 @@ import java.util.TreeSet;
 /**
  * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
  * and no segmenting (AGENTS.md section 4). This version implements the
- * instruction set of tasks T1.3 and T1.4 plus the exception, interrupt
- * and IDT machinery of task T2.1 (trap frames, ring switches, Java and
- * guest handlers); paging-related faults follow with the MMU.
+ * instruction set of tasks T1.3 and T1.4, the exception, interrupt and
+ * IDT machinery of task T2.1 (trap frames, ring switches, Java and guest
+ * handlers) and the timer with port I/O of task T2.2; paging-related
+ * faults follow with the MMU.
  *
  * <p>The CPU is an interpreter, no JIT. It fetches the 16-byte
  * instruction at {@code eip} through the {@link MemoryBus}, decodes it
@@ -44,6 +47,7 @@ public class Edu32Cpu implements Cpu {
 
     private final Registers registers = new Registers();
     private final MemoryBus bus;
+    private final DeviceSpace deviceSpace;
     private final List<CpuListener> listeners = new ArrayList<>();
     private final Set<Integer> breakpoints = new HashSet<>();
     private final TreeSet<Integer> pendingInterrupts = new TreeSet<>();
@@ -53,14 +57,33 @@ public class Edu32Cpu implements Cpu {
     private boolean pendingCrashAfterIret;
 
     /**
+     * Creates a CPU without devices: {@code in}/{@code out} read as zero
+     * and write nowhere, and no device clock runs.
+     *
      * @param bus the memory bus this CPU fetches and accesses data
      *            through; never {@code null}
      */
     public Edu32Cpu(MemoryBus bus) {
+        this(bus, new DeviceSpace());
+    }
+
+    /**
+     * @param bus         the memory bus this CPU fetches and accesses
+     *                    data through; never {@code null}
+     * @param deviceSpace the device registry whose ports answer
+     *                    {@code in}/{@code out} and whose devices tick
+     *                    once per executed instruction; never
+     *                    {@code null}
+     */
+    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace) {
         if (bus == null) {
             throw new IllegalArgumentException("memory bus must not be null");
         }
+        if (deviceSpace == null) {
+            throw new IllegalArgumentException("device space must not be null");
+        }
         this.bus = bus;
+        this.deviceSpace = deviceSpace;
     }
 
     @Override
@@ -99,7 +122,22 @@ public class Edu32Cpu implements Cpu {
             deliverWithCascade(fault.getVector(), fault.getErrorCode(),
                     registers.getEip());
         }
+        tickDevices();
         logicalTime++;
+    }
+
+    /**
+     * Advances every device by one instruction tick and requests the
+     * interrupts the devices fire. The timer counts instruction ticks,
+     * never wall-clock time (AGENTS.md section 4.7).
+     */
+    private void tickDevices() {
+        for (Device device : deviceSpace.getDevices()) {
+            int vector = device.tick();
+            if (vector >= 0) {
+                requestInterrupt(vector);
+            }
+        }
     }
 
     @Override
@@ -280,6 +318,10 @@ public class Edu32Cpu implements Cpu {
                 return executeIret();
             case OpCodes.LIDT:
                 return executeLidt(ins);
+            case OpCodes.IN:
+                return executeIn(ins);
+            case OpCodes.OUT:
+                return executeOut(ins);
             default:
                 throw new InvalidOpcodeFault("opcode not implemented yet: 0x"
                         + Integer.toHexString(ins.getOpcode()));
@@ -857,6 +899,39 @@ public class Edu32Cpu implements Cpu {
         }
         writeRegister(RegisterId.IDTR, readSingleOperand(ins, 4));
         return nextEip();
+    }
+
+    // ------------------------------------------------------------------
+    // port I/O (task T2.2)
+    // ------------------------------------------------------------------
+
+    /**
+     * Executes {@code in eax, port}: reads a device register and writes
+     * it to eax. Unknown ports read as zero.
+     */
+    private int executeIn(DecodedInstruction ins) {
+        requireKernelMode("in");
+        writeRegister(RegisterId.EAX, deviceSpace.readPort(portFrom(ins)));
+        return nextEip();
+    }
+
+    /**
+     * Executes {@code out port, eax}: writes eax to a device register.
+     * Writes to unknown ports are ignored.
+     */
+    private int executeOut(DecodedInstruction ins) {
+        requireKernelMode("out");
+        deviceSpace.writePort(portFrom(ins), registers.getEax());
+        return nextEip();
+    }
+
+    /**
+     * The port of an {@code in}/{@code out} instruction: the immediate
+     * value when the IMM bit is set, otherwise {@code edx}; ports are
+     * 8-bit ({@code docs/ISA.md} section 3.4).
+     */
+    private int portFrom(DecodedInstruction ins) {
+        return (ins.isImmFlag() ? ins.getImm() : registers.getEdx()) & 0xFF;
     }
 
     /**
