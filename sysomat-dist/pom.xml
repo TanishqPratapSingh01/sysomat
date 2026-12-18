@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>de.hawhhamburg.sysomat</groupId>
+    <groupId>pub.source.sysomat</groupId>
     <artifactId>sysomat-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
@@ -16,7 +16,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>de.hawhhamburg.sysomat</groupId>
+      <groupId>pub.source.sysomat</groupId>
       <artifactId>sysomat-ui</artifactId>
     </dependency>
   </dependencies>
@@ -34,7 +34,7 @@
         <configuration>
           <archive>
             <manifest>
-              <mainClass>de.hawhhamburg.sysomat.ui.Main</mainClass>
+              <mainClass>pub.source.sysomat.ui.Main</mainClass>
             </manifest>
           </archive>
           <descriptorRefs>

@@ -146,7 +146,7 @@ leaves the machine in the `CRASHED` state.
 ## 3. Opcode table
 
 The authoritative opcode numbers are the constants in
-`de.hawhhamburg.sysomat.machine.cpu.OpCodes`. "T1.3" means implemented by
+`pub.source.sysomat.machine.cpu.OpCodes`. "T1.3" means implemented by
 task T1.3, "T1.4" by task T1.4, and so on.
 
 ### 3.1 Transfer and stack

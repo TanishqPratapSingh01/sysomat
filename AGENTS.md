@@ -4,7 +4,7 @@ Diese Datei richtet sich an Coding-Agents (primär Mistral Vibe), die an diesem 
 
 ## 1. Projektüberblick
 
-Sys-O-Mat (Paketwurzel `de.hawhhamburg.sysomat`) ist ein interaktiver Simulator für Betriebssystem-Interna für die Lehre an der HAW Hamburg (Bachelor und Master). Die Software ist eine didaktische Spielwiese: Geführte Aufgaben entstehen außerhalb der Software durch Aufgabenblätter der Lehrenden. Die Software selbst bietet keine Aufgaben- oder Bewertungsfunktionen.
+Sys-O-Mat (Paketwurzel `pub.source.sysomat`) ist ein interaktiver Simulator für Betriebssystem-Interna für die Lehre an der HAW Hamburg (Bachelor und Master). Die Software ist eine didaktische Spielwiese: Geführte Aufgaben entstehen außerhalb der Software durch Aufgabenblätter der Lehrenden. Die Software selbst bietet keine Aufgaben- oder Bewertungsfunktionen.
 
 Ein simulierter Rechner (Prozessor mit MMU, Speicher, Geräte) ist das gemeinsame Fundament für Lernmodule (Speicherverwaltung, Scheduling, später Synchronisation). Studierende schreiben Programme in der Lernsprache SysC, betrachten den erzeugten Assembler und beobachten und manipulieren Maschine und Betriebssystem schrittweise.
 
