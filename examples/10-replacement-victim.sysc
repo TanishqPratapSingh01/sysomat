@@ -1,0 +1,13 @@
+int calls;
+__kernel int page_victim(int n, int* page, int* loaded_at, int* last_access, int* accessed) {
+  calls = calls + 1;
+  int best = 0;
+  int i = 1;
+  while (i < n) {
+    if (loaded_at[i] < loaded_at[best]) {
+      best = i;
+    }
+    i = i + 1;
+  }
+  return best;
+}

@@ -1,0 +1,13 @@
+char ch;
+int main() {
+  ch = '3';
+  asm {
+    mov eax, 2
+    mov ebx, ch
+    mov ecx, 1
+    int 0x80
+    mov eax, 3
+    int 0x80
+  }
+  return 0;
+}

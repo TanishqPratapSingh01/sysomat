@@ -1,0 +1,18 @@
+int table[3072];
+int main() {
+  table[0] = 11;
+  table[1024] = 22;
+  table[2048] = 33;
+  if (table[0] == 11) {
+    asm {
+      mov eax, 79
+      mov [0xF0001000], eax
+    }
+  } else {
+    asm {
+      mov eax, 88
+      mov [0xF0001000], eax
+    }
+  }
+  return 0;
+}

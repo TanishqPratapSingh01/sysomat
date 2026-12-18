@@ -37,6 +37,12 @@ mvn -q -pl sysomat-core -am test             # Kern testen
 java -jar sysomat-dist/target/sysomat.jar    # Anwendung starten
 ```
 
+### Beispiele
+
+Zwölf ausführbare Assembler- und SysC-Beispiele mit erwarteten Endzuständen
+stehen in [`examples/`](examples/README.md). Die zweisprachige Übersicht
+dort enthält auch den Maven-Befehl, der alle Beispiele Ende-zu-Ende prüft.
+
 ### Lizenz
 
 European Union Public Licence (EUPL) v1.2, siehe [LICENSE](LICENSE).
@@ -77,6 +83,12 @@ mvn -q verify                                # full build
 mvn -q -pl sysomat-core -am test             # test the kernel
 java -jar sysomat-dist/target/sysomat.jar    # start the application
 ```
+
+### Examples
+
+Twelve executable Assembler and SysC examples with expected end states are
+available in [`examples/`](examples/README.md). The bilingual overview there
+also contains the Maven command that verifies every example end to end.
 
 ### License
 

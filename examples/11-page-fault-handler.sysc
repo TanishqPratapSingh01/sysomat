@@ -1,0 +1,186 @@
+int poolStart;
+int frameCount;
+int frameBusy[8];
+int nLoaded;
+int loadedVp[8];
+int loadedFrame[8];
+int faults;
+int evictions;
+int cr2Val;
+int walkVa;
+int walkLeafVa;
+int memAddr;
+int memVal;
+int swapSlot;
+int swapFrame;
+int swapStatus;
+int bootOffset;
+int bootVal;
+
+__kernel int readCr2() {
+  asm {
+    mov eax, cr2
+    mov [cr2Val], eax
+  }
+  return cr2Val;
+}
+
+__kernel void readBoot() {
+  asm {
+    mov eax, 0xC0001000
+    mov ecx, [bootOffset]
+    add eax, ecx
+    mov eax, [eax]
+    mov [bootVal], eax
+  }
+}
+
+__kernel void walkPage() {
+  asm {
+    mov eax, cr3
+    add eax, 0xC0000000
+    mov ecx, [walkVa]
+    shr ecx, 22
+    shl ecx, 2
+    add eax, ecx
+    mov eax, [eax]
+    and eax, 0xFFFFF000
+    add eax, 0xC0000000
+    mov ecx, [walkVa]
+    and ecx, 0x3FF000
+    shr ecx, 10
+    add eax, ecx
+    mov [walkLeafVa], eax
+  }
+}
+
+__kernel void readWordAt() {
+  asm {
+    mov eax, [memAddr]
+    mov eax, [eax]
+    mov [memVal], eax
+  }
+}
+
+__kernel void writeWordAt() {
+  asm {
+    mov eax, [memAddr]
+    mov edx, [memVal]
+    mov [eax], edx
+  }
+}
+
+__kernel void pageInSwap() {
+  asm {
+    mov eax, [swapSlot]
+    out 0x70, eax
+    mov eax, [swapFrame]
+    out 0x71, eax
+    mov eax, 1
+    out 0x72, eax
+    in eax, 0x73
+    mov [swapStatus], eax
+  }
+}
+
+__kernel void pageOutSwap() {
+  asm {
+    mov eax, [swapSlot]
+    out 0x70, eax
+    mov eax, [swapFrame]
+    out 0x71, eax
+    mov eax, 2
+    out 0x72, eax
+    in eax, 0x73
+    mov [swapStatus], eax
+  }
+}
+
+__kernel void flushTlb() {
+  asm {
+    mov eax, cr3
+    mov cr3, eax
+  }
+}
+
+__kernel int acquireFrame() {
+  int i = 0;
+  while (i < frameCount) {
+    if (frameBusy[i] == 0) {
+      frameBusy[i] = 1;
+      return poolStart + i * 4096;
+    }
+    i = i + 1;
+  }
+  evictPage(loadedVp[0], loadedFrame[0]);
+  return acquireFrame();
+}
+
+__kernel void evictPage(int vp, int frame) {
+  walkVa = vp * 4096;
+  walkPage();
+  memAddr = walkLeafVa;
+  readWordAt();
+  int leaf = memVal;
+  if ((leaf & 64) != 0) {
+    swapSlot = (leaf / 4096) % 1048576;
+    swapFrame = frame;
+    pageOutSwap();
+  }
+  memAddr = walkLeafVa;
+  memVal = ((leaf / 4096) % 1048576) * 4096 | 512 | (leaf & 6);
+  writeWordAt();
+  frameBusy[(frame - poolStart) / 4096] = 0;
+  int i = 0;
+  while (i < nLoaded - 1) {
+    loadedVp[i] = loadedVp[i + 1];
+    loadedFrame[i] = loadedFrame[i + 1];
+    i = i + 1;
+  }
+  nLoaded = nLoaded - 1;
+  evictions = evictions + 1;
+}
+
+__interrupt(14) void onFault() {
+  int va = readCr2();
+  int vp = va / 4096;
+  int i = 0;
+  while (i < nLoaded) {
+    if (loadedVp[i] == vp) {
+      return;
+    }
+    i = i + 1;
+  }
+  if (frameCount == 0) {
+    bootOffset = 0;
+    readBoot();
+    poolStart = bootVal;
+    bootOffset = 4;
+    readBoot();
+    frameCount = bootVal / 4096;
+  }
+  faults = faults + 1;
+  walkVa = va;
+  walkPage();
+  memAddr = walkLeafVa;
+  readWordAt();
+  int leaf = memVal;
+  if ((leaf & 1) != 0) {
+    return;
+  }
+  int slot = (leaf / 4096) % 1048576;
+  int frame = acquireFrame();
+  swapSlot = slot;
+  swapFrame = frame;
+  pageInSwap();
+  walkVa = va;
+  walkPage();
+  memAddr = walkLeafVa;
+  memVal = (frame - (frame % 4096)) | 39;
+  writeWordAt();
+  loadedVp[nLoaded] = vp;
+  loadedFrame[nLoaded] = frame;
+  nLoaded = nLoaded + 1;
+  frameBusy[(frame - poolStart) / 4096] = 1;
+  flushTlb();
+}

@@ -125,8 +125,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M9: Dokumentation und Beispiele
 
-- [ ] T9.1 (T8.3) Mindestens zwölf Beispiele (Assembler und SysC): Hello World, Schleifen, Funktionsaufruf, Seitenfehler, Working Set, TLB-Verhalten, Timer-Interrupt, Kontextwechsel, Round Robin in SysC, Seitenersatz in SysC, Page-Fault-Handler in SysC, Zugriffskonflikt in Ring 3.
+- [x] T9.1 (T8.3) Mindestens zwölf Beispiele (Assembler und SysC): Hello World, Schleifen, Funktionsaufruf, Seitenfehler, Working Set, TLB-Verhalten, Timer-Interrupt, Kontextwechsel, Round Robin in SysC, Seitenersatz in SysC, Page-Fault-Handler in SysC, Zugriffskonflikt in Ring 3.
   - Abnahme: Jedes Beispiel läuft reproduzierbar bis zum dokumentierten Endzustand (`exit`, `hlt` oder Prozessabbruch) und beschreibt das erwartete Verhalten.
+  - Erledigt: Zwölf logische Beispiele mit neun Assembler- und acht SysC-Dateien unter `examples/`, zweisprachiger Übersicht und README-Verweisen; neun Assembler- plus drei SysC-Tests prüfen alle Endzustände.
+  - Verifiziert: 355/204/137 Tests, dokumentierter Maven-Befehl und unabhängiges Review grün. Auf ausdrücklichen Auftrag trotz zurückgestelltem T8.3 fortgesetzt; T8.3 bleibt offen.
 - [ ] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
   - Abnahme (Agent): Alle Abschnitte vorhanden, Beispiele und Befehle geprüft.
   - Abnahme (Mensch): Eine dritte Person nutzt die Software allein mit dem Handbuch; Review-Notiz liegt vor.

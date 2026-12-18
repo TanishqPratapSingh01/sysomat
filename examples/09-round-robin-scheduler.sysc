@@ -1,0 +1,22 @@
+int calls;
+__kernel int sched_pick(int current, int* ready, int n) {
+  calls = calls + 1;
+  int best = -1;
+  int i = 0;
+  while (i < n) {
+    if (ready[i] > current && (best < 0 || ready[i] < best)) {
+      best = ready[i];
+    }
+    i = i + 1;
+  }
+  if (best < 0) {
+    i = 0;
+    while (i < n) {
+      if (best < 0 || ready[i] < best) {
+        best = ready[i];
+      }
+      i = i + 1;
+    }
+  }
+  return best;
+}
