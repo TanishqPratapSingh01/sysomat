@@ -198,6 +198,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T9.2, Einstiegsadresse ist die Basis des ersten Segments, nicht automatisch `start`/`_start`?, Zwischenlösung: Handbuch dokumentiert das tatsächliche Loader-Verhalten und platziert Entry-Code zuerst.)
 - (T9.2, Assembler-Syntax für Basisregister und Kernel-`org` ist nicht in ISA.md beschrieben?, Zwischenlösung: Handbuch nennt Basisregister zuerst und Kerneladressen als einzelnes `org`-Literal; ISA.md später ergänzen.)
 - (T9.2, SysC-Lexer akzeptiert Backslash als normales Zeichen, EBNF schließt es aus; Escapes existieren nicht?, Zwischenlösung: Handbuch dokumentiert bewusst keine Escape-Sequenzen und keine Kommentare.)
+- (T9.3, Der Root-Aufruf `mvn javadoc:javadoc` prüft auch `sysomat-ui` und scheitert an dessen bereits vorhandenen Warnungen; soll UI-Javadoc in einem separaten Auftrag bereinigt werden?, Zwischenlösung: Core/Lang-Abnahme mit `mvn -pl sysomat-core,sysomat-lang -am clean javadoc:javadoc` verifiziert; UI unverändert.)
 
 ## Vorschläge
 
