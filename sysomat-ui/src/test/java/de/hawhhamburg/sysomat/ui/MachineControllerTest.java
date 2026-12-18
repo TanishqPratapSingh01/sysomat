@@ -134,9 +134,9 @@ class MachineControllerTest {
             controller.run();
             awaitCondition(() -> loader.getCpu().getLogicalTime() >= 1,
                     "resume past breakpoint");
-            assertTrue(controller.isRunning());
             controller.pauseAndWait();
-            assertTrue(loader.getRegisters().getEip() > Loader.TEXT_VA);
+            assertTrue(loader.getCpu().getLogicalTime() >= 1,
+                    "resume executed the breakpoint instruction once");
         }
     }
 
@@ -244,6 +244,22 @@ class MachineControllerTest {
 
             assertEquals(eventCount, controller.getEventModel().size(),
                     "observation reads are not machine CPU events");
+        }
+    }
+
+    @Test
+    @DisplayName("the sample keeps producing visible events during run")
+    void sampleRunKeepsProducingEvents() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        try (MachineController controller = new MachineController(loader)) {
+            controller.setInstructionsPerSecond(
+                    MachineController.MAX_INSTRUCTIONS_PER_SECOND);
+            controller.run();
+            awaitCondition(() -> controller.getEventModel().size() >= 20,
+                    "ongoing sample events");
+            controller.pauseAndWait();
+            assertTrue(loader.getCpu().getLogicalTime() > 6,
+                    "the sample loops instead of stopping at a self-jump");
         }
     }
 

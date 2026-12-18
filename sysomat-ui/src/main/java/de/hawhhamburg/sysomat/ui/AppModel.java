@@ -45,8 +45,9 @@ public class AppModel {
      * The small program a fresh machine starts with, so the machine
      * views of task T7.2 have content to show. Six instructions in
      * {@code .text} and one dword in {@code .data}; the entry point is
-     * the first instruction. Shared with the tests via
-     * {@link TestMachines}.
+     * the first instruction. The final jump repeats the whole program so
+     * task T7.3 has visible register and event changes during Run.
+     * Shared with the tests via {@link TestMachines}.
      */
     static final String SAMPLE_SOURCE = "section .text\n"
             + "start:\n"
@@ -56,7 +57,7 @@ public class AppModel {
             + "    sub eax, 5\n"
             + "    mov [total], eax\n"
             + "spin:\n"
-            + "    jmp spin\n"
+            + "    jmp start\n"
             + "section .data\n"
             + "total:\n"
             + "    dd 0\n";

@@ -125,8 +125,8 @@ class DisassemblyModelTest {
     @DisplayName("a provided symbol table names branch targets")
     void symbolsNameTargets() {
         DisassemblyModel dis = sample();
-        dis.setSymbols(Map.of("spin", 0x400050));
-        assertTrue(dis.getRow(5).contains("spin"),
-                "jmp spin, got: " + dis.getRow(5));
+        dis.setSymbols(Map.of("start", Loader.TEXT_VA));
+        assertTrue(dis.getRow(5).contains("start"),
+                "jmp start, got: " + dis.getRow(5));
     }
 }
