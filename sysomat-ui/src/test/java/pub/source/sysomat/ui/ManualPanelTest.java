@@ -18,9 +18,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
+import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLDocument;
 
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +66,44 @@ class ManualPanelTest {
                     panel.currentPage().getFileName().toString());
             assertTrue(documentText(panel).contains("Table of contents"));
         }
+    }
+
+    @Test
+    void hyperlinkNavigatesToIdAnchor() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            int expected = anchorOffset(panel, "sec-instructions");
+            assertTrue(expected > 0, "test anchor is missing");
+            HyperlinkEvent event = new HyperlinkEvent(panel.editorPane(),
+                    HyperlinkEvent.EventType.ACTIVATED, null,
+                    "#sec-instructions");
+            SwingUtilities.invokeAndWait(() -> {
+                for (HyperlinkListener listener
+                        : panel.editorPane().getHyperlinkListeners()) {
+                    listener.hyperlinkUpdate(event);
+                }
+            });
+            // Flush the queued anchor navigation on the event dispatch thread.
+            SwingUtilities.invokeAndWait(() -> panel.editorPane()
+                    .getDocument().getLength());
+            assertEquals(expected, panel.editorPane().getCaretPosition());
+        }
+    }
+
+    private static int anchorOffset(ManualPanel panel, String anchor) {
+        HTMLDocument document = (HTMLDocument) panel.editorPane()
+                .getDocument();
+        HTMLDocument.Iterator iterator = document.getIterator(HTML.Tag.A);
+        while (iterator != null && iterator.isValid()) {
+            AttributeSet attributes = iterator.getAttributes();
+            if (anchor.equals(attributes.getAttribute(HTML.Attribute.ID))
+                    || anchor.equals(attributes.getAttribute(
+                            HTML.Attribute.NAME))) {
+                return iterator.getStartOffset();
+            }
+            iterator.next();
+        }
+        return -1;
     }
 
     private static String documentText(ManualPanel panel)

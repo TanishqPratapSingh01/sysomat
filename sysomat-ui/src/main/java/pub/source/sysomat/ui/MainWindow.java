@@ -11,6 +11,8 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.Toolkit;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -325,7 +327,10 @@ public class MainWindow extends JFrame {
             manualDialog = dialog;
             dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             dialog.setContentPane(panel);
-            dialog.setSize(1000, 800);
+            Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+            int width = Math.max(720, Math.min(1400, screen.width - 80));
+            int height = Math.max(540, Math.min(1000, screen.height - 80));
+            dialog.setSize(width, height);
             dialog.setLocationRelativeTo(this);
             dialog.addWindowListener(new WindowAdapter() {
                 @Override

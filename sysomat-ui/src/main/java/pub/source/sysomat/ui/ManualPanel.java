@@ -11,6 +11,8 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,7 +24,12 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.html.HTML;
 import javax.swing.text.html.HTMLDocument;
+import javax.swing.text.html.HTMLEditorKit;
+import javax.swing.text.html.StyleSheet;
 
 /** A read-only HTML view of the packaged user manual. */
 final class ManualPanel extends JPanel implements AutoCloseable {
@@ -45,6 +52,7 @@ final class ManualPanel extends JPanel implements AutoCloseable {
         this.editorPane = new JEditorPane();
         this.editorPane.setEditable(false);
         this.editorPane.setContentType("text/html");
+        configureHtmlStyle(this.editorPane);
         this.editorPane.addHyperlinkListener(this::followLink);
         add(new JScrollPane(editorPane), BorderLayout.CENTER);
         try {
@@ -57,6 +65,18 @@ final class ManualPanel extends JPanel implements AutoCloseable {
             }
             throw e;
         }
+    }
+
+    private static void configureHtmlStyle(JEditorPane pane) {
+        HTMLEditorKit kit = (HTMLEditorKit) pane.getEditorKit();
+        StyleSheet styles = kit.getStyleSheet();
+        styles.addRule("body { font-family: SansSerif; font-size: 14pt; }");
+        styles.addRule("h1 { font-size: 24pt; }");
+        styles.addRule("h2 { font-size: 18pt; }");
+        styles.addRule("h3 { font-size: 15pt; }");
+        styles.addRule("pre { font-family: Monospaced; font-size: 12pt; }");
+        pane.setBackground(Color.WHITE);
+        pane.setForeground(new Color(0x17202A));
     }
 
     /**
@@ -157,7 +177,36 @@ final class ManualPanel extends JPanel implements AutoCloseable {
     }
 
     private void scrollToAnchor(String anchor) {
-        SwingUtilities.invokeLater(() -> editorPane.scrollToReference(anchor));
+        SwingUtilities.invokeLater(() -> {
+            if (!(editorPane.getDocument() instanceof HTMLDocument document)) {
+                return;
+            }
+            HTMLDocument.Iterator iterator = document.getIterator(HTML.Tag.A);
+            while (iterator != null && iterator.isValid()) {
+                AttributeSet attributes = iterator.getAttributes();
+                if (anchor.equals(attributes.getAttribute(HTML.Attribute.ID))
+                        || anchor.equals(attributes.getAttribute(
+                                HTML.Attribute.NAME))) {
+                    int offset = iterator.getStartOffset();
+                    editorPane.setCaretPosition(offset);
+                    revealCaret(offset);
+                    return;
+                }
+                iterator.next();
+            }
+        });
+    }
+
+    private void revealCaret(int offset) {
+        try {
+            Rectangle2D bounds = editorPane.modelToView2D(offset);
+            if (bounds != null) {
+                editorPane.scrollRectToVisible(bounds.getBounds());
+            }
+        } catch (BadLocationException e) {
+            // The document may have been replaced before this queued navigation.
+            return;
+        }
     }
 
     private void showError(IOException error) {
