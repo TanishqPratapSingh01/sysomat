@@ -117,10 +117,11 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Referenzfolge 1,2,3,4,1,2,5,1,2,3,4,5 ergibt mit FIFO 9 Fehler (3 Rahmen) und 10 (4 Rahmen), mit LRU 10 und 8; Clock-Golden-Test.
   - FIFO/LRU/Clock mit aufsteigender Clock-Free-List, cr3-scharfer Handler-Buchführung und Java-Handler-Statistiken, Pool-Rebuild nur mit retenierten Programmen; Reset-/Snapshot-Grenzen dokumentiert.
   - Real-CPU/MMU/TLB geprüft: FIFO 9/10, LRU 10/8, Clock 9/10, zusätzlich Clock-Golden und Multi-cr3-Eviction; 367/203/114 Tests und UI-Smoke grün. MachineViewsTest um sechsten Tab erweitert, VictimTest-TLB für den Listener-Kontext auf PD gesetzt.
-- [x] T8.3 (T8.2) Tab „Seitenfehler“ ausschließlich mit Live-Statistik: Working-Set-Größe je Prozess und Java-Handler-Seitenfehlerrate über ein konfigurierbares Fenster in logischer Zeit, Live-Strategieumschaltung, Export als CSV und PNG.
+- [ ] T8.3 (T8.2) Tab „Seitenfehler“ ausschließlich mit Live-Statistik: Working-Set-Größe je Prozess und Java-Handler-Seitenfehlerrate über ein konfigurierbares Fenster in logischer Zeit, Live-Strategieumschaltung, Export als CSV und PNG.
   - Abnahme: Live-Diagramm entspricht den Kernstatistiken, CSV enthält alle dargestellten Einzelpunkte, PNG-Erzeugung liegt im UI-Modul.
   - Erledigt: Rein Live-Tab mit Working Set, Fenster 1..1.000.000 Ticks, Strategiewechsel und CSV/PNG; früheres Offline-Experiment samt Simulator, Tests und Bundle-Keys vollständig entfernt.
   - Verifiziert: 355/204/125 Tests, i18n-Parität, unabhängiges Review sowie FAT-JAR-/Sicht-Smokes grün. Review-Nachbesserung: Skalenmaximum/Mitte beschriftet, X-Achse im Chart, Linien statt dichter Marker, PNG mindestens 640×480.
+  - Zurückgestellt für später (Review): Die Diagrammdarstellung ist weiterhin nicht optimal, teilweise werden Zahlen übereinandergeschrieben. Layout und Beschriftung später grundlegend überarbeiten; bis dahin gilt die Abnahme nicht als erteilt.
 
 ## M9: Dokumentation und Beispiele
 
