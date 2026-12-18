@@ -281,8 +281,8 @@ final class PageFaultPanel extends JPanel {
             return;
         }
         try {
-            int width = Math.max(1, chart.getWidth());
-            int height = Math.max(1, chart.getHeight());
+            int width = Math.max(640, chart.getWidth());
+            int height = Math.max(480, chart.getHeight());
             PageFaultExport.writePng(chooser.getSelectedFile().toPath(),
                     chart.render(width, height));
             JOptionPane.showMessageDialog(this, app.getMessages().get(
@@ -301,7 +301,7 @@ final class PageFaultPanel extends JPanel {
     }
 
     private static String formatRate(double rate) {
-        return String.format(Locale.ROOT, "%.1f", rate);
+        return PageFaultChart.formatRate(rate);
     }
 
     private static String hex(int value) {

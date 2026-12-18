@@ -120,7 +120,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [x] T8.3 (T8.2) Tab „Seitenfehler“ ausschließlich mit Live-Statistik: Working-Set-Größe je Prozess und Java-Handler-Seitenfehlerrate über ein konfigurierbares Fenster in logischer Zeit, Live-Strategieumschaltung, Export als CSV und PNG.
   - Abnahme: Live-Diagramm entspricht den Kernstatistiken, CSV enthält alle dargestellten Einzelpunkte, PNG-Erzeugung liegt im UI-Modul.
   - Erledigt: Rein Live-Tab mit Working Set, Fenster 1..1.000.000 Ticks, Strategiewechsel und CSV/PNG; früheres Offline-Experiment samt Simulator, Tests und Bundle-Keys vollständig entfernt.
-  - Verifiziert: 355/204/120 Tests, i18n-Parität, unabhängiges Review sowie T8.3-/T7.3-/T8.1-FAT-JAR-Smokes und Controller-Stresstest grün.
+  - Verifiziert: 355/204/125 Tests, i18n-Parität, unabhängiges Review sowie FAT-JAR-/Sicht-Smokes grün. Review-Nachbesserung: Skalenmaximum/Mitte beschriftet, X-Achse im Chart, Linien statt dichter Marker, PNG mindestens 640×480.
 
 ## M9: Dokumentation und Beispiele
 
