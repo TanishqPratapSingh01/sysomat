@@ -109,8 +109,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 ## M8: Speicher-Labor
 
-- [ ] T8.1 (T7.3) Seitentabellen als Baum je Prozess, editierbare Eintragsbits, TLB-Inhalt mit Statistik, Schaltfläche „TLB leeren“. Während Run mindestens fünf Aktualisierungen pro Sekunde.
+- [x] T8.1 (T7.3) Seitentabellen als Baum je Prozess, editierbare Eintragsbits, TLB-Inhalt mit Statistik, Schaltfläche „TLB leeren“. Während Run mindestens fünf Aktualisierungen pro Sekunde.
   - Abnahme: Löschen von P bei einer geladenen Seite und Leeren des TLB führt beim nächsten Zugriff zum #PF und zum Prozessende mit angezeigter Ursache; Ansicht nach Kontextwechsel konsistent.
+  - Speicher-Labor mit vollständigem Prozessbaum, Bit-Editor, TLB-Statistik und explizitem Flush; 100-ms-Refresh unter Read-Lock, Änderungen als protokollierte Write-Lock-Mutationen, MachineViewsTest um den fünften Tab erweitert.
+  - Abnahme getestet: P löschen + Flush → #PF (Vektor 14, Code 4), Ursache auch beim sofortigen Wechsel zu einem anderen Prozess sichtbar; mindestens 15 Refreshs in 1,5 s auch bei 256 MiB RAM mit zwei Prozessen und Timer-Wechseln im Swing-Smoke.
 - [ ] T8.2 (T8.1) FIFO, LRU und Clock wählbar, Rahmenzahl konfigurierbar, Seitenfehlerstatistik je Prozess und global, Belady-Experiment, Kurve Seitenfehler über Rahmenzahl. Clock: Zeiger startet bei Rahmen 0, neu geladene Seiten haben A=1, beim Löschen von A wird der TLB geleert.
   - Abnahme: Referenzfolge 1,2,3,4,1,2,5,1,2,3,4,5 ergibt mit FIFO 9 Fehler (3 Rahmen) und 10 (4 Rahmen), mit LRU 10 und 8; Clock-Golden-Test.
 - [ ] T8.3 (T8.2) Working-Set-Größe je Prozess über ein konfigurierbares Fenster in logischer Zeit, Seitenfehlerrate über Zeit, Export als CSV und PNG.
@@ -172,7 +174,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T7.1, FlatLaf 3.4.1 (AGENTS 2.6 erlaubt, keine Transitiv-Abhängigkeiten) trägt Hell/Dunkel; Logik liegt headless im ViewModel und ist unit-getestet, Swing bleibt dünne Schicht; Locale wird auf de/en normalisiert; Session = Magic "SES1" + Version + Sprache + Theme + Snapshot, Dateizugriff im UI-Modul (AGENTS 3.2).)
 - (T7.2, Eigener nebenwirkungsfreier Page-Walk (`MemoryReader`) statt `Mmu.translateAddress`, das A/D-Bits und den TLB ändert und bei nicht-präsenten Seiten wirft. Der Loader liefert nach `load()` keine Symbole, die Disassembly zeigt daher Zieladressen statt Namen (`setSymbols` vorbereitet). Beobachtungslesungen der Ansichten (Hexdump/Disassembly/Stack) laufen über `PhysicalMemory.readByte/readWord` und feuern `MemoryAccessEvent` — in T7.2 harmlos (keine Listener), die Ereignisliste in T7.3 muss eigene UI-Lesungen ausblenden. Die Default-Maschine lädt ein kleines Beispielprogramm, damit die Ansichten Inhalt haben.)
 - (T7.3, Executor mit 10-ms-Batches, Tempo 1..10000 (Default 100, inkl. Idle-Takte); Views formatieren unter Read-Lock Snapshots, UI-Lesungen bleiben ereignisfrei. Mikroschritt nur nach manuellem Step, Resume führt die aktuelle Haltepunkt-Instruktion einmal aus, Reset erhält Sprache/Theme/aktuelle Breakpoints; Ereignisliste Ring 100000 mit Art-/Textfilter. Das Beispiel schleift über das ganze Programm, damit Run sichtbare Register-/Ereignisänderungen erzeugt; der Symboltest erwartet entsprechend `jmp start`.)
+- (T8.1, Baumumfang und Invalidierung beim Editieren nicht festgelegt, konservative Zwischenlösung: alle 1024 PDE und unter jedem nicht-leeren PDE alle 1024 PTE; P/RW/US/A/D/SW editierbar, kein automatischer Flush. Die Ansicht folgt Kontextwechseln; eine manuelle Prozessauswahl bleibt bis zum nächsten Wechsel stabil, eine sichtbare Fault-Ursache bleibt dagegen gepinnt, bis der Nutzer ausdrücklich einen nicht mit Fault beendeten Prozess wählt.)
 
 ## Vorschläge
 
+- (T5.4/T7.1, RAM-Snapshots streamen statt sie über `ByteArrayOutputStream` mit mehreren Kopien zu speichern; bei 256 MiB RAM scheiterte der `AppModel`-Start im Stresstest mit 1 GiB Heap bereits vor der T8.1-Ansicht, mit 3 GiB lief er.)
 - (Aufgabe, Vorschlag, Begründung)

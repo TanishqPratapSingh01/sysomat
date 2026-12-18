@@ -287,6 +287,24 @@ class MachineControllerTest {
     }
 
     @Test
+    @DisplayName("external memory-lab edits are locked and logged")
+    void externalMemoryLabEditIsLockedAndLogged() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        try (MachineController controller = new MachineController(loader)) {
+            long flushes = loader.getMmu().getTlb().getFlushCount();
+            controller.mutate("TLB flush", machine ->
+                    machine.getMmu().getTlb().flush());
+            controller.awaitIdle();
+
+            assertEquals(flushes + 1, loader.getMmu().getTlb().getFlushCount());
+            assertTrue(controller.getEventModel().getVisibleRecords().stream()
+                    .anyMatch(record -> record.getKind()
+                            == EventLog.Entry.Kind.EXTERNAL
+                            && record.getText().contains("TLB flush")));
+        }
+    }
+
+    @Test
     @DisplayName("tempo limits are checked and close rejects new work")
     void tempoAndCloseContracts() throws Exception {
         Loader loader = TestMachines.sampleLoader();

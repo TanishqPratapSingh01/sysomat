@@ -40,9 +40,10 @@ import pub.source.sysomat.machine.cpu.Decoder;
 import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
- * The machine views of tasks T7.2 and T7.3: a tabbed panel with the
- * register and flags table, a virtualised hexdump, the disassembly with
- * the running instruction and breakpoints marked, and the stack.
+ * The machine views of tasks T7.2, T7.3 and T8.1: a tabbed panel with
+ * the register and flags table, a virtualised hexdump, the disassembly
+ * with the running instruction and breakpoints marked, the stack, and
+ * the page-table/TLB memory laboratory.
  *
  * <p>All machine reads and row formatting happen in {@link #refresh()},
  * which the main window calls under the controller's read lock. Swing
@@ -79,6 +80,9 @@ public final class MachineViews extends JPanel {
     private HexdumpModel hexdump;
     private DisassemblyModel disasm;
     private StackModel stack;
+    private MemoryLabModel memoryLab;
+    private MemoryLabPanel memoryPanel;
+    private MemoryLabPanel.ActionHandler memoryLabActionHandler;
 
     private JTabbedPane tabs;
     private JTable registerTable;
@@ -122,6 +126,18 @@ public final class MachineViews extends JPanel {
         breakpointHandler = handler;
     }
 
+    /**
+     * Sets the locked machine mutations used by the memory laboratory.
+     *
+     * @param handler the edit/flush handler, or {@code null} for read-only
+     */
+    void setMemoryLabActionHandler(MemoryLabPanel.ActionHandler handler) {
+        memoryLabActionHandler = handler;
+        if (memoryPanel != null) {
+            memoryPanel.setActionHandler(handler);
+        }
+    }
+
     private void createModels(Loader loader) {
         cpu = new CpuView(loader);
         hexdump = new HexdumpModel(loader);
@@ -132,6 +148,10 @@ public final class MachineViews extends JPanel {
         disasm.setCount(DEFAULT_DISASM_COUNT);
         stack = new StackModel(loader);
         stack.setEntryCount(DEFAULT_STACK_ENTRIES);
+        memoryLab = new MemoryLabModel(loader);
+        if (memoryPanel != null) {
+            memoryPanel.setModel(memoryLab);
+        }
     }
 
     private void buildTabs() {
@@ -140,6 +160,9 @@ public final class MachineViews extends JPanel {
         tabs.addTab(null, buildHexdumpTab());
         tabs.addTab(null, buildDisassemblyTab());
         tabs.addTab(null, buildStackTab());
+        memoryPanel = new MemoryLabPanel(model, memoryLab);
+        memoryPanel.setActionHandler(memoryLabActionHandler);
+        tabs.addTab(null, memoryPanel);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -243,6 +266,8 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(1, messages.get("view.tab.hexdump"));
         tabs.setTitleAt(2, messages.get("view.tab.disassembly"));
         tabs.setTitleAt(3, messages.get("view.tab.stack"));
+        tabs.setTitleAt(4, messages.get("view.tab.memory"));
+        memoryPanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
         registerModel.headers[0] = messages.get("view.column.register");
         registerModel.headers[1] = messages.get("view.column.hex");
@@ -260,6 +285,7 @@ public final class MachineViews extends JPanel {
         hexdump.refresh();
         disasm.refresh();
         stack.refresh();
+        memoryPanel.refresh();
         hexModel.setRows(formatRows(hexdump.getRowCount(), hexdump::getRow));
         disasmModel.setRows(formatRows(disasm.getCount(), disasm::getRow));
         stackModel.setRows(formatRows(stack.getEntryCount(), stack::getRow));

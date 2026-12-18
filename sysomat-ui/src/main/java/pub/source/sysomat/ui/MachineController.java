@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -502,6 +503,26 @@ public final class MachineController implements AutoCloseable {
         } finally {
             lock.readLock().unlock();
         }
+    }
+
+    /**
+     * Applies an external machine edit on the machine executor under the
+     * write lock and records it in the deterministic run protocol. Run
+     * batches and view refreshes cannot observe a partial edit.
+     *
+     * @param description the external protocol description
+     * @param action      the mutation, receiving the current machine
+     */
+    public void mutate(String description, Consumer<Loader> action) {
+        if (description == null || action == null) {
+            throw new IllegalArgumentException(
+                    "description and action must not be null");
+        }
+        executeLocked(() -> {
+            action.accept(loader);
+            log.recordExternal(description);
+            drainLocked();
+        });
     }
 
     private void executeLocked(Runnable action) {

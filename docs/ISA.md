@@ -435,6 +435,15 @@ the simulated instruction stream and may drop entries explicitly after
 it changes a mapping (the equivalent of a real operating system
 reloading `cr3`).
 
+The Swing memory laboratory (task T8.1) shows each process's complete
+page directory and the leaf tables of its non-zero directory entries.
+Its checkboxes edit P, R/W, U/S, A, D and the swapped bit directly in
+the physical entry. An edit does **not** implicitly flush the TLB; the
+separate "Flush TLB" button calls `Tlb.flush()` as an external protocol
+event. This distinction is intentional: after software clears P or A,
+a cached translation can remain effective until the explicit flush,
+and the next access after the flush performs a new page walk.
+
 For teaching, lookup failures can be injected: at chosen lookup
 ordinals or with a seeded probability, a lookup reports a miss even
 when a matching entry exists. The page walk still answers, so the
