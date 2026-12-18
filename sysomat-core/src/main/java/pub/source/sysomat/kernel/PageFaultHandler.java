@@ -63,6 +63,23 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     /** The exception vector the handler serves. */
     public static final int PAGE_FAULT_VECTOR = 14;
 
+    /**
+     * Receives logical-time access and fault events for live statistics
+     * (task T8.3). Implementations must be cheap and must not throw.
+     * Registration changes are safe during a notification; each
+     * notification uses a stable listener snapshot. Guest IDT handlers
+     * bypass these events.
+     */
+    public interface StatisticsListener {
+        /** A TLB lookup accessed a virtual page in an address space. */
+        default void onPageAccess(int cr3, int virtualPage, long logicalTime) {
+        }
+
+        /** Vector 14 was delivered to this Java handler. */
+        default void onPageFault(int cr3, int virtualPage, long logicalTime) {
+        }
+    }
+
     private static final int LEGACY_CR3 = 0;
 
     private final MemoryBus ram;
@@ -76,6 +93,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private final Map<Integer, PageKey> frameOwners = new HashMap<>();
     private final Map<Integer, Long> faultCounts = new HashMap<>();
     private final Map<Integer, Long> servedFaultCounts = new HashMap<>();
+    private volatile List<StatisticsListener> statisticsListeners = List.of();
     private UnservedPageFaultException lastUnserved;
     private VictimSelector victimSelector;
     private ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
@@ -210,6 +228,43 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         this.clock = clock;
     }
 
+    /**
+     * Registers a live-statistics listener using an immutable snapshot.
+     * Registration may run concurrently with machine execution.
+     *
+     * @param listener the listener, not {@code null} and not already present
+     */
+    public synchronized void addStatisticsListener(
+            StatisticsListener listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException("listener must not be null");
+        }
+        List<StatisticsListener> current = statisticsListeners;
+        if (current.contains(listener)) {
+            throw new IllegalArgumentException("listener already registered");
+        }
+        List<StatisticsListener> updated = new ArrayList<>(current);
+        updated.add(listener);
+        statisticsListeners = List.copyOf(updated);
+    }
+
+    /**
+     * Removes a live-statistics listener using an immutable snapshot.
+     * Registration may run concurrently with machine execution.
+     *
+     * @param listener the listener, which must be registered
+     */
+    public synchronized void removeStatisticsListener(
+            StatisticsListener listener) {
+        List<StatisticsListener> current = statisticsListeners;
+        if (!current.contains(listener)) {
+            throw new IllegalArgumentException("listener not registered");
+        }
+        List<StatisticsListener> updated = new ArrayList<>(current);
+        updated.remove(listener);
+        statisticsListeners = List.copyOf(updated);
+    }
+
     /** Records an observed access on both TLB hits and misses. */
     @Override
     public void onTlbHit(int virtualPage) {
@@ -223,6 +278,14 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     private void recordAccess(int virtualPage) {
+        List<StatisticsListener> listeners = statisticsListeners;
+        if (!listeners.isEmpty()) {
+            int cr3 = tlb.getCurrentCr3();
+            long logicalTime = clock.getAsLong();
+            for (StatisticsListener listener : listeners) {
+                listener.onPageAccess(cr3, virtualPage, logicalTime);
+            }
+        }
         PageKey key = findPage(tlb.getCurrentCr3(), virtualPage);
         if (key == null) {
             // A listener must never attribute another address space's
@@ -284,7 +347,10 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return reason;
     }
 
-    /** Clears registrations, frame owners, statistics and the Clock hand. */
+    /**
+     * Clears page registrations, frame owners, fault counters and the
+     * Clock hand. Statistics listeners remain registered for a reload.
+     */
     public void reset() {
         pages.clear();
         loadedOrder.clear();
@@ -314,6 +380,13 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         int errorCode = frame.getErrorCode();
         int faultAddress = registers.getCr2();
         int virtualPage = faultAddress >>> 12;
+        List<StatisticsListener> listeners = statisticsListeners;
+        if (!listeners.isEmpty()) {
+            long logicalTime = clock.getAsLong();
+            for (StatisticsListener listener : listeners) {
+                listener.onPageFault(cr3, virtualPage, logicalTime);
+            }
+        }
         PageKey key = new PageKey(cr3, virtualPage);
         PageInfo info = pages.get(key);
         if (info == null && cr3 != LEGACY_CR3) {

@@ -15,6 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.machine.PhysicalMemory;
@@ -38,8 +41,7 @@ class PageReplacementHandlerTest {
         assertEquals(9, runReferences(3, ReplacementStrategy.FIFO));
         assertEquals(10, runReferences(4, ReplacementStrategy.FIFO));
         assertEquals(10, runReferences(3, ReplacementStrategy.LRU));
-        assertEquals(8, runReferences(4, ReplacementStrategy.LRU),
-                "LRU has no Belady anomaly on this reference string");
+        assertEquals(8, runReferences(4, ReplacementStrategy.LRU));
     }
 
     @Test
@@ -103,6 +105,76 @@ class PageReplacementHandlerTest {
         assertThrows(IllegalStateException.class,
                 () -> harness.handler.getFrameOf(1),
                 "the legacy API rejects an ambiguous virtual page");
+    }
+
+    @Test
+    void statisticsListenerReceivesAccessAndFaultEvents() {
+        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        List<String> events = new ArrayList<>();
+        PageFaultHandler.StatisticsListener listener =
+                new PageFaultHandler.StatisticsListener() {
+                    @Override
+                    public void onPageAccess(int cr3, int virtualPage,
+                            long logicalTime) {
+                        events.add("access:" + cr3 + ":" + virtualPage
+                                + ":" + logicalTime);
+                    }
+
+                    @Override
+                    public void onPageFault(int cr3, int virtualPage,
+                            long logicalTime) {
+                        events.add("fault:" + cr3 + ":" + virtualPage
+                                + ":" + logicalTime);
+                    }
+                };
+        harness.handler.addStatisticsListener(listener);
+        assertThrows(IllegalArgumentException.class,
+                () -> harness.handler.addStatisticsListener(listener));
+
+        harness.handler.onTlbMiss(1);
+        harness.access(1);
+        harness.handler.onTlbHit(1);
+
+        assertEquals(3, events.size());
+        assertTrue(events.get(0).startsWith("access:" + PD + ":1:"));
+        assertTrue(events.get(1).startsWith("fault:" + PD + ":1:"));
+        assertTrue(events.get(2).startsWith("access:" + PD + ":1:"));
+        harness.handler.removeStatisticsListener(listener);
+        assertThrows(IllegalArgumentException.class,
+                () -> harness.handler.removeStatisticsListener(listener));
+    }
+
+    @Test
+    void statisticsListenerSnapshotSurvivesRegistrationChanges() {
+        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        int[] calls = {0, 0};
+        PageFaultHandler.StatisticsListener removing =
+                new PageFaultHandler.StatisticsListener() {
+                    @Override
+                    public void onPageAccess(int cr3, int virtualPage,
+                            long logicalTime) {
+                        calls[0]++;
+                        harness.handler.removeStatisticsListener(this);
+                    }
+                };
+        PageFaultHandler.StatisticsListener witness =
+                new PageFaultHandler.StatisticsListener() {
+                    @Override
+                    public void onPageAccess(int cr3, int virtualPage,
+                            long logicalTime) {
+                        calls[1]++;
+                    }
+                };
+        harness.handler.addStatisticsListener(removing);
+        harness.handler.addStatisticsListener(witness);
+
+        assertDoesNotThrow(() -> harness.handler.onTlbMiss(1));
+        assertEquals(1, calls[0]);
+        assertEquals(1, calls[1],
+                "the current notification keeps its stable snapshot");
+        harness.handler.onTlbMiss(1);
+        assertEquals(1, calls[0], "the removed listener is not called again");
+        assertEquals(2, calls[1]);
     }
 
     @Test

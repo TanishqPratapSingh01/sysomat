@@ -113,22 +113,26 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Löschen von P bei einer geladenen Seite und Leeren des TLB führt beim nächsten Zugriff zum #PF und zum Prozessende mit angezeigter Ursache; Ansicht nach Kontextwechsel konsistent.
   - Speicher-Labor mit vollständigem Prozessbaum, Bit-Editor, TLB-Statistik und explizitem Flush; 100-ms-Refresh unter Read-Lock, Änderungen als protokollierte Write-Lock-Mutationen, MachineViewsTest um den fünften Tab erweitert.
   - Abnahme getestet: P löschen + Flush → #PF (Vektor 14, Code 4), Ursache auch beim sofortigen Wechsel zu einem anderen Prozess sichtbar; mindestens 15 Refreshs in 1,5 s auch bei 256 MiB RAM mit zwei Prozessen und Timer-Wechseln im Swing-Smoke.
-- [x] T8.2 (T8.1) FIFO, LRU und Clock wählbar, Rahmenzahl konfigurierbar, Seitenfehlerstatistik je Prozess und global, Belady-Experiment, Kurve Seitenfehler über Rahmenzahl. Clock: Zeiger startet bei Rahmen 0, neu geladene Seiten haben A=1, beim Löschen von A wird der TLB geleert.
+- [x] T8.2 (T8.1) FIFO, LRU und Clock wählbar, Rahmenzahl konfigurierbar, Seitenfehlerstatistik je Prozess und global. Clock: Zeiger startet bei Rahmen 0, neu geladene Seiten haben A=1, beim Löschen von A wird der TLB geleert.
   - Abnahme: Referenzfolge 1,2,3,4,1,2,5,1,2,3,4,5 ergibt mit FIFO 9 Fehler (3 Rahmen) und 10 (4 Rahmen), mit LRU 10 und 8; Clock-Golden-Test.
-  - FIFO/LRU/Clock mit aufsteigender Clock-Free-List, cr3-scharfer Handler-Buchführung und Java-Handler-Statistiken, Pool-Rebuild nur mit retenierten Programmen, Belady-Tab mit Tabelle/Kurve; Reset-/Snapshot-Grenzen dokumentiert.
+  - FIFO/LRU/Clock mit aufsteigender Clock-Free-List, cr3-scharfer Handler-Buchführung und Java-Handler-Statistiken, Pool-Rebuild nur mit retenierten Programmen; Reset-/Snapshot-Grenzen dokumentiert.
   - Real-CPU/MMU/TLB geprüft: FIFO 9/10, LRU 10/8, Clock 9/10, zusätzlich Clock-Golden und Multi-cr3-Eviction; 367/203/114 Tests und UI-Smoke grün. MachineViewsTest um sechsten Tab erweitert, VictimTest-TLB für den Listener-Kontext auf PD gesetzt.
-- [ ] T8.3 (T8.2) Working-Set-Größe je Prozess über ein konfigurierbares Fenster in logischer Zeit, Seitenfehlerrate über Zeit, Export als CSV und PNG.
-  - Abnahme: Diagramm entspricht den Kernstatistiken, CSV enthält alle Einzelpunkte, PNG-Erzeugung liegt im UI-Modul.
+- [x] T8.3 (T8.2) Tab „Seitenfehler“ ausschließlich mit Live-Statistik: Working-Set-Größe je Prozess und Java-Handler-Seitenfehlerrate über ein konfigurierbares Fenster in logischer Zeit, Live-Strategieumschaltung, Export als CSV und PNG.
+  - Abnahme: Live-Diagramm entspricht den Kernstatistiken, CSV enthält alle dargestellten Einzelpunkte, PNG-Erzeugung liegt im UI-Modul.
+  - Erledigt: Rein Live-Tab mit Working Set, Fenster 1..1.000.000 Ticks, Strategiewechsel und CSV/PNG; früheres Offline-Experiment samt Simulator, Tests und Bundle-Keys vollständig entfernt.
+  - Verifiziert: 355/204/120 Tests, i18n-Parität, unabhängiges Review sowie T8.3-/T7.3-/T8.1-FAT-JAR-Smokes und Controller-Stresstest grün.
 
 ## M9: Dokumentation und Beispiele
 
-- [ ] T9.1 (T8.3) Mindestens zwölf Beispiele (Assembler und SysC): Hello World, Schleifen, Funktionsaufruf, Seitenfehler, Belady, TLB-Verhalten, Timer-Interrupt, Kontextwechsel, Round Robin in SysC, Seitenersatz in SysC, Page-Fault-Handler in SysC, Zugriffskonflikt in Ring 3.
+- [ ] T9.1 (T8.3) Mindestens zwölf Beispiele (Assembler und SysC): Hello World, Schleifen, Funktionsaufruf, Seitenfehler, Working Set, TLB-Verhalten, Timer-Interrupt, Kontextwechsel, Round Robin in SysC, Seitenersatz in SysC, Page-Fault-Handler in SysC, Zugriffskonflikt in Ring 3.
   - Abnahme: Jedes Beispiel läuft reproduzierbar bis zum dokumentierten Endzustand (`exit`, `hlt` oder Prozessabbruch) und beschreibt das erwartete Verhalten.
 - [ ] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
   - Abnahme (Agent): Alle Abschnitte vorhanden, Beispiele und Befehle geprüft.
   - Abnahme (Mensch): Eine dritte Person nutzt die Software allein mit dem Handbuch; Review-Notiz liegt vor.
 - [ ] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
   - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
+- [ ] T9.4 (T9.3) Zur Laufzeit zwischen drei Oberflächenvarianten wechseln: bisherige Normal-UI, Retro-Farbschema-UI und Full-blown-CRT-Optik-UI.
+  - Abnahme: Umschaltung ohne Neustart über das Ansichtsmenü; Normal-UI bleibt unverändert, Retro ändert das Farbschema, CRT ergänzt Pixel-Schrift, Scanlines und Phosphor-Optik; alle Ansichten, mehrsprachigen Texte und Funktionen bleiben in allen drei Modi vollständig bedienbar.
 
 ## Backlog (nicht in dieser Ausbaustufe; bei Erreichen von M9 mit dem Auftraggeber abstimmen)
 

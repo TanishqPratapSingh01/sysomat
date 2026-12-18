@@ -13,10 +13,9 @@ package pub.source.sysomat.kernel;
 /**
  * The page replacement strategies a full frame pool can apply (task
  * T8.2, AGENTS.md section 3.3): which loaded page is evicted next when
- * no free frame is left. The headless {@code PageReplacementSimulator}
- * in the {@code stats} package computes the page fault counts of these
- * strategies for a given reference string, which feeds the page fault
- * statistics and the Belady experiment (faults over frame count).
+ * no free frame is left. The memory laboratory lets the user switch
+ * strategies and observes the resulting live working sets and Java-handler
+ * page-fault rates in logical time (tasks T8.2 and T8.3).
  */
 public enum ReplacementStrategy {
 

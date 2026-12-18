@@ -14,17 +14,23 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Locale;
 
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.kernel.ReplacementStrategy;
+import pub.source.sysomat.lang.Assembler;
+import pub.source.sysomat.lang.Loader;
 
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
@@ -66,7 +72,7 @@ class MachineViewsTest {
                 () -> assertEquals("Disassembly", tabs.getTitleAt(2)),
                 () -> assertEquals("Stack", tabs.getTitleAt(3)),
                 () -> assertEquals("Speicher-Labor", tabs.getTitleAt(4)),
-                () -> assertEquals("Belady", tabs.getTitleAt(5)));
+                () -> assertEquals("Seitenfehler", tabs.getTitleAt(5)));
     }
 
     @Test
@@ -89,6 +95,43 @@ class MachineViewsTest {
         views.refresh();
         assertNotEquals(oldRow, disassembly.getModel().getElementAt(0));
         assertNotEquals(oldEip, registers.getValueAt(6, 1));
+    }
+
+    @Test
+    @DisplayName("session rebinding keeps one live panel and clears its history")
+    void livePanelSurvivesSessionRebinding() throws Exception {
+        Loader initial = new Loader(2 * 1024 * 1024);
+        initial.load(new Assembler().assemble(TestMachines.SAMPLE));
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, initial);
+        MachineViews views = new MachineViews(model);
+        PageFaultPanel panel = SwingTestSupport.find(views,
+                PageFaultPanel.class).get(0);
+
+        model.configureMemory(2, ReplacementStrategy.FIFO);
+        views.setLoader(model.getLoader());
+        Loader configured = model.getLoader();
+        for (int index = 0; index < 5; index++) {
+            configured.getCpu().step();
+        }
+        views.refresh();
+        assertTrue(hasLabel(panel, "1 Fehler"),
+                "the rebound model receives real machine faults");
+
+        model.resetMachine();
+        views.setLoader(model.getLoader());
+        views.refresh();
+        assertTrue(configured != model.getLoader());
+        assertSame(panel, SwingTestSupport.find(views,
+                PageFaultPanel.class).get(0),
+                "rebinding reuses the panel and its model instance");
+        assertTrue(hasLabel(panel, "0 Fehler"),
+                "the new session starts with cleared live history");
+    }
+
+    private static boolean hasLabel(PageFaultPanel panel, String fragment) {
+        return SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText)
+                .anyMatch(text -> text != null && text.contains(fragment));
     }
 
     @Test
