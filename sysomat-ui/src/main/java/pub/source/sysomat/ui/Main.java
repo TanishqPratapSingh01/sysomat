@@ -10,6 +10,9 @@
  */
 package pub.source.sysomat.ui;
 
+import java.awt.Dimension;
+import java.awt.Toolkit;
+
 import javax.swing.SwingUtilities;
 
 /**
@@ -33,7 +36,10 @@ public final class Main {
         SwingUtilities.invokeLater(() -> {
             Themes.apply(model.getTheme());
             MainWindow window = new MainWindow(model);
-            window.setSize(900, 600);
+            Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+            int width = Math.max(960, Math.min(1600, screen.width - 80));
+            int height = Math.max(640, Math.min(1000, screen.height - 80));
+            window.setSize(width, height);
             window.setLocationRelativeTo(null);
             window.setVisible(true);
         });
