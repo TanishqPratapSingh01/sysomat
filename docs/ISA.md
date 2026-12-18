@@ -444,6 +444,11 @@ event. This distinction is intentional: after software clears P or A,
 a cached translation can remain effective until the explicit flush,
 and the next access after the flush performs a new page walk.
 
+Task T8.2 adds selectable FIFO, LRU and Clock eviction, per-address-space
+fault statistics and the Belady curve. Their exact semantics, including
+Clock's A-bit clears and TLB flushes, are specified in
+[`replacement.md`](replacement.md).
+
 For teaching, lookup failures can be injected: at chosen lookup
 ordinals or with a seeded probability, a lookup reports a miss even
 when a matching entry exists. The page walk still answers, so the

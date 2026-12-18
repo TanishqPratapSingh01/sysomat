@@ -14,16 +14,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import pub.source.sysomat.kernel.PageFaultHandler;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
 
 /**
- * Headless view model for the memory laboratory (task T8.1). One
- * refresh captures the process table, the selected process's two-level
+ * Headless view model for the memory laboratory (tasks T8.1 and T8.2).
+ * One refresh captures the process table, the selected process's two-level
  * page tree and the current TLB into immutable rows. The caller holds
  * the machine controller's read lock while refreshing, so painting and
  * editing never race a run batch.
@@ -119,11 +121,14 @@ public final class MemoryLabModel {
             selectedPid = selected == null ? 0 : selected.getPid();
         }
 
+        PageFaultHandler faultHandler = loader.getPageFaultHandler();
         List<ProcessRow> processRows = new ArrayList<>(processes.size());
         for (Process process : processes) {
+            int cr3 = process.getContext().getCr3();
             processRows.add(new ProcessRow(process.getPid(), process.getState(),
-                    process.getExitCode(), process.getFaultVector(),
-                    process.getContext().getCr3()));
+                    process.getExitCode(), process.getFaultVector(), cr3,
+                    faultHandler == null ? 0L
+                            : faultHandler.getPageFaultCount(cr3)));
         }
         int rootCr3 = selected == null ? 0 : selected.getContext().getCr3();
         List<EntryRow> entries = selected == null
@@ -143,7 +148,12 @@ public final class MemoryLabModel {
                 rootCr3, entries, tlbRows, tlb.getCurrentCr3(),
                 tlb.isCr3Loaded(), tlb.getCapacity(), tlb.getHitCount(),
                 tlb.getMissCount(), tlb.getFlushCount(),
-                tlb.getEvictionCount());
+                tlb.getEvictionCount(),
+                loader.getFramePool() == null ? 0
+                        : loader.getFramePool().getCapacity(),
+                faultHandler == null ? ReplacementStrategy.FIFO
+                        : faultHandler.getReplacementStrategy(),
+                faultHandler == null ? 0L : faultHandler.getPageFaultCount());
         refreshCount++;
     }
 
@@ -250,14 +260,16 @@ public final class MemoryLabModel {
         private final int exitCode;
         private final int faultVector;
         private final int cr3;
+        private final long pageFaults;
 
         private ProcessRow(int pid, ProcessState state, int exitCode,
-                int faultVector, int cr3) {
+                int faultVector, int cr3, long pageFaults) {
             this.pid = pid;
             this.state = state;
             this.exitCode = exitCode;
             this.faultVector = faultVector;
             this.cr3 = cr3;
+            this.pageFaults = pageFaults;
         }
 
         /** @return the process identifier */
@@ -285,6 +297,11 @@ public final class MemoryLabModel {
             return cr3;
         }
 
+        /** @return this address space's Java-handler vector-14 faults */
+        public long getPageFaults() {
+            return pageFaults;
+        }
+
         @Override
         public boolean equals(Object other) {
             if (!(other instanceof ProcessRow)) {
@@ -293,12 +310,14 @@ public final class MemoryLabModel {
             ProcessRow row = (ProcessRow) other;
             return pid == row.pid && state == row.state
                     && exitCode == row.exitCode
-                    && faultVector == row.faultVector && cr3 == row.cr3;
+                    && faultVector == row.faultVector && cr3 == row.cr3
+                    && pageFaults == row.pageFaults;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(pid, state, exitCode, faultVector, cr3);
+            return Objects.hash(pid, state, exitCode, faultVector, cr3,
+                    pageFaults);
         }
     }
 
@@ -470,12 +489,17 @@ public final class MemoryLabModel {
         private final long misses;
         private final long flushes;
         private final long evictions;
+        private final int frameCount;
+        private final ReplacementStrategy replacementStrategy;
+        private final long totalPageFaults;
 
         private Snapshot(List<ProcessRow> processes, int selectedPid,
                 int runningPid, int rootCr3, List<EntryRow> entries,
                 List<TlbRow> tlbEntries, int tlbCr3, boolean tlbCr3Loaded,
                 int tlbCapacity, long hits, long misses, long flushes,
-                long evictions) {
+                long evictions, int frameCount,
+                ReplacementStrategy replacementStrategy,
+                long totalPageFaults) {
             this.processes = List.copyOf(processes);
             this.selectedPid = selectedPid;
             this.runningPid = runningPid;
@@ -489,6 +513,9 @@ public final class MemoryLabModel {
             this.misses = misses;
             this.flushes = flushes;
             this.evictions = evictions;
+            this.frameCount = frameCount;
+            this.replacementStrategy = replacementStrategy;
+            this.totalPageFaults = totalPageFaults;
         }
 
         /** @return all process rows, oldest first */
@@ -580,9 +607,24 @@ public final class MemoryLabModel {
             return flushes;
         }
 
-        /** @return the number of FIFO evictions */
+        /** @return the number of TLB evictions */
         public long getEvictions() {
             return evictions;
+        }
+
+        /** @return the physical frame-pool capacity, 0 when disabled */
+        public int getFrameCount() {
+            return frameCount;
+        }
+
+        /** @return the active Java replacement strategy */
+        public ReplacementStrategy getReplacementStrategy() {
+            return replacementStrategy;
+        }
+
+        /** @return the global total of Java-handler vector-14 faults */
+        public long getTotalPageFaults() {
+            return totalPageFaults;
         }
     }
 }

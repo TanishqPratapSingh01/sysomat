@@ -51,6 +51,7 @@ class PageFaultHandlerVictimTest {
 
     private PhysicalMemory memory;
     private SwapDevice swap;
+    private Tlb tlb;
     private PageFaultHandler handler;
     private Registers registers;
     private TrapFrame frame;
@@ -79,7 +80,9 @@ class PageFaultHandlerVictimTest {
         assertEquals(SwapDevice.STATUS_OK, swap.pageOut(2, SRC));
 
         FramePool pool = new FramePool(0x7000, 2);
-        handler = new PageFaultHandler(memory, new Tlb(16), swap, pool);
+        tlb = new Tlb(16);
+        tlb.reload(PD);
+        handler = new PageFaultHandler(memory, tlb, swap, pool);
         handler.setClock(() -> clock++);
         handler.pinPage(0x400, 0x1000, userPage);
         handler.defineSwappedPage(DATA0_P, 0, userPage);

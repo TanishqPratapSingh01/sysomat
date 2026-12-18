@@ -40,10 +40,10 @@ import pub.source.sysomat.machine.cpu.Decoder;
 import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
- * The machine views of tasks T7.2, T7.3 and T8.1: a tabbed panel with
+ * The machine views of tasks T7.2, T7.3, T8.1 and T8.2: a tabbed panel with
  * the register and flags table, a virtualised hexdump, the disassembly
- * with the running instruction and breakpoints marked, the stack, and
- * the page-table/TLB memory laboratory.
+ * with the running instruction and breakpoints marked, the stack, the
+ * page-table/TLB memory laboratory, and the Belady experiment.
  *
  * <p>All machine reads and row formatting happen in {@link #refresh()},
  * which the main window calls under the controller's read lock. Swing
@@ -83,6 +83,8 @@ public final class MachineViews extends JPanel {
     private MemoryLabModel memoryLab;
     private MemoryLabPanel memoryPanel;
     private MemoryLabPanel.ActionHandler memoryLabActionHandler;
+    private final BeladyModel beladyModel = new BeladyModel();
+    private BeladyPanel beladyPanel;
 
     private JTabbedPane tabs;
     private JTable registerTable;
@@ -163,6 +165,8 @@ public final class MachineViews extends JPanel {
         memoryPanel = new MemoryLabPanel(model, memoryLab);
         memoryPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, memoryPanel);
+        beladyPanel = new BeladyPanel(model, beladyModel);
+        tabs.addTab(null, beladyPanel);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -267,7 +271,9 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(2, messages.get("view.tab.disassembly"));
         tabs.setTitleAt(3, messages.get("view.tab.stack"));
         tabs.setTitleAt(4, messages.get("view.tab.memory"));
+        tabs.setTitleAt(5, messages.get("view.tab.belady"));
         memoryPanel.applyTexts();
+        beladyPanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
         registerModel.headers[0] = messages.get("view.column.register");
         registerModel.headers[1] = messages.get("view.column.hex");

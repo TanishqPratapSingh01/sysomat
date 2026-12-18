@@ -12,24 +12,31 @@ package pub.source.sysomat.ui;
 
 import java.util.Locale;
 
+import pub.source.sysomat.kernel.ReplacementStrategy;
+
 /**
- * The memory laboratory's mutations (task T8.1), confined to the
- * machine controller's executor and write lock. Keeping this wiring in
- * a separate class lets the machine-integration tests exercise the
- * same actions as the Swing checkboxes and flush button.
+ * The memory laboratory's mutations (tasks T8.1 and T8.2). Edits are
+ * confined to the machine controller's executor and write lock; pool
+ * rebuilds pause it first. Keeping this wiring separate lets the
+ * machine-integration tests exercise the same actions as the Swing
+ * controls.
  */
 final class MemoryLabActions implements MemoryLabPanel.ActionHandler {
 
     private final MachineController controller;
+    private final AppModel app;
 
     /**
      * @param controller the execution controller, not {@code null}
+     * @param app        the application model, not {@code null}
      */
-    MemoryLabActions(MachineController controller) {
-        if (controller == null) {
-            throw new IllegalArgumentException("controller must not be null");
+    MemoryLabActions(MachineController controller, AppModel app) {
+        if (controller == null || app == null) {
+            throw new IllegalArgumentException(
+                    "controller and app must not be null");
         }
         this.controller = controller;
+        this.app = app;
     }
 
     @Override
@@ -46,5 +53,18 @@ final class MemoryLabActions implements MemoryLabPanel.ActionHandler {
     public void flushTlb() {
         controller.mutate("TLB flush", loader ->
                 loader.getMmu().getTlb().flush());
+    }
+
+    @Override
+    public void setReplacementStrategy(ReplacementStrategy strategy) {
+        controller.mutate("replacement " + strategy,
+                loader -> app.setReplacementStrategy(strategy));
+    }
+
+    @Override
+    public void configureFramePool(int frameCount,
+            ReplacementStrategy strategy) {
+        controller.pauseAndWait();
+        app.configureMemory(frameCount, strategy);
     }
 }

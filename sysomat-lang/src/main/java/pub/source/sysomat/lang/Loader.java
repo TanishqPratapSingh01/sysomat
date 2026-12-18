@@ -15,6 +15,7 @@ import pub.source.sysomat.kernel.Kernel;
 import pub.source.sysomat.kernel.PageFaultHandler;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessContext;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.cpu.Edu32Cpu;
 import pub.source.sysomat.machine.cpu.Registers;
@@ -27,8 +28,10 @@ import pub.source.sysomat.machine.devices.TimerDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.MmuBus;
 import pub.source.sysomat.scheduler.RoundRobinScheduler;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -141,6 +144,8 @@ public class Loader {
 
     private final FrameAllocator allocator =
             new FrameAllocator(FIRST_FRAME, PhysicalMemory.MAX_SIZE);
+    /** Programs in process order, retained for an explicit pool rebuild. */
+    private final List<Program> programs = new ArrayList<>();
     /** Machine-wide page tables: kernel direct map and MMIO pages. */
     private final Map<Integer, Integer> sharedTables = new HashMap<>();
     /** The directory the tables are being built for right now. */
@@ -292,6 +297,7 @@ public class Loader {
         }
         allocator.reset();
         sharedTables.clear();
+        programs.clear();
         kernel.reset();
         swapSlotCursor = 0;
         if (pageFaultHandler != null) {
@@ -364,6 +370,7 @@ public class Loader {
         context.setKsp(mapKernelStack());
 
         Process process = kernel.addProcess(context);
+        programs.add(program);
         buildingTables = null;
         buildingDirectory = -1;
         return process;
@@ -451,6 +458,51 @@ public class Loader {
         memory.writeWord(entry, handlerAddress);
         // Bit 0 present, bits 1 to 2 the DPL (AGENTS.md section 4.3).
         memory.writeWord(entry + 4, 1 | (dpl << 1));
+    }
+
+    /** @return whether retained programs are available for a pool rebuild */
+    public boolean hasRetainedPrograms() {
+        return !programs.isEmpty();
+    }
+
+    /**
+     * Rebuilds the loaded programs with a different physical frame-pool
+     * size (task T8.2). This is an explicit fresh start, not an in-place
+     * resize: page contents, process state and logical time start over.
+     * The caller preserves control settings such as breakpoints.
+     *
+     * @param frameCount the number of pool frames, at least 1
+     * @param strategy   the initial Java replacement strategy
+     * @return a newly loaded machine with the same programs in process order
+     * @throws IllegalStateException if this loader was restored from a
+     *         snapshot and therefore has no retained programs
+     */
+    public Loader rebuildWithFramePool(int frameCount,
+            ReplacementStrategy strategy) {
+        if (frameCount < 1) {
+            throw new IllegalArgumentException(
+                    "frame count must be positive: " + frameCount);
+        }
+        if (strategy == null) {
+            throw new IllegalArgumentException("strategy must not be null");
+        }
+        if (programs.isEmpty()) {
+            throw new IllegalStateException(
+                    "no retained programs; load a program before rebuilding");
+        }
+        if (frameCount > Integer.MAX_VALUE / Mmu.PAGE_SIZE) {
+            throw new IllegalArgumentException(
+                    "frame count too large: " + frameCount);
+        }
+        int poolBytes = frameCount * Mmu.PAGE_SIZE;
+        Loader rebuilt = new Loader(ramSize, swap.getSlotCount(),
+                kernel.getBootInfo().getMaxProcesses(), poolBytes);
+        rebuilt.load(programs.get(0));
+        for (int i = 1; i < programs.size(); i++) {
+            rebuilt.createProcess(programs.get(i));
+        }
+        rebuilt.pageFaultHandler.setReplacementStrategy(strategy);
+        return rebuilt;
     }
 
     // --- accessors ---------------------------------------------------
@@ -741,8 +793,8 @@ public class Loader {
             // The swapped leaf: P=0, bit 9 swapped, bits 31-12 the slot.
             mapSwappedPage(pageStart + page * Mmu.PAGE_SIZE, slot,
                     permissions);
-            pageFaultHandler.defineSwappedPage(virtualPage, slot,
-                    permissions);
+            pageFaultHandler.defineSwappedPage(buildingDirectory, virtualPage,
+                    slot, permissions);
         }
     }
 
@@ -752,7 +804,8 @@ public class Loader {
         int pageStart = segment.getVirtualAddress() & ~Mmu.OFFSET_MASK;
         int pages = segmentPages(segment);
         for (int page = 0; page < pages; page++) {
-            pageFaultHandler.pinPage((pageStart >>> 12) + page,
+            pageFaultHandler.pinPage(buildingDirectory,
+                    (pageStart >>> 12) + page,
                     frameBase + page * Mmu.PAGE_SIZE, permissions);
         }
     }
@@ -789,7 +842,7 @@ public class Loader {
             int virtual = STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE;
             mapPage(virtual, frameBase + page * Mmu.PAGE_SIZE, permissions);
             if (pageFaultHandler != null) {
-                pageFaultHandler.pinPage(virtual >>> 12,
+                pageFaultHandler.pinPage(buildingDirectory, virtual >>> 12,
                         frameBase + page * Mmu.PAGE_SIZE, permissions);
             }
         }

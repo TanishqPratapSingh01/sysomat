@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
  * builds and refreshes without a display; these tests guard the Swing
- * wiring — the five tabs, the bundle-driven titles and the
+ * wiring — the six tabs, the bundle-driven titles and the
  * refresh/rebind lifecycle — on any machine, with or without a screen.
  * The full window needs a display and is covered by the manual smoke
  * test instead.
@@ -49,9 +49,9 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the views build five tabs")
-    void buildsFiveTabs() {
-        assertEquals(5, tabsOf(germanViews()).getTabCount());
+    @DisplayName("the views build six tabs")
+    void buildsSixTabs() {
+        assertEquals(6, tabsOf(germanViews()).getTabCount());
     }
 
     @Test
@@ -65,7 +65,8 @@ class MachineViewsTest {
                 () -> assertEquals("Hexdump", tabs.getTitleAt(1)),
                 () -> assertEquals("Disassembly", tabs.getTitleAt(2)),
                 () -> assertEquals("Stack", tabs.getTitleAt(3)),
-                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(4)));
+                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(4)),
+                () -> assertEquals("Belady", tabs.getTitleAt(5)));
     }
 
     @Test

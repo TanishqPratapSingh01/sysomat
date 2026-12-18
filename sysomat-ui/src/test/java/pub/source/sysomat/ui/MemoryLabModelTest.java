@@ -19,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.CpuState;
@@ -184,6 +186,37 @@ class MemoryLabModelTest {
         model.refresh();
         assertEquals(third.getPid(), model.getSnapshot().getSelectedPid(),
                 "an explicit selection releases the fault pin");
+    }
+
+    @Test
+    @DisplayName("the snapshot maps global and per-process fault statistics")
+    void snapshotContainsReplacementStatistics() throws Exception {
+        Loader loader = new Loader(2 * 1024 * 1024, 1024,
+                BootInfo.DEFAULT_MAX_PROCESSES, 2 * Mmu.PAGE_SIZE);
+        loader.load(new Assembler().assemble(TestMachines.SAMPLE));
+        Process second = loader.createProcess(
+                new Assembler().assemble(TestMachines.SAMPLE));
+        for (int i = 0; i < 5; i++) {
+            loader.getCpu().step();
+        }
+        loader.getKernel().switchTo(second);
+        for (int i = 0; i < 5; i++) {
+            loader.getCpu().step();
+        }
+        loader.getPageFaultHandler().setReplacementStrategy(
+                ReplacementStrategy.CLOCK);
+        MemoryLabModel model = new MemoryLabModel(loader);
+
+        MemoryLabModel.Snapshot snapshot = model.getSnapshot();
+        assertEquals(2, snapshot.getFrameCount());
+        assertEquals(ReplacementStrategy.CLOCK,
+                snapshot.getReplacementStrategy());
+        assertEquals(2, snapshot.getTotalPageFaults());
+        assertEquals(2, snapshot.getProcesses().size());
+        for (MemoryLabModel.ProcessRow process : snapshot.getProcesses()) {
+            assertEquals(1, process.getPageFaults(),
+                    "PID " + process.getPid() + " has its own fault count");
+        }
     }
 
     @Test

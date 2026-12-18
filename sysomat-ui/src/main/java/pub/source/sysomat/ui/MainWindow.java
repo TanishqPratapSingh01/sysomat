@@ -34,8 +34,9 @@ import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * The main window (tasks T7.1 to T8.1): menu bar, execution controls,
- * machine views including the memory laboratory, filterable event list
+ * The main window (tasks T7.1 to T8.2): menu bar, execution controls,
+ * machine views including memory laboratory and Belady experiment,
+ * filterable event list
  * and status bar. Every visible
  * string comes from {@link Messages} (AGENTS.md section 2.2); switching
  * the language in the View menu re-reads all texts at runtime.
@@ -173,7 +174,7 @@ public class MainWindow extends JFrame {
         machineViews = new MachineViews(model);
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
         machineViews.setMemoryLabActionHandler(
-                new MemoryLabActions(controller));
+                new MemoryLabActions(controller, model));
         eventPanel = new EventPanel(model, controller.getEventModel());
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,

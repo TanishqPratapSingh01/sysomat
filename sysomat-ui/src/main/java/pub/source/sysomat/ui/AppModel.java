@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.ui;
 
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.AssemblerException;
 import pub.source.sysomat.lang.Loader;
@@ -69,6 +70,9 @@ public class AppModel {
     private Theme theme;
     private Loader loader;
     private byte[] initialMachine;
+    private volatile Integer framePoolFrames;
+    private volatile ReplacementStrategy replacementStrategy =
+            ReplacementStrategy.FIFO;
 
     /**
      * Creates a model with the JVM default language, a light theme and
@@ -104,7 +108,14 @@ public class AppModel {
         this.messages = Messages.forLocale(locale);
         this.theme = theme == null ? Theme.LIGHT : theme;
         this.loader = loader == null ? createDefaultLoader() : loader;
-        this.initialMachine = MachineSnapshot.save(this.loader);
+        if (this.loader.getFramePool() != null) {
+            framePoolFrames = this.loader.getFramePool().getCapacity();
+            replacementStrategy = this.loader.getPageFaultHandler()
+                    .getReplacementStrategy();
+            initialMachine = null;
+        } else {
+            initialMachine = MachineSnapshot.save(this.loader);
+        }
     }
 
     /**
@@ -190,12 +201,67 @@ public class AppModel {
         return loader;
     }
 
+    /** @return whether the current machine can be rebuilt with a new pool */
+    public boolean canConfigureMemory() {
+        return loader.hasRetainedPrograms();
+    }
+
+    /** @return the configured pool frames, 0 when pooling is disabled */
+    public int getFramePoolFrames() {
+        return framePoolFrames == null ? 0 : framePoolFrames;
+    }
+
+    /** @return the selected Java replacement strategy */
+    public ReplacementStrategy getReplacementStrategy() {
+        return replacementStrategy;
+    }
+
+    /**
+     * Changes the Java strategy without rebuilding the machine. The
+     * caller serializes this through the controller; without a pool the
+     * selection is retained for the next explicit pool configuration.
+     *
+     * @param strategy the new strategy, not {@code null}
+     */
+    public void setReplacementStrategy(ReplacementStrategy strategy) {
+        if (strategy == null) {
+            throw new IllegalArgumentException("strategy must not be null");
+        }
+        replacementStrategy = strategy;
+        if (loader.getPageFaultHandler() != null) {
+            loader.getPageFaultHandler().setReplacementStrategy(strategy);
+        }
+    }
+
+    /**
+     * Rebuilds the retained programs with a new pool size (task T8.2).
+     * Language, theme and breakpoints survive; machine state starts over.
+     * Fires {@link #PROP_SESSION}.
+     *
+     * @param frameCount the new pool capacity, at least 1
+     * @param strategy   the initial replacement strategy
+     */
+    public void configureMemory(int frameCount,
+            ReplacementStrategy strategy) {
+        Loader previous = loader;
+        List<Integer> breakpoints = previous.getCpu().getBreakpoints();
+        Loader rebuilt = previous.rebuildWithFramePool(frameCount, strategy);
+        rebuilt.getCpu().restoreBreakpoints(breakpoints);
+        loader = rebuilt;
+        framePoolFrames = frameCount;
+        replacementStrategy = strategy;
+        initialMachine = null;
+        support.firePropertyChange(PROP_SESSION, previous, rebuilt);
+    }
+
     /**
      * Starts a new session with a fresh machine. Fires
      * {@link #PROP_SESSION}.
      */
     public void newSession() {
         Loader previous = this.loader;
+        framePoolFrames = null;
+        replacementStrategy = ReplacementStrategy.FIFO;
         this.loader = createDefaultLoader();
         this.initialMachine = MachineSnapshot.save(this.loader);
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
@@ -211,7 +277,10 @@ public class AppModel {
     public void resetMachine() {
         Loader previous = this.loader;
         List<Integer> breakpoints = previous.getCpu().getBreakpoints();
-        this.loader = MachineSnapshot.restore(initialMachine);
+        this.loader = framePoolFrames == null
+                ? MachineSnapshot.restore(initialMachine)
+                : previous.rebuildWithFramePool(framePoolFrames,
+                        replacementStrategy);
         this.loader.getCpu().restoreBreakpoints(breakpoints);
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
@@ -244,6 +313,8 @@ public class AppModel {
 
         this.loader = MachineSnapshot.restore(restored.getSnapshot());
         this.initialMachine = restored.getSnapshot().clone();
+        framePoolFrames = null;
+        replacementStrategy = ReplacementStrategy.FIFO;
         this.theme = restored.getTheme();
         this.messages = Messages.forLocale(restored.getLocale());
 

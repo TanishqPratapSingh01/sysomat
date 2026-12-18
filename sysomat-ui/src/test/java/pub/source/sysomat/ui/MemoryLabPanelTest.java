@@ -29,7 +29,9 @@ import javax.swing.tree.TreePath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.lang.MachineSnapshot;
 import pub.source.sysomat.machine.mmu.Mmu;
 
 /** Headless Swing wiring tests for {@link MemoryLabPanel}. */
@@ -74,6 +76,24 @@ class MemoryLabPanelTest {
         long refreshes = panel.getRefreshCount();
         panel.refresh();
         assertEquals(refreshes + 1, panel.getRefreshCount());
+    }
+
+    @Test
+    @DisplayName("pool apply is disabled when no programs are retained")
+    void poolApplyRequiresRetainedPrograms() {
+        Loader restored = MachineSnapshot.restore(
+                MachineSnapshot.save(TestMachines.sampleLoader()));
+        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, restored);
+        MemoryLabPanel panel = new MemoryLabPanel(app,
+                new MemoryLabModel(restored));
+        panel.setActionHandler(new RecordingHandler());
+
+        JButton apply = SwingTestSupport.find(panel, JButton.class).stream()
+                .filter(button -> "Übernehmen/Reset".equals(button.getText()))
+                .findFirst().orElseThrow();
+        assertFalse(apply.isEnabled());
+        assertEquals(app.getMessages().get("memory.frames.unavailable.tip"),
+                apply.getToolTipText());
     }
 
     @Test
@@ -146,6 +166,17 @@ class MemoryLabPanelTest {
         @Override
         public void flushTlb() {
             flushes++;
+        }
+
+        @Override
+        public void setReplacementStrategy(ReplacementStrategy strategy) {
+            // Not needed in this wiring test.
+        }
+
+        @Override
+        public void configureFramePool(int frameCount,
+                ReplacementStrategy strategy) {
+            // Not needed in this wiring test.
         }
     }
 }

@@ -23,7 +23,11 @@ import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.kernel.BootInfo;
+import pub.source.sysomat.kernel.ReplacementStrategy;
+import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.machine.mmu.Mmu;
 
 /**
  * Tests for {@link AppModel}, the headless view model of the main
@@ -169,6 +173,42 @@ class AppModelTest {
                 model.getLoader().getCpu().getBreakpoints(),
                 "reset preserves the user's breakpoints");
         assertEquals(List.of(AppModel.PROP_SESSION), events);
+    }
+
+    @Test
+    @DisplayName("memory configuration rebuilds and reset preserves the configuration")
+    void memoryConfigurationSurvivesReset() throws Exception {
+        Loader loader = new Loader(2 * 1024 * 1024, 1024,
+                BootInfo.DEFAULT_MAX_PROCESSES, 2 * Mmu.PAGE_SIZE);
+        loader.load(new Assembler().assemble(AppModel.SAMPLE_SOURCE));
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
+        List<String> events = recordEvents(model);
+
+        model.configureMemory(3, ReplacementStrategy.LRU);
+
+        assertEquals(3, model.getFramePoolFrames());
+        assertEquals(3, model.getLoader().getFramePool().getCapacity());
+        assertEquals(ReplacementStrategy.LRU, model.getReplacementStrategy());
+        assertEquals(List.of(Loader.TEXT_VA + 16),
+                model.getLoader().getCpu().getBreakpoints());
+        assertEquals(List.of(AppModel.PROP_SESSION), events);
+
+        model.getLoader().getCpu().step();
+        model.resetMachine();
+        assertEquals(0, model.getLoader().getCpu().getLogicalTime());
+        assertEquals(3, model.getLoader().getFramePool().getCapacity());
+        assertEquals(ReplacementStrategy.LRU,
+                model.getLoader().getPageFaultHandler().getReplacementStrategy());
+        assertEquals(List.of(Loader.TEXT_VA + 16),
+                model.getLoader().getCpu().getBreakpoints());
+
+        model.setReplacementStrategy(ReplacementStrategy.CLOCK);
+        assertEquals(ReplacementStrategy.CLOCK,
+                model.getLoader().getPageFaultHandler().getReplacementStrategy());
+        model.newSession();
+        assertEquals(0, model.getFramePoolFrames());
+        assertEquals(ReplacementStrategy.FIFO, model.getReplacementStrategy());
     }
 
     @Test

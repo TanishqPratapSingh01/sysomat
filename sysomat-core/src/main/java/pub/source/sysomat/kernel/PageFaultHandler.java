@@ -10,6 +10,15 @@
  */
 package pub.source.sysomat.kernel;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongSupplier;
+
 import pub.source.sysomat.machine.MemoryBus;
 import pub.source.sysomat.machine.MemoryRangeException;
 import pub.source.sysomat.machine.cpu.InterruptHandler;
@@ -18,77 +27,74 @@ import pub.source.sysomat.machine.cpu.TrapFrame;
 import pub.source.sysomat.machine.devices.SwapDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.LongSupplier;
 
 /**
- * The Java page-fault handler of task T3.3 (AGENTS.md sections 3.3 and
- * 4.4): the default strategy for vector 14 while no guest handler is
- * registered. It is registered like any Java handler with
- * {@code registerInterruptHandler(14, dpl, handler)}; the machine
- * builds the same trap frame for it and retries the faulting
- * instruction after it returns.
+ * The Java page-fault handler (AGENTS.md sections 3.3 and 4.4). It
+ * loads swapped pages through the shared {@link FramePool}, evicts a
+ * loaded non-pinned page when the pool is full and retries the faulting
+ * instruction after the trap returns.
  *
- * <p>The handler serves faults on pages that start in the swap: it
- * takes a frame from the {@link FramePool}, evicts a loaded non-pinned
- * page when the pool is empty (swapping it out first when its dirty
- * bit is set), loads the faulting page in through the {@link SwapDevice}
- * and rewrites its leaf entry. The machine then repeats the
- * instruction, which now translates.</p>
+ * <p>Pages are registered per address space ({@code cr3}, virtual page
+ * number), while the physical pool and its eviction order are global.
+ * The original single-argument registration and inspection methods
+ * remain as compatibility helpers for one address space; new code uses
+ * the overloads with an explicit {@code cr3}.</p>
  *
- * <p>Eviction order is the handler's own FIFO order (oldest loaded
- * page) unless a {@link VictimSelector} is set (task T6.6): the
- * selector sees the candidates with their {@code loaded_at} and
- * {@code last_access} times and picks one; a failure falls back to the
- * FIFO order and keeps the reason for the kernel's event report. The
- * handler observes TLB hits to keep the access times current; it is
- * registered as a {@link Tlb.TlbListener} like the loader does.</p>
+ * <p>The default eviction strategy is FIFO, preserving the original
+ * load order. {@link ReplacementStrategy#LRU} uses the simulator's
+ * logical {@code last_access} knowledge, updated on TLB hits and
+ * misses. {@link ReplacementStrategy#CLOCK} scans physical pool frames
+ * from frame index 0: it clears A=1 bits and flushes the TLB on every
+ * clear, then evicts the first A=0 frame. Newly loaded pages have A=1.
+ * A guest {@link VictimSelector} still takes precedence over these
+ * Java strategies; a failed guest selection falls back to FIFO.</p>
  *
- * <p>Pinned pages (code and stack by default) live in fixed frames
- * outside the pool and are never evicted. After an eviction the TLB is
- * flushed explicitly: the evicted page's cached translation is stale,
- * and guest code has no invalidation instruction (AGENTS.md section
- * 4.4, {@code docs/ISA.md} section 7.2.1).</p>
- *
- * <p>Faults the handler cannot serve raise an
- * {@link UnservedPageFaultException} with the typed cause; the machine
- * restores the interrupted context before the exception leaves the
- * step. The handler is kernel code: it trusts its configuration and
- * reports configuration mistakes as {@link IllegalStateException}.</p>
+ * <p>Pinned pages live outside the pool and are never evicted. Faults
+ * the handler cannot serve raise {@link UnservedPageFaultException}.
+ * Total and served counters cover faults delivered to this Java handler
+ * (a guest IDT handler bypasses them) and are available globally and per
+ * cr3; the UI maps cr3 values to process identifiers. TLB listeners
+ * record times only for a current-cr3 registration or the documented
+ * legacy single-space key, never for a wild access to another address
+ * space.</p>
  */
 public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     /** The exception vector the handler serves. */
     public static final int PAGE_FAULT_VECTOR = 14;
 
+    private static final int LEGACY_CR3 = 0;
+
     private final MemoryBus ram;
     private final Tlb tlb;
     private final SwapDevice swap;
     private final FramePool pool;
-    private final Map<Integer, PageInfo> pages = new HashMap<>();
-    private final ArrayDeque<Integer> loadedOrder = new ArrayDeque<>();
-    private final Map<Integer, Long> loadTimes = new HashMap<>();
-    private final Map<Integer, Long> accessTimes = new HashMap<>();
+    private final Map<PageKey, PageInfo> pages = new HashMap<>();
+    private final ArrayDeque<PageKey> loadedOrder = new ArrayDeque<>();
+    private final Map<PageKey, Long> loadTimes = new HashMap<>();
+    private final Map<PageKey, Long> accessTimes = new HashMap<>();
+    private final Map<Integer, PageKey> frameOwners = new HashMap<>();
+    private final Map<Integer, Long> faultCounts = new HashMap<>();
+    private final Map<Integer, Long> servedFaultCounts = new HashMap<>();
     private UnservedPageFaultException lastUnserved;
     private VictimSelector victimSelector;
+    private ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
     private LongSupplier clock = () -> 0L;
+    private long totalFaults;
     private long servedFaults;
     private long evictions;
+    private int clockHand;
     private String lastVictimFallback;
 
     /**
-     * @param ram  the RAM bus for page tables and page copies; never
-     *             {@code null}
-     * @param tlb  the TLB to flush after an eviction; never {@code null}
+     * @param ram  the RAM bus for page tables and page copies; never null
+     * @param tlb  the TLB to flush after eviction or an A-bit clear
      * @param swap the swap device; never {@code null}
      * @param pool the frame pool; never {@code null}
      * @throws IllegalArgumentException if an argument is {@code null}
      */
-    public PageFaultHandler(MemoryBus ram, Tlb tlb, SwapDevice swap, FramePool pool) {
+    public PageFaultHandler(MemoryBus ram, Tlb tlb, SwapDevice swap,
+            FramePool pool) {
         if (ram == null || tlb == null || swap == null || pool == null) {
             throw new IllegalArgumentException("no argument may be null");
         }
@@ -99,38 +105,43 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Registers a page that is loaded and pinned: it lives in a fixed
-     * frame outside the pool, is never evicted and does not count
-     * towards the pool (code and stack by default).
+     * Registers a pinned page in one address space.
      *
-     * @param virtualPage the virtual page number (address &gt;&gt;&gt; 12)
+     * @param cr3         the page-directory base
+     * @param virtualPage the virtual page number
      * @param frame       the physical frame, page aligned
      * @param permissions the leaf permission bits to keep, R/W and U/S
-     * @throws IllegalArgumentException if the frame is not page aligned
      */
-    public void pinPage(int virtualPage, int frame, int permissions) {
+    public void pinPage(int cr3, int virtualPage, int frame, int permissions) {
         if ((frame & 0xFFF) != 0) {
-            throw new IllegalArgumentException("frame must be page aligned: " + frame);
+            throw new IllegalArgumentException(
+                    "frame must be page aligned: " + frame);
         }
         PageInfo info = new PageInfo();
         info.frame = frame;
         info.pinned = true;
         info.permissions = permissions;
-        pages.put(virtualPage, info);
+        pages.put(new PageKey(cr3, virtualPage), info);
     }
 
     /**
-     * Registers a page that starts in the swap. The page tables must
-     * already hold its leaf entry with the swapped bit and the slot
-     * (AGENTS.md section 4.4).
+     * Single-address-space compatibility form of
+     * {@link #pinPage(int, int, int, int)}.
+     */
+    public void pinPage(int virtualPage, int frame, int permissions) {
+        pinPage(LEGACY_CR3, virtualPage, frame, permissions);
+    }
+
+    /**
+     * Registers a page that starts in the swap of one address space.
      *
+     * @param cr3         the page-directory base
      * @param virtualPage the virtual page number
      * @param swapSlot    the swap slot holding the page's content
-     * @param permissions the leaf permission bits to install when the
-     *            page is loaded, R/W and U/S
-     * @throws IllegalArgumentException if the slot is out of range
+     * @param permissions the leaf permission bits to install, R/W and U/S
      */
-    public void defineSwappedPage(int virtualPage, int swapSlot, int permissions) {
+    public void defineSwappedPage(int cr3, int virtualPage, int swapSlot,
+            int permissions) {
         if (swapSlot < 0 || swapSlot >= swap.getSlotCount()) {
             throw new IllegalArgumentException(
                     "swap slot out of range: " + swapSlot);
@@ -139,31 +150,58 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         info.frame = -1;
         info.swapSlot = swapSlot;
         info.permissions = permissions;
-        pages.put(virtualPage, info);
+        pages.put(new PageKey(cr3, virtualPage), info);
     }
 
     /**
-     * Sets the victim selector (task T6.6): when the pool is full, the
-     * handler offers its eviction candidates to the selector instead of
-     * taking the oldest one itself. A selector that fails or returns an
-     * invalid index falls back to the FIFO order, and the reason is
-     * kept for {@link #takeLastVictimFallback()}.
-     *
-     * @param victimSelector the selector, or {@code null} for the
-     *        handler's own FIFO order
+     * Single-address-space compatibility form of
+     * {@link #defineSwappedPage(int, int, int, int)}.
      */
-    public void setVictimSelector(VictimSelector victimSelector) {
-        this.victimSelector = victimSelector;
+    public void defineSwappedPage(int virtualPage, int swapSlot,
+            int permissions) {
+        defineSwappedPage(LEGACY_CR3, virtualPage, swapSlot, permissions);
     }
 
     /**
-     * Sets the logical-time source the handler records {@code loaded_at}
-     * and {@code last_access} candidates with (task T6.6). The machine
-     * supplies it; without one the times stay 0 and the arrays only
-     * carry order information.
+     * Sets the guest victim selector. A non-null selector takes
+     * precedence over the Java replacement strategy.
+     *
+     * @param selector the selector, or {@code null} for the Java strategy
+     */
+    public void setVictimSelector(VictimSelector selector) {
+        victimSelector = selector;
+    }
+
+    /**
+     * Selects FIFO, LRU or Clock for Java eviction. Changing the
+     * strategy resets the Clock hand to physical pool frame 0.
+     *
+     * @param strategy the new strategy, not {@code null}
+     */
+    public void setReplacementStrategy(ReplacementStrategy strategy) {
+        if (strategy == null) {
+            throw new IllegalArgumentException("strategy must not be null");
+        }
+        if (replacementStrategy != strategy) {
+            clockHand = 0;
+        }
+        replacementStrategy = strategy;
+    }
+
+    /** @return the selected Java replacement strategy */
+    public ReplacementStrategy getReplacementStrategy() {
+        return replacementStrategy;
+    }
+
+    /** @return the next physical pool frame index inspected by Clock */
+    public int getClockHand() {
+        return clockHand;
+    }
+
+    /**
+     * Sets the logical-time source for load and access times.
      *
      * @param clock the logical time, not {@code null}
-     * @throws IllegalArgumentException if the clock is {@code null}
      */
     public void setClock(LongSupplier clock) {
         if (clock == null) {
@@ -172,23 +210,64 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         this.clock = clock;
     }
 
-    /**
-     * Observes the TLB: a hit on a loaded, non-pinned page records the
-     * access time of that page, the {@code last_access} knowledge a
-     * guest LRU policy needs (task T6.6). Real hardware provides no
-     * such time; see {@code docs/upcalls.md}.
-     */
+    /** Records an observed access on both TLB hits and misses. */
     @Override
     public void onTlbHit(int virtualPage) {
-        PageInfo info = pages.get(virtualPage);
-        if (info != null && !info.pinned && info.frame >= 0) {
-            accessTimes.put(virtualPage, clock.getAsLong());
+        recordAccess(virtualPage);
+    }
+
+    /** Records an observed access on both TLB hits and misses. */
+    @Override
+    public void onTlbMiss(int virtualPage) {
+        recordAccess(virtualPage);
+    }
+
+    private void recordAccess(int virtualPage) {
+        PageKey key = findPage(tlb.getCurrentCr3(), virtualPage);
+        if (key == null) {
+            // A listener must never attribute another address space's
+            // page to the current one or throw into the CPU. Unknown and
+            // wild accesses are left for the subsequent page walk/#PF.
+            return;
         }
+        PageInfo info = pages.get(key);
+        if (info != null && !info.pinned && info.frame >= 0) {
+            accessTimes.put(key, clock.getAsLong());
+        }
+    }
+
+    /**
+     * @return vector-14 faults delivered to this Java handler, served or
+     *         not; guest IDT handlers bypass this counter
+     */
+    public long getPageFaultCount() {
+        return totalFaults;
+    }
+
+    /**
+     * @param cr3 the address space
+     * @return its vector-14 faults delivered to this Java handler
+     */
+    public long getPageFaultCount(int cr3) {
+        return faultCounts.getOrDefault(cr3, 0L);
+    }
+
+    /** @return an immutable snapshot of total faults by cr3 */
+    public Map<Integer, Long> getPageFaultCounts() {
+        return Collections.unmodifiableMap(new HashMap<>(faultCounts));
     }
 
     /** @return the number of page faults the handler served */
     public long getServedFaultCount() {
         return servedFaults;
+    }
+
+    /**
+     * @param cr3 the address space
+     * @return its served fault count
+     */
+    public long getServedFaultCount(int cr3) {
+        return servedFaultCounts.getOrDefault(cr3, 0L);
     }
 
     /** @return the number of pages the handler evicted */
@@ -197,10 +276,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * @return the victim-selection fallback of the last fault — why the
-     *         selector did not decide and the handler took its FIFO
-     *         order — or {@code null} when the last fault had no
-     *         fallback; reading clears the value
+     * @return the last guest-selector fallback reason; reading clears it
      */
     public String takeLastVictimFallback() {
         String reason = lastVictimFallback;
@@ -208,18 +284,19 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return reason;
     }
 
-    /**
-     * Clears the page registrations and the counters (task T6.6): the
-     * loader calls this when the machine is rebuilt, so the handler
-     * starts with the fresh mappings.
-     */
+    /** Clears registrations, frame owners, statistics and the Clock hand. */
     public void reset() {
         pages.clear();
         loadedOrder.clear();
         loadTimes.clear();
         accessTimes.clear();
+        frameOwners.clear();
+        faultCounts.clear();
+        servedFaultCounts.clear();
+        totalFaults = 0;
         servedFaults = 0;
         evictions = 0;
+        clockHand = 0;
         lastUnserved = null;
         lastVictimFallback = null;
     }
@@ -231,58 +308,102 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                     "page fault handler serves vector " + PAGE_FAULT_VECTOR
                             + ", not " + vector);
         }
+        int cr3 = registers.getCr3();
+        totalFaults++;
+        faultCounts.merge(cr3, 1L, Long::sum);
         int errorCode = frame.getErrorCode();
         int faultAddress = registers.getCr2();
         int virtualPage = faultAddress >>> 12;
-        PageInfo info = pages.get(virtualPage);
+        PageKey key = new PageKey(cr3, virtualPage);
+        PageInfo info = pages.get(key);
+        if (info == null && cr3 != LEGACY_CR3) {
+            PageKey legacy = new PageKey(LEGACY_CR3, virtualPage);
+            info = pages.get(legacy);
+            if (info != null) {
+                migrateLegacyKey(legacy, key);
+            }
+        }
         if (info == null) {
             unserved(UnservedPageFaultException.Cause.PAGE_NOT_KNOWN,
                     faultAddress, errorCode);
             return;
         }
         if (info.pinned || info.frame >= 0) {
-            // The page tables lost a mapping the handler knows about.
             unserved(UnservedPageFaultException.Cause.STATE_INCONSISTENT,
                     faultAddress, errorCode);
             return;
         }
-        serve(info, virtualPage, faultAddress, errorCode, registers);
+        serve(key, info, faultAddress, errorCode);
     }
 
-    /**
-     * @return the last fault the handler could not serve, or
-     *         {@code null} when every fault was served
-     */
+    private void migrateLegacyKey(PageKey legacy, PageKey exact) {
+        PageInfo info = pages.remove(legacy);
+        pages.put(exact, info);
+        if (loadedOrder.remove(legacy)) {
+            loadedOrder.addLast(exact);
+        }
+        Long loadedAt = loadTimes.remove(legacy);
+        if (loadedAt != null) {
+            loadTimes.put(exact, loadedAt);
+        }
+        Long accessedAt = accessTimes.remove(legacy);
+        if (accessedAt != null) {
+            accessTimes.put(exact, accessedAt);
+        }
+        int frame = info.frame;
+        if (frame >= 0 && legacy.equals(frameOwners.get(frame))) {
+            frameOwners.put(frame, exact);
+        }
+    }
+
+    /** @return the last fault the handler could not serve, or null */
     public UnservedPageFaultException getLastUnservedFault() {
         return lastUnserved;
     }
 
     /**
+     * @param cr3         the page-directory base
      * @param virtualPage the virtual page number
-     * @return the frame the page is loaded into, or {@code -1} while
-     *         it is in the swap; {@code -2} when the page is unknown
+     * @return the frame, -1 while swapped, -2 when unknown
      */
-    public int getFrameOf(int virtualPage) {
-        PageInfo info = pages.get(virtualPage);
+    public int getFrameOf(int cr3, int virtualPage) {
+        PageKey key = findPage(cr3, virtualPage);
+        PageInfo info = key == null ? null : pages.get(key);
         return info == null ? -2 : info.frame;
     }
 
     /**
+     * Single-address-space compatibility form of
+     * {@link #getFrameOf(int, int)}; ambiguous multiple address spaces
+     * are rejected instead of returning a random process's frame.
+     */
+    public int getFrameOf(int virtualPage) {
+        PageKey key = findUniqueKey(virtualPage);
+        PageInfo info = key == null ? null : pages.get(key);
+        return info == null ? -2 : info.frame;
+    }
+
+    /**
+     * @param cr3         the address space
      * @param virtualPage the virtual page number
      * @return whether the page is loaded into a frame
      */
-    public boolean isLoaded(int virtualPage) {
-        PageInfo info = pages.get(virtualPage);
-        return info != null && info.frame >= 0;
+    public boolean isLoaded(int cr3, int virtualPage) {
+        return getFrameOf(cr3, virtualPage) >= 0;
     }
 
-    private void serve(PageInfo info, int virtualPage, int faultAddress,
-            int errorCode, Registers registers) {
-        int cr3 = registers.getCr3();
+    /** Single-address-space compatibility form of {@link #isLoaded(int, int)}. */
+    public boolean isLoaded(int virtualPage) {
+        return getFrameOf(virtualPage) >= 0;
+    }
+
+    private void serve(PageKey key, PageInfo info, int faultAddress,
+            int errorCode) {
+        int virtualPage = key.virtualPage;
         int leafAddress;
         int leaf;
         try {
-            int directory = ram.readWord(directoryAddress(cr3, virtualPage));
+            int directory = ram.readWord(directoryAddress(key.cr3, virtualPage));
             if ((directory & Mmu.ENTRY_PRESENT) == 0) {
                 unserved(UnservedPageFaultException.Cause.DIRECTORY_NOT_PRESENT,
                         faultAddress, errorCode);
@@ -307,10 +428,12 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             return;
         }
         int slot = (leaf >>> 12) & 0xFFFFF;
-        int targetFrame = pool.acquire();
+        int targetFrame = replacementStrategy == ReplacementStrategy.CLOCK
+                && victimSelector == null ? pool.acquireLowest() : pool.acquire();
         boolean evicted = false;
         if (targetFrame < 0) {
-            targetFrame = evict(cr3);
+            targetFrame = replacementStrategy == ReplacementStrategy.CLOCK
+                    && victimSelector == null ? evictClock() : evict();
             if (targetFrame < 0) {
                 unserved(UnservedPageFaultException.Cause.NO_FREE_FRAMES,
                         faultAddress, errorCode);
@@ -328,60 +451,76 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 | (info.permissions & (Mmu.ENTRY_RW | Mmu.ENTRY_US));
         ram.writeWord(leafAddress, newLeaf);
         info.frame = targetFrame;
-        loadedOrder.addLast(virtualPage);
-        loadTimes.put(virtualPage, clock.getAsLong());
-        accessTimes.put(virtualPage, clock.getAsLong());
+        frameOwners.put(targetFrame, key);
+        loadedOrder.addLast(key);
+        long now = clock.getAsLong();
+        loadTimes.put(key, now);
+        accessTimes.put(key, now);
         servedFaults++;
+        servedFaultCounts.merge(key.cr3, 1L, Long::sum);
         if (evicted) {
-            // The evicted page's cached translation is stale.
             tlb.flush();
         }
     }
 
-    /**
-     * Frees one frame for the pool: the eviction candidates are the
-     * loaded, non-pinned pages in load order. Without a victim selector
-     * the handler takes the oldest candidate (FIFO); with one, the
-     * selector chooses — a failure or an invalid index falls back to
-     * the FIFO order and keeps the reason for the event report (task
-     * T6.6, AGENTS.md section 3.3).
-     *
-     * @return the freed frame, or {@code -1} when nothing is evictable
-     */
-    private int evict(int cr3) {
-        List<Integer> candidates = collectCandidates();
+    /** Evicts through FIFO, LRU or the guest selector. */
+    private int evict() {
+        List<PageKey> candidates = collectCandidates();
         if (candidates.isEmpty()) {
             return -1;
         }
-        int chosen = selectVictim(cr3, candidates);
-        // The chosen page may have lost its mapping since the candidate
-        // scan (guest code may corrupt memory, AGENTS.md section 3.3);
-        // then the next candidate in load order takes its place, like
-        // the FIFO order did before the selector existed.
+        int chosen = selectVictim(candidates);
         for (int i = chosen; i < candidates.size(); i++) {
-            int victimPage = candidates.get(i);
-            loadedOrder.remove((Object) victimPage);
-            int freed = evictPage(cr3, victimPage);
+            PageKey victim = candidates.get(i);
+            loadedOrder.remove(victim);
+            int freed = evictPage(victim);
             if (freed >= 0) {
-                // evictPage released the frame to the pool. The pool
-                // was empty before the eviction — this is the only
-                // path that releases a frame — so the released frame
-                // is the only free one; take it back so the pool's
-                // bookkeeping matches the use, or the next acquire
-                // would hand the frame out a second time.
                 return pool.acquire();
             }
         }
         return -1;
     }
 
-    /**
-     * The index the victim selector chose; without a selector, or when
-     * the selector failed, the oldest candidate (index 0) — a failure
-     * keeps its reason for {@link #takeLastVictimFallback()}.
-     */
-    private int selectVictim(int cr3, List<Integer> candidates) {
+    /** Standard Clock scan over physical pool frame indices. */
+    private int evictClock() {
+        int capacity = pool.getCapacity();
+        for (int inspected = 0; inspected < capacity * 2; inspected++) {
+            int frame = pool.getFrameAddress(clockHand);
+            clockHand = (clockHand + 1) % capacity;
+            PageKey key = frameOwners.get(frame);
+            if (key == null) {
+                continue;
+            }
+            PageInfo info = pages.get(key);
+            if (info == null || info.pinned || info.frame != frame) {
+                frameOwners.remove(frame);
+                continue;
+            }
+            if (readAccessedBit(key) != 0) {
+                clearAccessedBit(key);
+                continue;
+            }
+            loadedOrder.remove(key);
+            int freed = evictPage(key);
+            if (freed >= 0) {
+                return pool.acquire();
+            }
+        }
+        return -1;
+    }
+
+    private int selectVictim(List<PageKey> candidates) {
         if (victimSelector == null) {
+            if (replacementStrategy == ReplacementStrategy.LRU) {
+                int oldest = 0;
+                for (int i = 1; i < candidates.size(); i++) {
+                    if (accessTime(candidates.get(i))
+                            < accessTime(candidates.get(oldest))) {
+                        oldest = i;
+                    }
+                }
+                return oldest;
+            }
             return 0;
         }
         int n = candidates.size();
@@ -389,19 +528,16 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         int[] loadedAt = new int[n];
         int[] lastAccess = new int[n];
         int[] accessed = new int[n];
-        for (int j = 0; j < n; j++) {
-            int vp = candidates.get(j);
-            page[j] = vp;
-            loadedAt[j] = loadTimes.getOrDefault(vp, 0L).intValue();
-            lastAccess[j] = accessTimes
-                    .getOrDefault(vp, loadTimes.getOrDefault(vp, 0L))
-                    .intValue();
-            accessed[j] = readAccessedBit(cr3, vp);
+        for (int i = 0; i < n; i++) {
+            PageKey key = candidates.get(i);
+            page[i] = key.virtualPage;
+            loadedAt[i] = loadTimes.getOrDefault(key, 0L).intValue();
+            lastAccess[i] = (int) accessTime(key);
+            accessed[i] = readAccessedBit(key);
         }
         int index;
         try {
-            index = victimSelector.select(n, page, loadedAt, lastAccess,
-                    accessed);
+            index = victimSelector.select(n, page, loadedAt, lastAccess, accessed);
         } catch (VictimSelectorException e) {
             lastVictimFallback = e.getMessage();
             return 0;
@@ -413,61 +549,68 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return index;
     }
 
-    /**
-     * The eviction candidates — loaded, non-pinned pages in load order —
-     * and drops the stale entries of the load order on the way.
-     */
-    private List<Integer> collectCandidates() {
-        List<Integer> candidates = new ArrayList<>();
-        loadedOrder.removeIf(vp -> {
-            PageInfo info = pages.get(vp);
+    private long accessTime(PageKey key) {
+        return accessTimes.getOrDefault(key, loadTimes.getOrDefault(key, 0L));
+    }
+
+    private List<PageKey> collectCandidates() {
+        List<PageKey> candidates = new ArrayList<>();
+        loadedOrder.removeIf(key -> {
+            PageInfo info = pages.get(key);
             return info == null || info.pinned || info.frame < 0;
         });
-        for (int vp : loadedOrder) {
-            candidates.add(vp);
-        }
+        candidates.addAll(loadedOrder);
         return candidates;
     }
 
-    /**
-     * Reads the A bit of a loaded page's leaf entry; an unreadable leaf
-     * reads as 0. The bit is never cleared: clearing it requires a TLB
-     * flush (AGENTS.md section 4.4).
-     */
-    private int readAccessedBit(int cr3, int virtualPage) {
+    private int readAccessedBit(PageKey key) {
         try {
-            int directory = ram.readWord(directoryAddress(cr3, virtualPage));
+            int directory = ram.readWord(directoryAddress(key.cr3, key.virtualPage));
             if ((directory & Mmu.ENTRY_PRESENT) == 0) {
                 return 0;
             }
             int leaf = ram.readWord((directory & Mmu.FRAME_MASK)
-                    + (virtualPage & 0x3FF) * 4);
+                    + (key.virtualPage & 0x3FF) * 4);
             return (leaf & Mmu.ENTRY_ACCESSED) != 0 ? 1 : 0;
         } catch (MemoryRangeException e) {
             return 0;
         }
     }
 
-    /**
-     * Evicts one loaded page: swaps it out when dirty and marks its leaf
-     * entry swapped.
-     *
-     * @return the freed frame, or {@code -1} when the page is gone
-     */
-    private int evictPage(int cr3, int victimPage) {
-        PageInfo victim = pages.get(victimPage);
+    /** Clears A and immediately flushes stale translations. */
+    private void clearAccessedBit(PageKey key) {
+        try {
+            int directory = ram.readWord(directoryAddress(key.cr3, key.virtualPage));
+            if ((directory & Mmu.ENTRY_PRESENT) == 0) {
+                return;
+            }
+            int leafAddress = (directory & Mmu.FRAME_MASK)
+                    + (key.virtualPage & 0x3FF) * 4;
+            int leaf = ram.readWord(leafAddress);
+            if ((leaf & Mmu.ENTRY_ACCESSED) != 0) {
+                ram.writeWord(leafAddress, leaf & ~Mmu.ENTRY_ACCESSED);
+                tlb.flush();
+            }
+        } catch (MemoryRangeException e) {
+            // A vanished mapping is handled as an unloadable candidate.
+            return;
+        }
+    }
+
+    private int evictPage(PageKey key) {
+        PageInfo victim = pages.get(key);
         if (victim == null || victim.pinned || victim.frame < 0) {
             return -1;
         }
         int victimLeafAddress;
         int victimLeaf;
         try {
-            int directory = ram.readWord(directoryAddress(cr3, victimPage));
+            int directory = ram.readWord(directoryAddress(key.cr3, key.virtualPage));
             if ((directory & Mmu.ENTRY_PRESENT) == 0) {
                 return -1;
             }
             victimLeafAddress = (directory & Mmu.FRAME_MASK)
-                    + (victimPage & 0x3FF) * 4;
+                    + (key.virtualPage & 0x3FF) * 4;
             victimLeaf = ram.readWord(victimLeafAddress);
         } catch (MemoryRangeException e) {
             return -1;
@@ -483,12 +626,37 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 | (victimLeaf & (Mmu.ENTRY_RW | Mmu.ENTRY_US));
         ram.writeWord(victimLeafAddress, swappedLeaf);
         pool.release(victim.frame);
+        frameOwners.remove(victim.frame);
         int freed = victim.frame;
         victim.frame = -1;
-        loadTimes.remove(victimPage);
-        accessTimes.remove(victimPage);
+        loadTimes.remove(key);
+        accessTimes.remove(key);
         evictions++;
         return freed;
+    }
+
+    private PageKey findPage(int cr3, int virtualPage) {
+        PageKey exact = new PageKey(cr3, virtualPage);
+        if (pages.containsKey(exact)) {
+            return exact;
+        }
+        PageKey legacy = new PageKey(LEGACY_CR3, virtualPage);
+        return pages.containsKey(legacy) ? legacy : null;
+    }
+
+    private PageKey findUniqueKey(int virtualPage) {
+        PageKey found = null;
+        for (PageKey key : pages.keySet()) {
+            if (key.virtualPage == virtualPage) {
+                if (found != null) {
+                    throw new IllegalStateException(
+                            "virtual page exists in multiple address spaces; "
+                                    + "use the cr3 overload: " + virtualPage);
+                }
+                found = key;
+            }
+        }
+        return found;
     }
 
     private void unserved(UnservedPageFaultException.Cause cause,
@@ -499,6 +667,30 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     private int directoryAddress(int cr3, int virtualPage) {
         return cr3 + ((virtualPage >>> 10) & 0x3FF) * 4;
+    }
+
+    private static final class PageKey {
+        private final int cr3;
+        private final int virtualPage;
+
+        private PageKey(int cr3, int virtualPage) {
+            this.cr3 = cr3;
+            this.virtualPage = virtualPage;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof PageKey)) {
+                return false;
+            }
+            PageKey key = (PageKey) other;
+            return cr3 == key.cr3 && virtualPage == key.virtualPage;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(cr3, virtualPage);
+        }
     }
 
     private static final class PageInfo {

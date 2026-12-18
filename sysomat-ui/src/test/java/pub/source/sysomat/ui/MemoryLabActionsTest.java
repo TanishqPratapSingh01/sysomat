@@ -14,11 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.kernel.ReplacementStrategy;
+import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
@@ -26,6 +30,38 @@ import pub.source.sysomat.machine.mmu.Mmu;
 
 /** Machine-integration tests for the actions wired into the main window. */
 class MemoryLabActionsTest {
+
+    @Test
+    @DisplayName("strategy and pool actions use the controller and session rebind")
+    void strategyAndPoolActionsRebindController() throws Exception {
+        Loader loader = new Loader(2 * 1024 * 1024);
+        loader.load(new Assembler().assemble(AppModel.SAMPLE_SOURCE));
+        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        try (MachineController controller = new MachineController(loader)) {
+            app.addPropertyChangeListener(event -> {
+                if (AppModel.PROP_SESSION.equals(event.getPropertyName())) {
+                    controller.setLoader(app.getLoader());
+                }
+            });
+            MemoryLabActions actions = new MemoryLabActions(controller, app);
+
+            actions.setReplacementStrategy(ReplacementStrategy.LRU);
+            controller.awaitIdle();
+            assertEquals(ReplacementStrategy.LRU, app.getReplacementStrategy());
+            assertTrue(controller.getEventModel().getVisibleRecords().stream()
+                    .anyMatch(record -> record.getText()
+                            .contains("replacement LRU")));
+
+            actions.configureFramePool(3, ReplacementStrategy.CLOCK);
+            assertEquals(3, app.getLoader().getFramePool().getCapacity());
+            assertEquals(ReplacementStrategy.CLOCK,
+                    app.getLoader().getPageFaultHandler().getReplacementStrategy());
+            controller.step();
+            controller.awaitIdle();
+            assertEquals(1, app.getLoader().getCpu().getLogicalTime(),
+                    "the controller executes the rebuilt machine");
+        }
+    }
 
     @Test
     @DisplayName("the wired edit, flush and step actions produce the accepted #PF")
@@ -54,7 +90,8 @@ class MemoryLabActionsTest {
         assertNotNull(data);
 
         try (MachineController controller = new MachineController(loader)) {
-            MemoryLabActions actions = new MemoryLabActions(controller);
+            MemoryLabActions actions = new MemoryLabActions(controller,
+                    new AppModel(java.util.Locale.GERMAN, Theme.LIGHT, loader));
             long flushes = loader.getMmu().getTlb().getFlushCount();
             actions.setEntryBit(data.getPhysicalAddress(),
                     Mmu.ENTRY_PRESENT, false);

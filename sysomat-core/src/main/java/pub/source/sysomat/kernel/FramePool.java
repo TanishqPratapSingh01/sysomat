@@ -20,10 +20,12 @@ import java.util.List;
  * (code and stack by default) live in fixed frames outside the pool
  * and are never managed here.
  *
- * <p>The pool hands out free frames in FIFO order and takes them back
- * in FIFO order, so a frame that was released first is reused first.
- * The pool is pure bookkeeping: it never touches memory or page tables;
- * the {@link PageFaultHandler} moves the data.</p>
+ * <p>The pool normally hands out free frames in FIFO order and takes
+ * them back in FIFO order, so a frame that was released first is reused
+ * first. {@link #acquireLowest()} is the explicit Clock exception: it
+ * fills free frames in ascending physical index order. The pool is pure
+ * bookkeeping: it never touches memory or page tables; the {@link
+ * PageFaultHandler} moves the data.</p>
  */
 public class FramePool {
 
@@ -70,6 +72,28 @@ public class FramePool {
     }
 
     /**
+     * Takes the physically lowest free frame. Clock uses this to fill
+     * free frames in ascending pool-index order even after the loader's
+     * staging rotated the ordinary FIFO free list.
+     *
+     * @return the lowest free frame address, or -1 when none is free
+     */
+    public int acquireLowest() {
+        Integer lowest = null;
+        for (Integer frame : freeFrames) {
+            if (lowest == null || frame < lowest) {
+                lowest = frame;
+            }
+        }
+        if (lowest == null) {
+            return -1;
+        }
+        freeFrames.removeFirstOccurrence(lowest);
+        allocated[indexOf(lowest)] = true;
+        return lowest;
+    }
+
+    /**
      * Returns one frame to the pool.
      *
      * @param frame a pool frame that is currently allocated
@@ -97,6 +121,26 @@ public class FramePool {
      */
     public boolean isPoolFrame(int frame) {
         return indexOf(frame) >= 0;
+    }
+
+    /**
+     * @param index the zero-based pool frame index
+     * @return the physical address of that frame
+     * @throws IllegalArgumentException if the index is out of range
+     */
+    public int getFrameAddress(int index) {
+        if (index < 0 || index >= frameCount) {
+            throw new IllegalArgumentException("frame index out of range: " + index);
+        }
+        return firstFrame + index * 0x1000;
+    }
+
+    /**
+     * @param frame a physical frame address
+     * @return its zero-based pool index, or -1 when it is outside the pool
+     */
+    public int getFrameIndex(int frame) {
+        return indexOf(frame);
     }
 
     /**

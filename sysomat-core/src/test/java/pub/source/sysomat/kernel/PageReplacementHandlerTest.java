@@ -1,0 +1,226 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.kernel;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.machine.PhysicalMemory;
+import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.cpu.TrapFrame;
+import pub.source.sysomat.machine.devices.SwapDevice;
+import pub.source.sysomat.machine.mmu.Mmu;
+import pub.source.sysomat.machine.mmu.Tlb;
+
+/** Machine-level tests for the selectable replacement strategies (T8.2). */
+class PageReplacementHandlerTest {
+
+    private static final int[] REFERENCES = {1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5};
+    private static final int PD = 0x3000;
+    private static final int PT = 0x4000;
+    private static final int POOL = 0x7000;
+    private static final int PERMISSIONS = Mmu.ENTRY_RW | Mmu.ENTRY_US;
+
+    @Test
+    void requiredReferenceStringMatchesFifoAndLruCounts() {
+        assertEquals(9, runReferences(3, ReplacementStrategy.FIFO));
+        assertEquals(10, runReferences(4, ReplacementStrategy.FIFO));
+        assertEquals(10, runReferences(3, ReplacementStrategy.LRU));
+        assertEquals(8, runReferences(4, ReplacementStrategy.LRU),
+                "LRU has no Belady anomaly on this reference string");
+    }
+
+    @Test
+    void clockGoldenSequenceAndFaultCount() {
+        Harness harness = new Harness(3, ReplacementStrategy.CLOCK);
+        boolean[] expected = {true, true, true, true, true, true, true,
+                false, false, true, true, false};
+        for (int i = 0; i < REFERENCES.length; i++) {
+            long before = harness.handler.getPageFaultCount();
+            harness.access(REFERENCES[i]);
+            assertEquals(expected[i],
+                    harness.handler.getPageFaultCount() > before,
+                    "fault pattern at reference " + i);
+        }
+        assertEquals(9, harness.handler.getPageFaultCount());
+    }
+
+    @Test
+    void clockStartsAtFrameZeroClearsAAndFlushes() {
+        Harness harness = new Harness(2, ReplacementStrategy.CLOCK);
+        harness.access(1);
+        harness.access(2);
+        assertEquals(0, harness.handler.getClockHand());
+        long flushes = harness.tlb.getFlushCount();
+
+        harness.access(3);
+
+        assertEquals(-1, harness.handler.getFrameOf(PD, 1),
+                "frame 0 is the first Clock victim");
+        assertEquals(POOL, harness.handler.getFrameOf(PD, 3));
+        assertEquals(POOL + Mmu.PAGE_SIZE,
+                harness.handler.getFrameOf(PD, 2));
+        assertEquals(1, harness.handler.getClockHand());
+        assertEquals(0, harness.leaf(2) & Mmu.ENTRY_ACCESSED,
+                "the second frame's A bit was cleared during the scan");
+        assertTrue((harness.leaf(3) & Mmu.ENTRY_ACCESSED) != 0,
+                "the newly loaded page has A=1");
+        assertTrue(harness.tlb.getFlushCount() >= flushes + 3,
+                "two A clears and the eviction each flush the TLB");
+    }
+
+    @Test
+    void equalVirtualPagesInTwoAddressSpacesStayIndependent() {
+        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        int pd2 = 0x9000;
+        int pt2 = 0xA000;
+        harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
+        harness.mapSwapped(pd2, pt2, 1, 1);
+        harness.handler.defineSwappedPage(pd2, 1, 1, PERMISSIONS);
+
+        harness.access(1);
+        harness.registers.setCr3(pd2);
+        harness.tlb.reload(pd2);
+        harness.access(1);
+
+        assertEquals(POOL, harness.handler.getFrameOf(PD, 1));
+        assertEquals(POOL + Mmu.PAGE_SIZE, harness.handler.getFrameOf(pd2, 1));
+        assertEquals(1, harness.handler.getPageFaultCount(PD));
+        assertEquals(1, harness.handler.getPageFaultCount(pd2));
+        assertEquals(2, harness.handler.getPageFaultCount());
+        assertThrows(IllegalStateException.class,
+                () -> harness.handler.getFrameOf(1),
+                "the legacy API rejects an ambiguous virtual page");
+    }
+
+    @Test
+    void tlbListenerIgnoresWildAccessInsteadOfThrowingOrMisattributing() {
+        Harness harness = new Harness(2, ReplacementStrategy.LRU);
+        int pd2 = 0x9000;
+        int pt2 = 0xA000;
+        harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
+        harness.mapSwapped(pd2, pt2, 1, 1);
+        harness.handler.defineSwappedPage(pd2, 1, 1, PERMISSIONS);
+        int wildCr3 = 0xB000;
+        harness.registers.setCr3(wildCr3);
+        harness.tlb.reload(wildCr3);
+
+        assertDoesNotThrow(() -> harness.handler.onTlbMiss(1),
+                "a listener must not throw into the CPU");
+        harness.registers.setCr2(0x1010);
+        UnservedPageFaultException fault = assertThrows(
+                UnservedPageFaultException.class,
+                () -> harness.handler.handle(PageFaultHandler.PAGE_FAULT_VECTOR,
+                        harness.frame, harness.registers));
+        assertEquals(UnservedPageFaultException.Cause.PAGE_NOT_KNOWN,
+                fault.getReason());
+    }
+
+    @Test
+    void globalPoolEvictionUsesTheVictimsOwnAddressSpace() {
+        Harness harness = new Harness(1, ReplacementStrategy.FIFO);
+        int pd2 = 0x9000;
+        int pt2 = 0xA000;
+        harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
+        harness.mapSwapped(pd2, pt2, 1, 1);
+        harness.handler.defineSwappedPage(pd2, 1, 1, PERMISSIONS);
+
+        harness.access(1);
+        harness.registers.setCr3(pd2);
+        harness.tlb.reload(pd2);
+        harness.access(1);
+
+        assertEquals(-1, harness.handler.getFrameOf(PD, 1),
+                "the first address space is the FIFO victim");
+        assertEquals(POOL, harness.handler.getFrameOf(pd2, 1),
+                "the second address space takes the freed frame");
+        assertTrue((harness.memory.readWord(PT + 4)
+                & Mmu.ENTRY_SWAPPED) != 0,
+                "the victim's own leaf was made swapped");
+        assertTrue((harness.memory.readWord(pt2 + 4)
+                & Mmu.ENTRY_PRESENT) != 0,
+                "the faulting leaf in the second directory is present");
+        assertEquals(1, harness.handler.getPageFaultCount(PD));
+        assertEquals(1, harness.handler.getPageFaultCount(pd2));
+    }
+
+    private static long runReferences(int frames, ReplacementStrategy strategy) {
+        Harness harness = new Harness(frames, strategy);
+        for (int page : REFERENCES) {
+            harness.access(page);
+        }
+        return harness.handler.getPageFaultCount();
+    }
+
+    private static final class Harness {
+        private final PhysicalMemory memory = new PhysicalMemory(64 * 1024);
+        private final SwapDevice swap = new SwapDevice(8, memory);
+        private final Tlb tlb = new Tlb(16);
+        private final PageFaultHandler handler;
+        private final Registers registers = new Registers();
+        private final TrapFrame frame;
+        private long clock;
+        private long faultsBefore;
+
+        private Harness(int frames, ReplacementStrategy strategy) {
+            memory.writeWord(PD, PT | Mmu.ENTRY_PRESENT);
+            for (int page = 1; page <= 5; page++) {
+                mapSwapped(PD, PT, page, page - 1);
+                byte[] content = new byte[Mmu.PAGE_SIZE];
+                content[0] = (byte) page;
+                memory.writeByte(0x5000, content[0]);
+                assertEquals(SwapDevice.STATUS_OK,
+                        swap.pageOut(page - 1, 0x5000));
+            }
+            handler = new PageFaultHandler(memory, tlb, swap,
+                    new FramePool(POOL, frames));
+            handler.setReplacementStrategy(strategy);
+            handler.setClock(() -> clock++);
+            for (int page = 1; page <= 5; page++) {
+                handler.defineSwappedPage(PD, page, page - 1, PERMISSIONS);
+            }
+            registers.setCr3(PD);
+            tlb.reload(PD);
+            frame = new TrapFrame(memory, 0x6000,
+                    PageFaultHandler.PAGE_FAULT_VECTOR, true, 0);
+        }
+
+        private void mapSwapped(int pd, int pt, int page, int slot) {
+            memory.writeWord(pt + page * 4,
+                    (slot << 12) | Mmu.ENTRY_SWAPPED | PERMISSIONS);
+        }
+
+        private void access(int page) {
+            faultsBefore = handler.getPageFaultCount();
+            int leaf = leaf(page);
+            if ((leaf & Mmu.ENTRY_PRESENT) != 0) {
+                memory.writeWord(PT + page * 4, leaf | Mmu.ENTRY_ACCESSED);
+                handler.onTlbHit(page);
+                assertEquals(faultsBefore, handler.getPageFaultCount());
+                return;
+            }
+            registers.setCr2((page << 12) + 0x10);
+            handler.handle(PageFaultHandler.PAGE_FAULT_VECTOR, frame, registers);
+            assertEquals(faultsBefore + 1, handler.getPageFaultCount());
+        }
+
+        private int leaf(int page) {
+            int directory = memory.readWord(registers.getCr3()
+                    + ((page >>> 10) & 0x3FF) * 4);
+            int table = directory & Mmu.FRAME_MASK;
+            return memory.readWord(table + page * 4);
+        }
+    }
+}

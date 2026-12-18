@@ -27,20 +27,24 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.swing.table.AbstractTableModel;
 
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.mmu.Mmu;
 
-/** Thin Swing view of {@link MemoryLabModel} (task T8.1). */
+/** Thin Swing view of {@link MemoryLabModel} (tasks T8.1 and T8.2). */
 final class MemoryLabPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
@@ -57,6 +61,12 @@ final class MemoryLabPanel extends JPanel {
 
         /** Drops all TLB entries. */
         void flushTlb();
+
+        /** Selects the Java replacement strategy. */
+        void setReplacementStrategy(ReplacementStrategy strategy);
+
+        /** Rebuilds the machine with a new frame-pool capacity. */
+        void configureFramePool(int frameCount, ReplacementStrategy strategy);
     }
 
     private final AppModel app;
@@ -66,11 +76,20 @@ final class MemoryLabPanel extends JPanel {
     private String selectedId = MemoryLabModel.ROOT_ID;
     private boolean updating;
     private long refreshCount;
+    private int lastConfiguredFrames = -1;
 
     private final JLabel processCaption = new JLabel();
     private final JComboBox<String> processCombo = new JComboBox<>();
     private final JLabel processDetail = new JLabel();
     private final JButton flushButton = new JButton();
+    private final JLabel strategyCaption = new JLabel();
+    private final JComboBox<ReplacementStrategy> strategyCombo =
+            new JComboBox<>(ReplacementStrategy.values());
+    private final JLabel framesCaption = new JLabel();
+    private final JSpinner framesSpinner = new JSpinner(
+            new SpinnerNumberModel(4, 1, 65536, 1));
+    private final JButton applyFramesButton = new JButton();
+    private final JLabel pageFaultStats = new JLabel();
     private final JTree pageTree = new JTree();
     private final JLabel entryDetail = new JLabel();
     private final JLabel bitsCaption = new JLabel();
@@ -97,9 +116,18 @@ final class MemoryLabPanel extends JPanel {
         controls.add(processCaption);
         controls.add(processCombo);
         controls.add(flushButton);
+        controls.add(strategyCaption);
+        controls.add(strategyCombo);
+        controls.add(framesCaption);
+        controls.add(framesSpinner);
+        controls.add(applyFramesButton);
         top.add(controls, BorderLayout.NORTH);
         processDetail.setBorder(BorderFactory.createEmptyBorder(0, 6, 4, 6));
-        top.add(processDetail, BorderLayout.SOUTH);
+        pageFaultStats.setBorder(BorderFactory.createEmptyBorder(0, 6, 4, 6));
+        JPanel details = new JPanel(new GridLayout(2, 1));
+        details.add(processDetail);
+        details.add(pageFaultStats);
+        top.add(details, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
         pageTree.setFont(MONO);
@@ -178,6 +206,29 @@ final class MemoryLabPanel extends JPanel {
                 actionHandler.flushTlb();
             }
         });
+        strategyCombo.addActionListener(event -> {
+            ReplacementStrategy strategy =
+                    (ReplacementStrategy) strategyCombo.getSelectedItem();
+            if (!updating && actionHandler != null && strategy != null) {
+                actionHandler.setReplacementStrategy(strategy);
+            }
+        });
+        applyFramesButton.addActionListener(event -> {
+            ReplacementStrategy strategy =
+                    (ReplacementStrategy) strategyCombo.getSelectedItem();
+            if (actionHandler != null && strategy != null) {
+                try {
+                    actionHandler.configureFramePool(
+                            ((Number) framesSpinner.getValue()).intValue(),
+                            strategy);
+                } catch (RuntimeException invalid) {
+                    JOptionPane.showMessageDialog(this,
+                            app.getMessages().get("memory.config.failed.text"),
+                            app.getMessages().get("memory.config.failed"),
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        });
     }
 
     void setModel(MemoryLabModel newModel) {
@@ -187,13 +238,14 @@ final class MemoryLabPanel extends JPanel {
         model = newModel;
         snapshot = null;
         selectedId = MemoryLabModel.ROOT_ID;
+        lastConfiguredFrames = -1;
         refresh();
     }
 
     void setActionHandler(ActionHandler handler) {
         actionHandler = handler;
         updateEditor();
-        flushButton.setEnabled(handler != null);
+        updateConfiguration();
     }
 
     /** Re-reads every visible label from the current resource bundle. */
@@ -201,6 +253,10 @@ final class MemoryLabPanel extends JPanel {
         Messages messages = app.getMessages();
         processCaption.setText(messages.get("memory.process"));
         flushButton.setText(messages.get("memory.tlb.flush"));
+        strategyCaption.setText(messages.get("memory.strategy"));
+        framesCaption.setText(messages.get("memory.frames"));
+        applyFramesButton.setText(messages.get("memory.frames.apply"));
+        applyFramesButton.setToolTipText(messages.get("memory.frames.apply.tip"));
         bitsCaption.setText(messages.get("memory.entry.bits"));
         tlbModel.setHeaders(messages);
         if (snapshot != null) {
@@ -209,6 +265,7 @@ final class MemoryLabPanel extends JPanel {
                 rebuildProcesses();
                 rebuildTree();
                 updateProcessDetail();
+                updateConfiguration();
                 updateTlb();
                 updateEditor();
             } finally {
@@ -252,6 +309,7 @@ final class MemoryLabPanel extends JPanel {
                 updateTlb();
             }
             updateProcessDetail();
+            updateConfiguration();
             updateEditor();
             flushButton.setEnabled(actionHandler != null);
         } finally {
@@ -300,7 +358,42 @@ final class MemoryLabPanel extends JPanel {
                         faultName(process.getFaultVector()),
                         process.getFaultVector(), process.getExitCode());
         processDetail.setText(messages.get("memory.process.detail",
-                hex(process.getCr3()), process.getExitCode(), cause));
+                hex(process.getCr3()), process.getExitCode(), cause,
+                process.getPageFaults()));
+    }
+
+    private void updateConfiguration() {
+        if (snapshot == null) {
+            return;
+        }
+        boolean wasUpdating = updating;
+        updating = true;
+        try {
+            ReplacementStrategy strategy = snapshot.getFrameCount() > 0
+                    ? snapshot.getReplacementStrategy()
+                    : app.getReplacementStrategy();
+            strategyCombo.setSelectedItem(strategy);
+            int configured = app.getFramePoolFrames();
+            if (configured != lastConfiguredFrames) {
+                if (configured > 0) {
+                    framesSpinner.setValue(configured);
+                }
+                lastConfiguredFrames = configured;
+            }
+            pageFaultStats.setText(app.getMessages().get("memory.faults.global",
+                    snapshot.getTotalPageFaults(), snapshot.getFrameCount(),
+                    strategy));
+            boolean enabled = actionHandler != null;
+            flushButton.setEnabled(enabled);
+            strategyCombo.setEnabled(enabled);
+            framesSpinner.setEnabled(enabled);
+            applyFramesButton.setEnabled(enabled && app.canConfigureMemory());
+            applyFramesButton.setToolTipText(app.getMessages().get(
+                    app.canConfigureMemory() ? "memory.frames.apply.tip"
+                            : "memory.frames.unavailable.tip"));
+        } finally {
+            updating = wasUpdating;
+        }
     }
 
     private static String faultName(int vector) {

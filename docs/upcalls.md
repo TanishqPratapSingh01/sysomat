@@ -148,6 +148,12 @@ or FIFO policies for teaching; on real hardware only the `accessed` array
 guest page-fault handler of section 7 must therefore not assume the times
 are meaningful outside this simulator.
 
+Since T8.2 the Java handler keeps candidates per `(cr3, virtual page)`
+while sharing the physical pool. Each candidate's A bit and times come
+from its own address space. The upcall array format itself is unchanged
+and has no `cr3` array; a guest that needs address-space identity must
+keep that knowledge in its own module state.
+
 ## 7. Replacing the page-fault handler with `__interrupt(14)`
 
 A SysC module can replace the Java page-fault strategy completely by

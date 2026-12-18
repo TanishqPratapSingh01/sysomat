@@ -96,6 +96,7 @@ public final class MachineControls extends JPanel {
         runButton.setText(messages.get("control.run"));
         pauseButton.setText(messages.get("control.pause"));
         resetButton.setText(messages.get("control.reset"));
+        resetButton.setToolTipText(messages.get("control.reset.tip"));
         tempoCaption.setText(messages.get("control.tempo"));
         tempoSlider.setToolTipText(messages.get("control.tempo.tip"));
         breakpointHint.setText(messages.get("control.breakpoint.hint"));
