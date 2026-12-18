@@ -45,10 +45,14 @@ public class AssemblerException extends Exception {
         INVALID_DIRECTIVE
     }
 
+    /** The 1-based source line of the error. */
     private final int line;
+    /** The kind of error. */
     private final Reason reason;
 
     /**
+     * Creates a new assembler exception.
+     *
      * @param line   the 1-based source line
      * @param reason the kind of error
      * @param message the human-readable detail
@@ -59,12 +63,20 @@ public class AssemblerException extends Exception {
         this.reason = reason;
     }
 
-    /** @return the 1-based source line of the error */
+    /**
+     * Returns the source line the error occurred in.
+     *
+     * @return the 1-based source line of the error
+     */
     public int getLine() {
         return line;
     }
 
-    /** @return the kind of error */
+    /**
+     * Returns the kind of error.
+     *
+     * @return the kind of error
+     */
     public Reason getReason() {
         return reason;
     }

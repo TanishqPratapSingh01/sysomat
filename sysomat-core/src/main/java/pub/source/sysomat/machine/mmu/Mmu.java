@@ -71,6 +71,8 @@ public class Mmu {
     private final Tlb tlb;
 
     /**
+     * Creates an MMU with the default TLB capacity.
+     *
      * @param pageTableBus the bus the page tables are read and updated
      *            through; it serves physical addresses; never
      *            {@code null}
@@ -80,6 +82,8 @@ public class Mmu {
     }
 
     /**
+     * Creates an MMU with the given TLB capacity.
+     *
      * @param pageTableBus the bus the page tables are read and updated
      *            through; it serves physical addresses; never
      *            {@code null}
@@ -94,6 +98,8 @@ public class Mmu {
     }
 
     /**
+     * The translation lookaside buffer of this MMU.
+     *
      * @return the translation lookaside buffer, for counters, listeners
      *         and miss injection
      */
@@ -212,6 +218,12 @@ public class Mmu {
     /**
      * The #PF error code of AGENTS.md section 4.3: bit 0 protection
      * violation (else not present), bit 1 write access, bit 2 from ring 3.
+     *
+     * @param protectionViolation true for a protection violation, false
+     *            for a not-present page
+     * @param write               true for a write access
+     * @param cpl                 the current privilege level, 0 or 3
+     * @return the 32-bit #PF error code
      */
     static int errorCode(boolean protectionViolation, boolean write, int cpl) {
         int code = 0;

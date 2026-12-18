@@ -45,21 +45,41 @@ public class TimerDevice implements Device {
     private int counter;
     private boolean enabled;
 
+    /**
+     * Creates a disabled timer with reload value and counter set to
+     * zero.
+     */
+    public TimerDevice() {
+    }
+
+    /** {@inheritDoc} */
     @Override
     public int getPortBase() {
         return PORT_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getMmioBase() {
         return MMIO_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getRegisterCount() {
         return 3;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Reading {@link #REG_RELOAD} returns the reload value, reading
+     * {@link #REG_CONTROL} returns the enable bit, and reading {@link
+     * #REG_REMAINING} returns the raw counter.
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public int readRegister(int index) {
         switch (index) {
@@ -75,6 +95,17 @@ public class TimerDevice implements Device {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Writing {@link #REG_RELOAD} loads both the reload value and the
+     * counter, so a new period starts immediately (negative values are
+     * ignored); writing {@link #REG_CONTROL} sets the enable bit;
+     * writing {@link #REG_REMAINING} is ignored (read-only).
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public void writeRegister(int index, int value) {
         switch (index) {
@@ -97,6 +128,7 @@ public class TimerDevice implements Device {
         }
     }
 
+    /** {@inheritDoc} */
     @Override
     public int tick() {
         if (!enabled) {
@@ -111,6 +143,8 @@ public class TimerDevice implements Device {
     }
 
     /**
+     * The reload value of the timer.
+     *
      * @return the reload value, the number of instruction ticks between
      *         two interrupts
      */
@@ -135,6 +169,8 @@ public class TimerDevice implements Device {
     }
 
     /**
+     * Whether the timer is enabled.
+     *
      * @return true when the timer counts down on every tick
      */
     public boolean isEnabled() {
@@ -171,6 +207,8 @@ public class TimerDevice implements Device {
     }
 
     /**
+     * The raw counter value.
+     *
      * @return the raw counter value, independent of the enabled state
      *         (snapshot save, task T5.4)
      */

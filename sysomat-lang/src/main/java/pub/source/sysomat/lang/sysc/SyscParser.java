@@ -61,6 +61,9 @@ public final class SyscParser {
     private int pos;
 
     /**
+     * Creates a parser for the given source. The source is tokenized
+     * immediately, so lexical errors surface in this constructor.
+     *
      * @param source the complete SysC source text, needed verbatim for
      *               {@code asm} blocks
      * @throws SyscException on a lexical error, with line and column

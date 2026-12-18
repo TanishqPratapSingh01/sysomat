@@ -21,6 +21,8 @@ public class RegisterWriteEvent implements CpuEvent {
     private final int newValue;
 
     /**
+     * Creates the event.
+     *
      * @param register the register that changed
      * @param oldValue the value before the change
      * @param newValue the value after the change
@@ -31,12 +33,19 @@ public class RegisterWriteEvent implements CpuEvent {
         this.newValue = newValue;
     }
 
+    /**
+     * The kind of this event: {@link Kind#REGISTER_WRITE}.
+     *
+     * @return the kind of this event
+     */
     @Override
     public Kind getKind() {
         return Kind.REGISTER_WRITE;
     }
 
     /**
+     * The register that changed.
+     *
      * @return the register that changed
      */
     public RegisterId getRegister() {
@@ -44,6 +53,8 @@ public class RegisterWriteEvent implements CpuEvent {
     }
 
     /**
+     * The value before the change.
+     *
      * @return the value before the change
      */
     public int getOldValue() {
@@ -51,12 +62,20 @@ public class RegisterWriteEvent implements CpuEvent {
     }
 
     /**
+     * The value after the change.
+     *
      * @return the value after the change
      */
     public int getNewValue() {
         return newValue;
     }
 
+    /**
+     * A stable one-line description of this event, used by golden tests
+     * and the event list in the UI.
+     *
+     * @return the description
+     */
     @Override
     public String describe() {
         return String.format("reg %s %08X -> %08X", register.name(), oldValue, newValue);

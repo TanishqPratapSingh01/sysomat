@@ -28,6 +28,8 @@ public final class Program {
     private final Listing listing;
 
     /**
+     * Creates a new program.
+     *
      * @param segments the program segments, in layout order
      * @param entryAddress the virtual address the machine starts at
      * @param symbols label and constant names to virtual addresses;
@@ -47,22 +49,36 @@ public final class Program {
         this.listing = listing;
     }
 
-    /** @return the segments, in layout order */
+    /**
+     * Returns the segments of the program.
+     *
+     * @return the segments, in layout order
+     */
     public List<Segment> getSegments() {
         return segments;
     }
 
-    /** @return the virtual address the machine starts at */
+    /**
+     * Returns the address the machine starts executing at.
+     *
+     * @return the virtual address the machine starts at
+     */
     public int getEntryAddress() {
         return entryAddress;
     }
 
-    /** @return the symbol table, an unmodifiable view */
+    /**
+     * Returns the symbol table of the program.
+     *
+     * @return the symbol table, an unmodifiable view
+     */
     public Map<String, Integer> getSymbols() {
         return symbols;
     }
 
     /**
+     * Returns the symbolic listing of the program.
+     *
      * @return the symbolic listing, or {@code null} when the program
      *         was read from a binary
      */
@@ -71,6 +87,8 @@ public final class Program {
     }
 
     /**
+     * Finds a segment of the program by its name.
+     *
      * @param name the segment name
      * @return the segment with that name, or {@code null}
      */

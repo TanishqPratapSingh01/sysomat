@@ -32,6 +32,9 @@ public class GuestScheduler implements Scheduler {
     private int functionAddress = -1;
 
     /**
+     * Creates the scheduler that delegates to a guest {@code
+     * sched_pick} function through the upcall gateway.
+     *
      * @param gateway         the kernel side of the upcall, not
      *                        {@code null}
      * @param fallback        the Java scheduler that decides when the
@@ -62,6 +65,13 @@ public class GuestScheduler implements Scheduler {
         this.functionAddress = functionAddress;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>When a guest function is installed, its answer is validated;
+     * an invalid result, a guest exception or a budget overrun is
+     * reported and the decision falls back to the Java scheduler.
+     */
     @Override
     public int pick(int currentPid, int[] readyPids) {
         // Kernel-module addresses live above 0x80000000 and are
@@ -85,6 +95,12 @@ public class GuestScheduler implements Scheduler {
         return fallback.pick(currentPid, readyPids);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Only the Java fallback keeps history; the guest function is
+     * stateless from the kernel's point of view.
+     */
     @Override
     public void reset() {
         fallback.reset();

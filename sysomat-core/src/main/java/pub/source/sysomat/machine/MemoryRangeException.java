@@ -18,10 +18,16 @@ public class MemoryRangeException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
+    /** Start address of the failed access. */
     private final int address;
+
+    /** Number of bytes the failed access wanted to touch. */
     private final int length;
 
     /**
+     * Creates the exception for a memory access that reaches outside the
+     * physical memory; the access itself leaves memory unchanged.
+     *
      * @param address start address of the failed access
      * @param length  number of bytes the access wanted to touch
      */
@@ -33,6 +39,8 @@ public class MemoryRangeException extends RuntimeException {
     }
 
     /**
+     * Returns the start address of the failed access.
+     *
      * @return the start address of the failed access
      */
     public int getAddress() {
@@ -40,6 +48,8 @@ public class MemoryRangeException extends RuntimeException {
     }
 
     /**
+     * Returns the number of bytes the failed access wanted to touch.
+     *
      * @return the number of bytes the access wanted to touch
      */
     public int getLength() {

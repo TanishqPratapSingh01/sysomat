@@ -9,6 +9,7 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * Paging, TLB and frame pool.
+ * Two-level paging, the translation lookaside buffer and the paging
+ * memory bus.
  */
-package pub.source.sysomat.mmu.mmu;
+package pub.source.sysomat.machine.mmu;

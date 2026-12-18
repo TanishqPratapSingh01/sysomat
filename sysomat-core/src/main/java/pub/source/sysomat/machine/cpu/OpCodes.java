@@ -128,6 +128,9 @@ public final class OpCodes {
     }
 
     /**
+     * The primary mnemonic of an opcode, used by the disassembler and
+     * the instruction listing.
+     *
      * @param opcode the opcode number
      * @return the primary mnemonic, or a placeholder for unknown opcodes
      */

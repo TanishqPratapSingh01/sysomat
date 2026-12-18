@@ -71,6 +71,9 @@ public class SwapDevice implements Device {
     private int status = STATUS_OK;
 
     /**
+     * Creates a swap device with the given number of slots, backed by
+     * the given RAM bus.
+     *
      * @param slotCount the number of swap slots, at least 1
      * @param ram       the RAM the pages are copied to and from; never
      *                  {@code null}
@@ -89,21 +92,33 @@ public class SwapDevice implements Device {
         this.storage = new byte[slotCount * PAGE_SIZE];
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getPortBase() {
         return PORT_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getMmioBase() {
         return MMIO_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getRegisterCount() {
         return 4;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Reading {@link #REG_COMMAND} returns the status of the last
+     * command, like reading {@link #REG_STATUS}.
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public int readRegister(int index) {
         switch (index) {
@@ -121,6 +136,16 @@ public class SwapDevice implements Device {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Writing {@link #REG_COMMAND} runs the command synchronously and
+     * updates the status register; writing {@link #REG_STATUS} is
+     * ignored (read-only).
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public void writeRegister(int index, int value) {
         switch (index) {
@@ -142,6 +167,7 @@ public class SwapDevice implements Device {
         }
     }
 
+    /** {@inheritDoc} */
     @Override
     public int tick() {
         return -1;
@@ -172,6 +198,8 @@ public class SwapDevice implements Device {
     }
 
     /**
+     * The number of swap slots.
+     *
      * @return the number of swap slots
      */
     public int getSlotCount() {
@@ -179,6 +207,8 @@ public class SwapDevice implements Device {
     }
 
     /**
+     * The status of the last command.
+     *
      * @return the status of the last command
      */
     public int getStatus() {
@@ -186,6 +216,8 @@ public class SwapDevice implements Device {
     }
 
     /**
+     * The slot register value.
+     *
      * @return the slot register value (snapshot save, task T5.4)
      */
     public int getSlot() {
@@ -193,6 +225,8 @@ public class SwapDevice implements Device {
     }
 
     /**
+     * The frame register value.
+     *
      * @return the frame register value (snapshot save, task T5.4)
      */
     public int getFrame() {
@@ -200,6 +234,8 @@ public class SwapDevice implements Device {
     }
 
     /**
+     * A copy of the swap storage.
+     *
      * @return a copy of the swap storage: {@code slotCount * PAGE_SIZE}
      *         bytes (snapshot save, task T5.4)
      */

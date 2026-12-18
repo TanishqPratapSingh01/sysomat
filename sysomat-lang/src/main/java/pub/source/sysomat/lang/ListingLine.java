@@ -25,6 +25,8 @@ public final class ListingLine {
     private final byte[] bytes;
 
     /**
+     * Creates a new listing line.
+     *
      * @param sourceLine the 1-based source line, or {@code -1}
      * @param address the virtual address of the line
      * @param text the mnemonic with operands, the directive or the
@@ -39,27 +41,47 @@ public final class ListingLine {
         this.bytes = bytes == null ? null : bytes.clone();
     }
 
-    /** @return the 1-based source line, or {@code -1} */
+    /**
+     * Returns the source line this listing line belongs to.
+     *
+     * @return the 1-based source line, or {@code -1}
+     */
     public int getSourceLine() {
         return sourceLine;
     }
 
-    /** @return the virtual address of the line */
+    /**
+     * Returns the virtual address the line was generated at.
+     *
+     * @return the virtual address of the line
+     */
     public int getAddress() {
         return address;
     }
 
-    /** @return the textual form of the line */
+    /**
+     * Returns the textual form of the line.
+     *
+     * @return the textual form of the line
+     */
     public String getText() {
         return text;
     }
 
-    /** @return a copy of the machine bytes, or {@code null} */
+    /**
+     * Returns the machine bytes encoded for this line.
+     *
+     * @return a copy of the machine bytes, or {@code null}
+     */
     public byte[] getBytes() {
         return bytes == null ? null : bytes.clone();
     }
 
-    /** @return the line as {@code address: bytes  text ; source line n} */
+    /**
+     * Renders the line as one row of a console listing.
+     *
+     * @return the line as {@code address: bytes  text ; source line n}
+     */
     public String describe() {
         StringBuilder builder = new StringBuilder();
         builder.append(String.format("%08X: ", address));

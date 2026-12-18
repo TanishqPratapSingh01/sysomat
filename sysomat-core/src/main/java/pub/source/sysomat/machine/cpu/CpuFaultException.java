@@ -23,9 +23,12 @@ public class CpuFaultException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The exception vector number associated with this fault. */
     private final int vector;
 
     /**
+     * Creates the fault for an exception vector.
+     *
      * @param vector  the exception vector (0 = #DE, 6 = #UD, 8 = #DF,
      *                13 = #GP, 14 = #PF)
      * @param message a human readable cause
@@ -36,6 +39,8 @@ public class CpuFaultException extends RuntimeException {
     }
 
     /**
+     * The exception vector number this fault was raised for.
+     *
      * @return the exception vector number
      */
     public int getVector() {

@@ -21,9 +21,12 @@ public class GeneralProtectionFault extends CpuFaultException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The error code stored in the trap frame for this fault. */
     private final int errorCode;
 
     /**
+     * Creates the fault.
+     *
      * @param errorCode the error code for the trap frame
      * @param reason a human readable cause
      */
@@ -32,6 +35,11 @@ public class GeneralProtectionFault extends CpuFaultException {
         this.errorCode = errorCode;
     }
 
+    /**
+     * The error code pushed into the trap frame for this fault.
+     *
+     * @return the error code
+     */
     @Override
     public int getErrorCode() {
         return errorCode;

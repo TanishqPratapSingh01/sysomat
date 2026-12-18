@@ -25,6 +25,8 @@ public final class Listing {
     private final List<ListingLine> lines;
 
     /**
+     * Creates a new listing.
+     *
      * @param lines the listing lines, in order; the list is copied
      */
     public Listing(List<ListingLine> lines) {
@@ -34,22 +36,36 @@ public final class Listing {
         this.lines = Collections.unmodifiableList(new ArrayList<>(lines));
     }
 
-    /** @return an empty listing */
+    /**
+     * Creates an empty listing.
+     *
+     * @return an empty listing
+     */
     public static Listing empty() {
         return new Listing(Collections.emptyList());
     }
 
-    /** @return the lines, in order */
+    /**
+     * Returns the lines of this listing.
+     *
+     * @return the lines, in order
+     */
     public List<ListingLine> getLines() {
         return lines;
     }
 
-    /** @return the number of lines */
+    /**
+     * Returns the number of lines in this listing.
+     *
+     * @return the number of lines
+     */
     public int size() {
         return lines.size();
     }
 
     /**
+     * Returns the line at the given index.
+     *
      * @param index the line index
      * @return the line at the index
      * @throws IndexOutOfBoundsException if the index is out of range
@@ -58,7 +74,11 @@ public final class Listing {
         return lines.get(index);
     }
 
-    /** @return the whole listing as one multi-line string */
+    /**
+     * Renders the whole listing as one multi-line string.
+     *
+     * @return the whole listing as one multi-line string
+     */
     public String describe() {
         StringBuilder builder = new StringBuilder();
         for (ListingLine line : lines) {

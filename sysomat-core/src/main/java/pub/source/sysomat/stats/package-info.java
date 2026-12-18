@@ -9,6 +9,8 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * Throughput, wait time and page fault statistics.
+ * Throughput, wait time and page fault statistics: per-process timing
+ * records in logical time, collected by the {@link pub.source.sysomat.stats.ProcessTimingTracker}
+ * (tasks T5.3 and T8.3).
  */
 package pub.source.sysomat.stats;

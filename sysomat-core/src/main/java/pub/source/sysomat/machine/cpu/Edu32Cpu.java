@@ -72,6 +72,9 @@ public class Edu32Cpu implements Cpu {
     }
 
     /**
+     * Creates a CPU with the supplied device registry and a new register
+     * file.
+     *
      * @param bus         the memory bus this CPU fetches and accesses
      *                    data through; never {@code null}
      * @param deviceSpace the device registry whose ports answer
@@ -269,7 +272,11 @@ public class Edu32Cpu implements Cpu {
         logicalTime = time;
     }
 
-    /** @return whether a double fault is pending after the next iret */
+    /**
+     * Whether a double fault is pending after the next {@code iret}.
+     *
+     * @return whether a double fault is pending after the next iret
+     */
     public boolean isPendingCrashAfterIret() {
         return pendingCrashAfterIret;
     }
@@ -283,7 +290,11 @@ public class Edu32Cpu implements Cpu {
         pendingCrashAfterIret = pending;
     }
 
-    /** @return the pending interrupt vectors, ascending */
+    /**
+     * Returns a snapshot of the interrupt vectors awaiting delivery.
+     *
+     * @return the pending interrupt vectors, ascending
+     */
     public int[] getPendingInterrupts() {
         int[] vectors = new int[pendingInterrupts.size()];
         int i = 0;
@@ -307,7 +318,11 @@ public class Edu32Cpu implements Cpu {
         }
     }
 
-    /** @return the breakpoint addresses */
+    /**
+     * Returns the instruction addresses at which execution is paused.
+     *
+     * @return the breakpoint addresses in ascending order
+     */
     public List<Integer> getBreakpoints() {
         List<Integer> result = new ArrayList<>(breakpoints);
         result.sort(null);
@@ -835,6 +850,8 @@ public class Edu32Cpu implements Cpu {
     // ------------------------------------------------------------------
 
     /**
+     * Tests the signed-less condition from the current flags.
+     *
      * @return true when the signed comparison reports "less" (SF != OF)
      */
     private boolean signedLess() {
@@ -1090,6 +1107,9 @@ public class Edu32Cpu implements Cpu {
     }
 
     /**
+     * Looks up the DPL of the gate for an interrupt or exception vector.
+     *
+     * @param vector the vector whose gate is inspected
      * @return the DPL of the gate for {@code vector} (IDT entry or Java
      *         registration), or {@code -1} when no gate exists
      */
@@ -1106,7 +1126,7 @@ public class Edu32Cpu implements Cpu {
      * Delivers one exception or interrupt: a present IDT entry runs the
      * guest handler, otherwise a registered Java handler runs. Delivery
      * failures cascade to the double-fault vector; see
-     * {@link #deliverWithCascade}.
+     * {@link #deliverWithCascade(int, int, int)}.
      *
      * @param vector    the delivered vector
      * @param errorCode the error code, or {@code -1} when the vector has
@@ -1245,8 +1265,10 @@ public class Edu32Cpu implements Cpu {
     // ------------------------------------------------------------------
 
     /**
-     * @return the eip after the current instruction; control transfers
-     *         (task T1.4) overwrite the eip themselves
+     * Computes the sequential instruction address after the current one.
+     *
+     * @return the {@code eip} after the current instruction; control
+     *         transfers (task T1.4) overwrite the {@code eip} themselves
      */
     private int nextEip() {
         return registers.getEip() + Decoder.LENGTH;
@@ -1345,7 +1367,7 @@ public class Edu32Cpu implements Cpu {
 
     /**
      * Writes the operand of a single-operand instruction, see
-     * {@link #readSingleOperand}.
+     * {@link #readSingleOperand(DecodedInstruction, int)}.
      */
     private void writeSingleOperand(DecodedInstruction ins, int size, int value) {
         if (ins.getMode() == DecodedInstruction.MODE_REG) {

@@ -17,8 +17,8 @@ import pub.source.sysomat.lang.Program;
  * Installs the interrupt handlers of a SysC kernel module (task T6.5).
  *
  * <p>A kernel module is generated with
- * {@link SyscCodeGenerator#generate(SyscUnit, boolean) emitStart
- * {@code false}}, assembled, and mapped with
+ * {@link SyscCodeGenerator#generate(SyscUnit, boolean)} and
+ * {@code emitStart = false}, assembled, and mapped with
  * {@link Loader#loadKernelModule(Program)}. This class then marks the
  * vector of every {@code __interrupt(n)} function present in the IDT,
  * so the machine delivers the vector to the guest handler ahead of any

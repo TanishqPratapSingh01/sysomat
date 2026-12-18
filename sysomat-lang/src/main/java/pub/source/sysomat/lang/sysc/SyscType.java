@@ -32,7 +32,7 @@ public final class SyscType {
         CHAR,
         /** Four bytes, signed. */
         INT,
-        /** A pointer to {@link #getElementType()}. */
+        /** A pointer; the pointed-to type is {@link SyscType#getElementType()}. */
         POINTER
     }
 
@@ -46,7 +46,15 @@ public final class SyscType {
         this.arraySize = arraySize;
     }
 
-    /** A {@code void}, {@code char} or {@code int} type. */
+    /**
+     * A {@code void}, {@code char} or {@code int} type.
+     *
+     * @param kind the base kind, not {@link Kind#POINTER}
+     * @return the type for the given base kind
+     * @throws IllegalArgumentException if {@code kind} is
+     *         {@link Kind#POINTER}; pointer types are created with
+     *         {@link #pointerTo(SyscType)}
+     */
     public static SyscType of(Kind kind) {
         if (kind == Kind.POINTER) {
             throw new IllegalArgumentException("pointer type needs an element type");
@@ -54,12 +62,24 @@ public final class SyscType {
         return new SyscType(kind, null, -1);
     }
 
-    /** A pointer to {@code elementType}. */
+    /**
+     * A pointer to {@code elementType}.
+     *
+     * @param elementType the pointed-to type, not {@code null}
+     * @return a pointer type with the given element type
+     */
     public static SyscType pointerTo(SyscType elementType) {
         return new SyscType(Kind.POINTER, elementType, -1);
     }
 
-    /** A copy of {@code base} with an array size. */
+    /**
+     * A copy of this type with an array size; kind and element type
+     * stay the same.
+     *
+     * @param size the number of elements, must not be negative
+     * @return an array type based on this type
+     * @throws IllegalArgumentException if {@code size} is negative
+     */
     public SyscType arrayOf(int size) {
         if (size < 0) {
             throw new IllegalArgumentException("array size must not be negative");
@@ -67,6 +87,12 @@ public final class SyscType {
         return new SyscType(kind, elementType, size);
     }
 
+    /**
+     * The base kind of this type. An array type reports the kind of
+     * its elements.
+     *
+     * @return the kind of this type
+     */
     public Kind getKind() {
         return kind;
     }
@@ -74,6 +100,8 @@ public final class SyscType {
     /**
      * The pointed-to type of a pointer, or {@code null} for the base
      * kinds.
+     *
+     * @return the element type of a pointer type, or {@code null}
      */
     public SyscType getElementType() {
         return elementType;
@@ -81,11 +109,18 @@ public final class SyscType {
 
     /**
      * The array size, or {@code -1} if this is not an array type.
+     *
+     * @return the number of elements, or {@code -1} for non-arrays
      */
     public int getArraySize() {
         return arraySize;
     }
 
+    /**
+     * Whether this is an array type.
+     *
+     * @return {@code true} when an array size was set
+     */
     public boolean isArray() {
         return arraySize >= 0;
     }
@@ -93,6 +128,8 @@ public final class SyscType {
     /**
      * The type of the elements of an array. For a non-array this is
      * the type itself.
+     *
+     * @return the element type of an array, this type otherwise
      */
     public SyscType arrayElement() {
         if (!isArray()) {
@@ -107,6 +144,9 @@ public final class SyscType {
     /**
      * The type an array expression decays to: a pointer to its first
      * element. For a non-array this is the type itself.
+     *
+     * @return a pointer to the first element for arrays, this type
+     *         otherwise
      */
     public SyscType decayed() {
         if (!isArray()) {
@@ -115,7 +155,12 @@ public final class SyscType {
         return pointerTo(arrayElement());
     }
 
-    /** The size in bytes of one value of this type. */
+    /**
+     * The size in bytes of one value of this type.
+     *
+     * @return 1 for {@code char}, 4 for {@code int} and pointers,
+     *         0 for {@code void}
+     */
     public int byteSize() {
         switch (kind) {
             case CHAR:
@@ -129,7 +174,12 @@ public final class SyscType {
         }
     }
 
-    /** A human-readable type name, for example {@code char*} or {@code int[10]}. */
+    /**
+     * A human-readable type name, for example {@code char*} or
+     * {@code int[10]}.
+     *
+     * @return the type name
+     */
     public String describe() {
         if (isArray()) {
             return baseDescribe() + "[" + arraySize + "]";
@@ -151,11 +201,24 @@ public final class SyscType {
         }
     }
 
+    /**
+     * The human-readable type name; same as {@link #describe()}.
+     *
+     * @return the type name
+     */
     @Override
     public String toString() {
         return describe();
     }
 
+    /**
+     * Two types are equal when kind, array size and element type
+     * (recursively) are equal.
+     *
+     * @param other the object to compare with
+     * @return {@code true} when {@code other} is a {@code SyscType}
+     *         equal to this one
+     */
     @Override
     public boolean equals(Object other) {
         if (this == other) {
@@ -170,6 +233,11 @@ public final class SyscType {
                 && Objects.equals(elementType, that.elementType);
     }
 
+    /**
+     * A hash code consistent with {@link #equals(Object)}.
+     *
+     * @return the hash code of this type
+     */
     @Override
     public int hashCode() {
         return Objects.hash(kind, elementType, arraySize);

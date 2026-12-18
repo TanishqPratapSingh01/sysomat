@@ -21,6 +21,8 @@ public class MemoryReadEvent implements CpuEvent {
     private final int value;
 
     /**
+     * Creates the event.
+     *
      * @param address the operand address
      * @param size    accessed bytes, 1, 2 or 4
      * @param value   the value that was read
@@ -31,12 +33,19 @@ public class MemoryReadEvent implements CpuEvent {
         this.value = value;
     }
 
+    /**
+     * The kind of this event: {@link Kind#MEMORY_READ}.
+     *
+     * @return the kind of this event
+     */
     @Override
     public Kind getKind() {
         return Kind.MEMORY_READ;
     }
 
     /**
+     * The operand address.
+     *
      * @return the operand address
      */
     public int getAddress() {
@@ -44,6 +53,8 @@ public class MemoryReadEvent implements CpuEvent {
     }
 
     /**
+     * The number of accessed bytes.
+     *
      * @return accessed bytes, 1, 2 or 4
      */
     public int getSize() {
@@ -51,12 +62,20 @@ public class MemoryReadEvent implements CpuEvent {
     }
 
     /**
+     * The value that was read.
+     *
      * @return the value that was read
      */
     public int getValue() {
         return value;
     }
 
+    /**
+     * A stable one-line description of this event, used by golden tests
+     * and the event list in the UI.
+     *
+     * @return the description
+     */
     @Override
     public String describe() {
         return String.format("read [%08X] size=%d value=%08X", address, size, value);

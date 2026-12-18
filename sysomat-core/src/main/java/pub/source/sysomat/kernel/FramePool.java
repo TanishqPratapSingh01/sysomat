@@ -35,6 +35,9 @@ public class FramePool {
     private final boolean[] allocated;
 
     /**
+     * Creates the pool over the frames starting at {@code firstFrame};
+     * all frames begin free.
+     *
      * @param firstFrame the physical address of the first pool frame,
      *            page aligned and non-negative
      * @param frameCount the number of pool frames, at least 1
@@ -116,6 +119,8 @@ public class FramePool {
     }
 
     /**
+     * Checks whether a frame belongs to this pool.
+     *
      * @param frame the physical frame address
      * @return whether the frame belongs to this pool
      */
@@ -124,6 +129,8 @@ public class FramePool {
     }
 
     /**
+     * Maps a zero-based pool index to its physical frame address.
+     *
      * @param index the zero-based pool frame index
      * @return the physical address of that frame
      * @throws IllegalArgumentException if the index is out of range
@@ -136,6 +143,8 @@ public class FramePool {
     }
 
     /**
+     * Maps a physical frame address to its zero-based pool index.
+     *
      * @param frame a physical frame address
      * @return its zero-based pool index, or -1 when it is outside the pool
      */
@@ -144,6 +153,9 @@ public class FramePool {
     }
 
     /**
+     * Returns the total number of frames in the pool, free or
+     * allocated.
+     *
      * @return the number of pool frames
      */
     public int getCapacity() {
@@ -151,6 +163,8 @@ public class FramePool {
     }
 
     /**
+     * Returns how many frames can still be handed out.
+     *
      * @return the number of frames that are not allocated
      */
     public int getFreeCount() {
@@ -158,6 +172,9 @@ public class FramePool {
     }
 
     /**
+     * Lists the free frames in the order {@link #acquire()} hands them
+     * out.
+     *
      * @return an unmodifiable snapshot of the free frames, in reuse
      *         order
      */

@@ -166,6 +166,9 @@ public class Loader {
     }
 
     /**
+     * Builds a loader with the default swap slot count and process
+     * limit.
+     *
      * @param ramSize the physical RAM size in bytes, at least 1 MiB and
      *            at most {@link PhysicalMemory#MAX_SIZE}
      */
@@ -175,6 +178,8 @@ public class Loader {
     }
 
     /**
+     * Builds a loader with the default process limit.
+     *
      * @param ramSize   the physical RAM size in bytes
      * @param swapSlots the number of swap slots of the swap device
      */
@@ -184,6 +189,8 @@ public class Loader {
     }
 
     /**
+     * Builds a loader without a managed frame pool.
+     *
      * @param ramSize      the physical RAM size in bytes
      * @param swapSlots    the number of swap slots of the swap device
      * @param maxProcesses the maximum number of processes, within
@@ -460,7 +467,11 @@ public class Loader {
         memory.writeWord(entry + 4, 1 | (dpl << 1));
     }
 
-    /** @return whether retained programs are available for a pool rebuild */
+    /**
+     * Checks whether loaded programs are retained for a pool rebuild.
+     *
+     * @return whether retained programs are available for a pool rebuild
+     */
     public boolean hasRetainedPrograms() {
         return !programs.isEmpty();
     }
@@ -507,52 +518,90 @@ public class Loader {
 
     // --- accessors ---------------------------------------------------
 
-    /** @return the simulated CPU */
+    /**
+     * Returns the simulated CPU of the machine.
+     *
+     * @return the simulated CPU
+     */
     public Edu32Cpu getCpu() {
         return cpu;
     }
 
-    /** @return the physical memory behind the machine */
+    /**
+     * Returns the physical memory of the machine.
+     *
+     * @return the physical memory behind the machine
+     */
     public PhysicalMemory getMemory() {
         return memory;
     }
 
-    /** @return the live register file */
+    /**
+     * Returns the register file of the CPU.
+     *
+     * @return the live register file
+     */
     public Registers getRegisters() {
         return registers;
     }
 
-    /** @return the kernel: process table, context switch, boot info */
+    /**
+     * Returns the kernel of the machine.
+     *
+     * @return the kernel: process table, context switch, boot info
+     */
     public Kernel getKernel() {
         return kernel;
     }
 
-    /** @return the device registry */
+    /**
+     * Returns the registry of the simulated devices.
+     *
+     * @return the device registry
+     */
     public DeviceSpace getDeviceSpace() {
         return deviceSpace;
     }
 
-    /** @return the MMU, for reverse lookups and permission checks */
+    /**
+     * Returns the memory management unit of the machine.
+     *
+     * @return the MMU, for reverse lookups and permission checks
+     */
     public Mmu getMmu() {
         return mmuBus.getMmu();
     }
 
-    /** @return the console device */
+    /**
+     * Returns the console device of the machine.
+     *
+     * @return the console device
+     */
     public ConsoleDevice getConsole() {
         return console;
     }
 
-    /** @return the timer device */
+    /**
+     * Returns the timer device of the machine.
+     *
+     * @return the timer device
+     */
     public TimerDevice getTimer() {
         return timer;
     }
 
-    /** @return the swap device */
+    /**
+     * Returns the swap device of the machine.
+     *
+     * @return the swap device
+     */
     public SwapDevice getSwap() {
         return swap;
     }
 
     /**
+     * Returns the Java page-fault strategy of the machine.
+     *
      * @return the Java page-fault strategy (task T6.6), or {@code null}
      *         when the loader was built without a frame pool
      */
@@ -561,6 +610,8 @@ public class Loader {
     }
 
     /**
+     * Returns the managed frame pool of the machine.
+     *
      * @return the managed frame pool (task T6.6), or {@code null} when
      *         the loader was built without a pool
      */
@@ -568,39 +619,67 @@ public class Loader {
         return framePool;
     }
 
-    /** @return the physical frame of the upcall scratch page, -1 before the first load */
+    /**
+     * Returns the physical frame reserved for upcall scratch work.
+     *
+     * @return the physical frame of the upcall scratch page, -1 before the first load
+     */
     public int getUpcallScratchFrame() {
         return upcallScratchFrame;
     }
 
-    /** @return the virtual address of the IDT */
+    /**
+     * Returns the fixed virtual address of the shared IDT page.
+     *
+     * @return the virtual address of the IDT
+     */
     public int getIdtVirtual() {
         return IDT_VA;
     }
 
-    /** @return the virtual address of the syscall park loop */
+    /**
+     * Returns the fixed virtual address of the shared syscall park loop.
+     *
+     * @return the virtual address of the syscall park loop
+     */
     public int getParkVirtual() {
         return PARK_VA;
     }
 
-    /** @return the virtual address the user stack top ({@code esp}) starts at */
+    /**
+     * Returns the virtual address the user stack pointer starts at.
+     *
+     * @return the virtual address the user stack top ({@code esp}) starts at
+     */
     public int getStackTopVirtual() {
         return STACK_TOP_VA;
     }
 
     // --- snapshot support (task T5.4) ----------------------------------
 
-    /** @return the physical frame of the shared IDT page */
+    /**
+     * Returns the physical frame backing the shared IDT page.
+     *
+     * @return the physical frame of the shared IDT page
+     */
     public int getIdtFrame() {
         return idtFrame;
     }
 
-    /** @return the physical frame of the shared park page */
+    /**
+     * Returns the physical frame backing the shared park page.
+     *
+     * @return the physical frame of the shared park page
+     */
     public int getParkFrame() {
         return parkFrame;
     }
 
-    /** @return the physical RAM size in bytes */
+    /**
+     * Returns the configured physical RAM size.
+     *
+     * @return the physical RAM size in bytes
+     */
     public int getRamSize() {
         return ramSize;
     }
@@ -616,7 +695,11 @@ public class Loader {
         parkFrame = restoredParkFrame;
     }
 
-    /** @return the frame pool cursor of the loader */
+    /**
+     * Returns the current cursor of the frame allocator.
+     *
+     * @return the frame pool cursor of the loader
+     */
     public int getAllocatorNext() {
         return allocator.getNext();
     }
@@ -630,7 +713,11 @@ public class Loader {
         allocator.setNext(next);
     }
 
-    /** @return a copy of the machine-wide table links (directory index to table) */
+    /**
+     * Returns the machine-wide page table links.
+     *
+     * @return a copy of the machine-wide table links (directory index to table)
+     */
     public Map<Integer, Integer> getSharedTablesCopy() {
         return new HashMap<>(sharedTables);
     }

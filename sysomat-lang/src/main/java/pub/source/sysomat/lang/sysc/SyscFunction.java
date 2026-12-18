@@ -24,15 +24,31 @@ public final class SyscFunction {
         private final SyscType type;
         private final String name;
 
+        /**
+         * Creates a parameter declaration.
+         *
+         * @param type the declared parameter type
+         * @param name the parameter name within the function body
+         */
         public Parameter(SyscType type, String name) {
             this.type = type;
             this.name = name;
         }
 
+        /**
+         * The declared type of the parameter.
+         *
+         * @return the parameter type
+         */
         public SyscType getType() {
             return type;
         }
 
+        /**
+         * The name of the parameter.
+         *
+         * @return the parameter name
+         */
         public String getName() {
             return name;
         }
@@ -48,6 +64,8 @@ public final class SyscFunction {
     private final int column;
 
     /**
+     * Creates a function declaration.
+     *
      * @param returnType      the declared return type, {@code void} allowed
      * @param name            the function name
      * @param parameters      the declared parameters, may be empty
@@ -70,23 +88,47 @@ public final class SyscFunction {
         this.column = column;
     }
 
+    /**
+     * The declared return type of the function.
+     *
+     * @return the return type, {@code void} allowed
+     */
     public SyscType getReturnType() {
         return returnType;
     }
 
+    /**
+     * The name of the function.
+     *
+     * @return the function name
+     */
     public String getName() {
         return name;
     }
 
+    /**
+     * The declared parameters of the function.
+     *
+     * @return the parameters in declaration order, possibly empty
+     */
     public List<Parameter> getParameters() {
         return parameters;
     }
 
+    /**
+     * The body of the function.
+     *
+     * @return the body block
+     */
     public SyscStatement.Block getBody() {
         return body;
     }
 
-    /** Whether the function carries the {@code __kernel} attribute. */
+    /**
+     * Whether the function carries the {@code __kernel} attribute.
+     *
+     * @return {@code true} for a {@code __kernel} function
+     */
     public boolean isKernel() {
         return kernel;
     }
@@ -94,17 +136,28 @@ public final class SyscFunction {
     /**
      * The IDT vector of the {@code __interrupt(n)} attribute, or
      * {@code -1} when absent.
+     *
+     * @return the interrupt vector, or {@code -1} when the function is
+     *         no interrupt handler
      */
     public int getInterruptVector() {
         return interruptVector;
     }
 
-    /** The one-based source line of the declaration. */
+    /**
+     * The one-based source line of the declaration.
+     *
+     * @return the source line
+     */
     public int getLine() {
         return line;
     }
 
-    /** The one-based source column of the declaration. */
+    /**
+     * The one-based source column of the declaration.
+     *
+     * @return the source column
+     */
     public int getColumn() {
         return column;
     }

@@ -37,6 +37,9 @@ public final class MemoryAccessEvent {
     private final int newValue;
 
     /**
+     * Creates one memory access event with the values before and after
+     * the access.
+     *
      * @param kind     read or write
      * @param address  start address of the access
      * @param size     accessed bytes, 1 or 4
@@ -52,6 +55,8 @@ public final class MemoryAccessEvent {
     }
 
     /**
+     * Returns whether this event describes a read or a write access.
+     *
      * @return read or write
      */
     public Kind getKind() {
@@ -59,6 +64,8 @@ public final class MemoryAccessEvent {
     }
 
     /**
+     * Returns the start address of the access.
+     *
      * @return start address of the access
      */
     public int getAddress() {
@@ -66,6 +73,8 @@ public final class MemoryAccessEvent {
     }
 
     /**
+     * Returns the number of accessed bytes.
+     *
      * @return accessed bytes, 1 or 4
      */
     public int getSize() {
@@ -73,6 +82,9 @@ public final class MemoryAccessEvent {
     }
 
     /**
+     * Returns the value before the access; for read events this is the
+     * value that was read.
+     *
      * @return value before the access; for reads the value that was read
      */
     public int getOldValue() {
@@ -80,12 +92,21 @@ public final class MemoryAccessEvent {
     }
 
     /**
+     * Returns the value after the access; for read events this is the
+     * value that was read.
+     *
      * @return value after the access; for reads the value that was read
      */
     public int getNewValue() {
         return newValue;
     }
 
+    /**
+     * Returns a single-line representation of the access: kind, address
+     * range and the old and new values in hexadecimal.
+     *
+     * @return the formatted event
+     */
     @Override
     public String toString() {
         return kind + " [" + address + ".." + (address + size - 1) + "]"

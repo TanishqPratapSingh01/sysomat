@@ -58,7 +58,11 @@ public class BootInfo {
     private final PhysicalMemory memory;
 
     /**
+     * Creates the view on the boot-info page in the given physical
+     * memory.
+     *
      * @param memory the physical memory, not {@code null}
+     * @throws IllegalArgumentException if {@code memory} is {@code null}
      */
     public BootInfo(PhysicalMemory memory) {
         if (memory == null) {
@@ -91,27 +95,47 @@ public class BootInfo {
         }
     }
 
-    /** @return the pool start */
+    /**
+     * Reads the pool start from the page.
+     *
+     * @return the physical address of the first free frame
+     */
     public int getPoolStart() {
         return memory.readWord(FRAME + POOL_START);
     }
 
-    /** @return the pool size in bytes */
+    /**
+     * Reads the pool size from the page.
+     *
+     * @return the pool size in bytes
+     */
     public int getPoolSize() {
         return memory.readWord(FRAME + POOL_SIZE);
     }
 
-    /** @return the number of swap slots */
+    /**
+     * Reads the swap slot count from the page.
+     *
+     * @return the number of swap slots
+     */
     public int getSwapSlots() {
         return memory.readWord(FRAME + SWAP_SLOTS);
     }
 
-    /** @return the maximum process count */
+    /**
+     * Reads the maximum process count from the page.
+     *
+     * @return the maximum process count
+     */
     public int getMaxProcesses() {
         return memory.readWord(FRAME + MAX_PROCESSES);
     }
 
-    /** @return the first process identifier */
+    /**
+     * Reads the first process identifier from the page.
+     *
+     * @return the first process identifier (1)
+     */
     public int getFirstPid() {
         return memory.readWord(FRAME + FIRST_PID);
     }
@@ -130,6 +154,8 @@ public class BootInfo {
     }
 
     /**
+     * Reads the page directory of a process from the page.
+     *
      * @param pid the process identifier
      * @return the page-directory base, 0 when the process does not exist
      */

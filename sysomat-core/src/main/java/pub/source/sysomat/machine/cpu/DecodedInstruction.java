@@ -77,68 +77,123 @@ public final class DecodedInstruction {
         this.imm = imm;
     }
 
-    /** @return the opcode number */
+    /**
+     * The opcode number.
+     *
+     * @return the opcode number
+     */
     public int getOpcode() {
         return opcode;
     }
 
-    /** @return the register code of the reg field */
+    /**
+     * The register code of the reg field.
+     *
+     * @return the register code of the reg field
+     */
     public int getReg() {
         return reg;
     }
 
-    /** @return the addressing mode */
+    /**
+     * The addressing mode, one of the {@code MODE_} constants.
+     *
+     * @return the addressing mode
+     */
     public int getMode() {
         return mode;
     }
 
-    /** @return the register code of the base field */
+    /**
+     * The register code of the base field.
+     *
+     * @return the register code of the base field
+     */
     public int getBase() {
         return base;
     }
 
-    /** @return the register code of the index field */
+    /**
+     * The register code of the index field.
+     *
+     * @return the register code of the index field
+     */
     public int getIndex() {
         return index;
     }
 
-    /** @return the index scale (1, 2, 4) or -1 if invalid */
+    /**
+     * The index scale.
+     *
+     * @return the index scale (1, 2, 4) or -1 if invalid
+     */
     public int getScale() {
         return scale;
     }
 
-    /** @return the movzx/movsx width in bits (8, 16) or -1 if invalid */
+    /**
+     * The movzx/movsx width.
+     *
+     * @return the movzx/movsx width in bits (8, 16) or -1 if invalid
+     */
     public int getWidth() {
         return width;
     }
 
-    /** @return whether the rm operand is the imm32 field */
+    /**
+     * Whether the rm operand is the imm32 field.
+     *
+     * @return whether the rm operand is the imm32 field
+     */
     public boolean isImmFlag() {
         return immFlag;
     }
 
-    /** @return the arithmetic/logic direction bit */
+    /**
+     * The arithmetic/logic direction bit: when set, the reg field is
+     * the destination, otherwise the rm operand.
+     *
+     * @return the arithmetic/logic direction bit
+     */
     public boolean isDirFlag() {
         return dirFlag;
     }
 
-    /** @return whether the shift count comes from cl instead of imm8 */
+    /**
+     * Whether the shift count comes from {@code cl} instead of the
+     * imm8 field.
+     *
+     * @return whether the shift count comes from cl instead of imm8
+     */
     public boolean isCountFromCl() {
         return countFromCl;
     }
 
-    /** @return the disp32 field */
+    /**
+     * The disp32 field, used as displacement or as PC-relative jump
+     * target.
+     *
+     * @return the disp32 field
+     */
     public int getDisp() {
         return disp;
     }
 
-    /** @return the imm32 field */
+    /**
+     * The imm32 field, used as immediate operand or shift count.
+     *
+     * @return the imm32 field
+     */
     public int getImm() {
         return imm;
     }
 
     /**
-     * Symbolic assembler-style text of this instruction.
+     * Symbolic assembler-style text of this instruction, for listing,
+     * disassembly and golden tests. Unknown opcodes render as a
+     * {@code db} placeholder.
+     *
+     * @return the assembler-style text of this instruction
      */
     @Override
     public String toString() {

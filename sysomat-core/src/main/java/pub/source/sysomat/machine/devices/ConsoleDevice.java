@@ -42,21 +42,40 @@ public class ConsoleDevice implements Device {
 
     private final List<Integer> output = new ArrayList<>();
 
+    /**
+     * Creates a console with an empty output buffer.
+     */
+    public ConsoleDevice() {
+    }
+
+    /** {@inheritDoc} */
     @Override
     public int getPortBase() {
         return PORT_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getMmioBase() {
         return MMIO_BASE;
     }
 
+    /** {@inheritDoc} */
     @Override
     public int getRegisterCount() {
         return 2;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Reading {@link #REG_DATA} returns zero (keyboard input is a
+     * backlog item); reading {@link #REG_STATUS} returns {@link
+     * #STATUS_READY}.
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public int readRegister(int index) {
         switch (index) {
@@ -71,6 +90,16 @@ public class ConsoleDevice implements Device {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Writing {@link #REG_DATA} appends the low byte of the value to
+     * the output buffer; writing {@link #REG_STATUS} is ignored (the
+     * register is read-only).
+     *
+     * @throws IllegalArgumentException if the register index is out of
+     *         range
+     */
     @Override
     public void writeRegister(int index, int value) {
         switch (index) {
@@ -86,12 +115,15 @@ public class ConsoleDevice implements Device {
         }
     }
 
+    /** {@inheritDoc} */
     @Override
     public int tick() {
         return -1;
     }
 
     /**
+     * The characters written to the console so far.
+     *
      * @return an unmodifiable view of the output buffer: the written
      *         characters, each 0..255, in write order
      */

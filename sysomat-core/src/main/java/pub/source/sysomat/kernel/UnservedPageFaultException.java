@@ -19,6 +19,7 @@ package pub.source.sysomat.kernel;
  */
 public class UnservedPageFaultException extends RuntimeException {
 
+    /** Serial version identifier for serialization. */
     private static final long serialVersionUID = 1L;
 
     /** Why a fault could not be served. */
@@ -37,11 +38,16 @@ public class UnservedPageFaultException extends RuntimeException {
         NO_FREE_FRAMES
     }
 
+    /** The typed reason why the fault could not be served. */
     private final Cause cause;
+    /** The faulting virtual address, as recorded in {@code cr2}. */
     private final int faultAddress;
+    /** The error code supplied with the page-fault delivery. */
     private final int errorCode;
 
     /**
+     * Creates the exception with the full reason of the fault.
+     *
      * @param cause        the typed reason
      * @param faultAddress the faulting virtual address (cr2)
      * @param errorCode    the #PF error code
@@ -55,17 +61,29 @@ public class UnservedPageFaultException extends RuntimeException {
         this.errorCode = errorCode;
     }
 
-    /** @return the typed reason (not the underlying cause of the chain) */
+    /**
+     * Returns why the fault could not be served.
+     *
+     * @return the typed reason (not the underlying cause of the chain)
+     */
     public Cause getReason() {
         return cause;
     }
 
-    /** @return the faulting virtual address (cr2) */
+    /**
+     * Returns the address that caused the fault.
+     *
+     * @return the faulting virtual address (cr2)
+     */
     public int getFaultAddress() {
         return faultAddress;
     }
 
-    /** @return the #PF error code */
+    /**
+     * Returns the error code of the #PF delivery.
+     *
+     * @return the #PF error code
+     */
     public int getErrorCode() {
         return errorCode;
     }

@@ -22,10 +22,15 @@ public class PageFaultException extends CpuFaultException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The #PF error code stored in the trap frame for this fault. */
     private final int errorCode;
+
+    /** The faulting virtual address loaded into {@code cr2}. */
     private final int faultAddress;
 
     /**
+     * Creates the fault.
+     *
      * @param errorCode the #PF error code (bits 0-2, AGENTS.md section
      *            4.3)
      * @param faultAddress the faulting virtual address, for {@code cr2}
@@ -37,12 +42,20 @@ public class PageFaultException extends CpuFaultException {
         this.faultAddress = faultAddress;
     }
 
+    /**
+     * The #PF error code pushed into the trap frame for this fault.
+     *
+     * @return the error code
+     */
     @Override
     public int getErrorCode() {
         return errorCode;
     }
 
     /**
+     * The faulting virtual address the machine writes to {@code cr2}
+     * before delivering the fault.
+     *
      * @return the faulting virtual address
      */
     public int getFaultAddress() {

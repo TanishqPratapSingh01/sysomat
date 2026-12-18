@@ -22,6 +22,8 @@ public class MemoryWriteEvent implements CpuEvent {
     private final int newValue;
 
     /**
+     * Creates the event.
+     *
      * @param address  the operand address
      * @param size     written bytes, 1, 2 or 4
      * @param oldValue the value before the write
@@ -34,12 +36,19 @@ public class MemoryWriteEvent implements CpuEvent {
         this.newValue = newValue;
     }
 
+    /**
+     * The kind of this event: {@link Kind#MEMORY_WRITE}.
+     *
+     * @return the kind of this event
+     */
     @Override
     public Kind getKind() {
         return Kind.MEMORY_WRITE;
     }
 
     /**
+     * The operand address.
+     *
      * @return the operand address
      */
     public int getAddress() {
@@ -47,6 +56,8 @@ public class MemoryWriteEvent implements CpuEvent {
     }
 
     /**
+     * The number of written bytes.
+     *
      * @return written bytes, 1, 2 or 4
      */
     public int getSize() {
@@ -54,6 +65,8 @@ public class MemoryWriteEvent implements CpuEvent {
     }
 
     /**
+     * The value before the write.
+     *
      * @return the value before the write
      */
     public int getOldValue() {
@@ -61,12 +74,20 @@ public class MemoryWriteEvent implements CpuEvent {
     }
 
     /**
+     * The value after the write.
+     *
      * @return the value after the write
      */
     public int getNewValue() {
         return newValue;
     }
 
+    /**
+     * A stable one-line description of this event, used by golden tests
+     * and the event list in the UI.
+     *
+     * @return the description
+     */
     @Override
     public String describe() {
         return String.format("write [%08X] size=%d %08X -> %08X",

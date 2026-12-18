@@ -44,29 +44,47 @@ public class Process {
         this.state = ProcessState.READY;
     }
 
-    /** @return the process identifier */
+    /**
+     * Returns the process identifier.
+     *
+     * @return the process identifier
+     */
     public int getPid() {
         return pid;
     }
 
-    /** @return the current lifecycle state */
+    /**
+     * Returns the current lifecycle state.
+     *
+     * @return the current lifecycle state
+     */
     public ProcessState getState() {
         return state;
     }
 
     /**
+     * Changes the lifecycle state, for example from
+     * {@link ProcessState#READY} to {@link ProcessState#RUNNING} on a
+     * dispatch.
+     *
      * @param state the new lifecycle state
      */
     public void setState(ProcessState state) {
         this.state = state;
     }
 
-    /** @return the saved execution context */
+    /**
+     * Returns the saved execution context.
+     *
+     * @return the saved execution context
+     */
     public ProcessContext getContext() {
         return context;
     }
 
     /**
+     * Returns the exit code recorded for a terminated process.
+     *
      * @return the exit code of a terminated process: the {@code code}
      *         argument of its {@code exit} syscall
      */
@@ -74,12 +92,18 @@ public class Process {
         return exitCode;
     }
 
-    /** @param exitCode the new exit code */
+    /**
+     * Records the exit code of a terminated process.
+     *
+     * @param exitCode the new exit code
+     */
     public void setExitCode(int exitCode) {
         this.exitCode = exitCode;
     }
 
     /**
+     * Returns the vector associated with the process's ending cause.
+     *
      * @return the vector that ended the process with an exception
      *         (#DE 0, #UD 6, #GP 13, #PF 14, or the syscall vector for
      *         an unknown syscall), 0 when the process exited cleanly
@@ -88,12 +112,18 @@ public class Process {
         return faultVector;
     }
 
-    /** @param faultVector the new fault vector */
+    /**
+     * Records the vector that ended the process with an exception.
+     *
+     * @param faultVector the new fault vector
+     */
     public void setFaultVector(int faultVector) {
         this.faultVector = faultVector;
     }
 
     /**
+     * Returns the remaining sleep time of a blocked process.
+     *
      * @return the remaining timer interrupts of a blocked process
      *         (task T5.2: {@code sleep} counts them down)
      */
@@ -101,11 +131,21 @@ public class Process {
         return sleepTicks;
     }
 
-    /** @param sleepTicks the new remaining timer interrupts */
+    /**
+     * Sets the remaining timer interrupts of a blocked process.
+     *
+     * @param sleepTicks the new remaining timer interrupts
+     */
     public void setSleepTicks(int sleepTicks) {
         this.sleepTicks = sleepTicks;
     }
 
+    /**
+     * Returns a concise representation of this process, including its
+     * identifier and lifecycle state.
+     *
+     * @return a string representation of this process
+     */
     @Override
     public String toString() {
         return "Process[pid=" + pid + ", state=" + state + "]";

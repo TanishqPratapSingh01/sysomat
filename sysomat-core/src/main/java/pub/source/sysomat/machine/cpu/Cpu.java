@@ -174,6 +174,8 @@ public interface Cpu {
     void requestInterrupt(int vector);
 
     /**
+     * Whether an interrupt is pending delivery for the vector.
+     *
      * @param vector the vector, 0 to 255
      * @return true when the vector is pending delivery
      * @throws IllegalArgumentException if the vector is out of range

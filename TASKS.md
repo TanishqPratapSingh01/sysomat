@@ -136,8 +136,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Swing-Erweiterung: Hilfe-Menü mit F1 öffnet das Handbuch in einem nicht modalen ManualPanel; robuste ID-/NAME-Anker-Navigation, Swing-Basisformatierung, bildschirmabhängige Dialoggröße, HTML-Ressourcen, Bildextraktion, Sprachwechsel und Hyperlinks sind unit-getestet.
   - Verifiziert: Beispiel-End-to-End-Tests, Export-Wiederholbarkeit, Codeblock-Vergleich mit den kanonischen Beispielen, ManualSupport-/ManualPanel-Tests, `mvn -q verify` und FAT-JAR-Smoke-Test mit Dialoggröße sowie Same-Page-/Cross-Page-Ankern grün.
   - Offen: Die menschliche Abnahme durch eine dritte Person mit dem Handbuch steht noch aus; die Checkbox bleibt deshalb offen.
-- [ ] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
+- [x] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
   - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
+  - Agent-Umsetzung: JavaDoc für öffentliche APIs in core/lang, Paketübersichten und Architekturübersicht in `sysomat-core`; fehlende Standardkonstruktoren ausdrücklich dokumentiert und die fehlerhafte MMU-Paketdeklaration korrigiert.
+  - Verifiziert: `mvn -pl sysomat-core,sysomat-lang -am clean javadoc:javadoc` ohne Quelltext-Warnungen und `mvn -q verify` grün.
 - [ ] T9.4 (T9.3) Zur Laufzeit zwischen drei Oberflächenvarianten wechseln: bisherige Normal-UI, Retro-Farbschema-UI und Full-blown-CRT-Optik-UI.
   - Abnahme: Umschaltung ohne Neustart über das Ansichtsmenü; Normal-UI bleibt unverändert, Retro ändert das Farbschema, CRT ergänzt Pixel-Schrift, Scanlines und Phosphor-Optik; alle Ansichten, mehrsprachigen Texte und Funktionen bleiben in allen drei Modi vollständig bedienbar.
 

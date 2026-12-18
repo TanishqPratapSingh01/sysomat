@@ -27,6 +27,14 @@ public class ProcessTimingTracker {
     private final Map<Integer, ProcessTiming> timings = new HashMap<>();
 
     /**
+     * Creates an empty tracker without any process records.
+     */
+    public ProcessTimingTracker() {
+    }
+
+    /**
+     * Returns the timing record of a process, creating it on first use.
+     *
      * @param pid the process identifier
      * @return the timing record, created on first use
      */
@@ -41,7 +49,12 @@ public class ProcessTimingTracker {
 
     // --- kernel hooks ---------------------------------------------------
 
-    /** Records the submission of a process at the given logical time. */
+    /**
+     * Records the submission of a process at the given logical time.
+     *
+     * @param pid         the process identifier
+     * @param logicalTime the current logical time
+     */
     public void submitted(int pid, int logicalTime) {
         timingFor(pid).submitted(logicalTime);
     }
@@ -50,28 +63,58 @@ public class ProcessTimingTracker {
      * Records a dispatch. {@code wasReady} marks a process that waited
      * in the ready state (its waiting time closes here); the first
      * dispatch of a process closes the submission-to-first-run period.
+     *
+     * @param pid         the process identifier
+     * @param logicalTime the current logical time
+     * @param wasReady    whether the process waited in the ready state
+     *                    before this dispatch
      */
     public void dispatched(int pid, int logicalTime, boolean wasReady) {
         timingFor(pid).dispatched(logicalTime, wasReady);
     }
 
-    /** Records that a running process left the CPU. */
+    /**
+     * Records that a running process left the CPU.
+     *
+     * @param pid         the process identifier
+     * @param logicalTime the current logical time
+     */
     public void leftRunning(int pid, int logicalTime) {
         timingFor(pid).leftRunning(logicalTime);
     }
 
-    /** Records that a blocked process became ready again. */
+    /**
+     * Records that a blocked process became ready again.
+     *
+     * @param pid         the process identifier
+     * @param logicalTime the current logical time
+     */
     public void becameReady(int pid, int logicalTime) {
         timingFor(pid).becameReady(logicalTime);
     }
 
-    /** Records the termination of a process. */
+    /**
+     * Records the termination of a process.
+     *
+     * @param pid         the process identifier
+     * @param logicalTime the current logical time
+     */
     public void finished(int pid, int logicalTime) {
         timingFor(pid).finished(logicalTime);
     }
 
     /**
      * Restores one record from snapshot data (task T5.4).
+     *
+     * @param pid             the process identifier
+     * @param submittedAt     logical time of submission, {@code -1} if unknown
+     * @param firstDispatchAt logical time of the first dispatch, {@code -1} if never run
+     * @param finishedAt      logical time of termination, {@code -1} while alive
+     * @param runTicks        accumulated run time in logical ticks
+     * @param waitTicks       accumulated wait time in logical ticks
+     * @param blockedTicks    accumulated blocked time in logical ticks
+     * @param dispatchCount   number of dispatches
+     * @param sinceMark       logical time of the last state change
      */
     public void restoreTiming(int pid, int submittedAt, int firstDispatchAt,
             int finishedAt, long runTicks, long waitTicks, long blockedTicks,
@@ -80,19 +123,30 @@ public class ProcessTimingTracker {
                 runTicks, waitTicks, blockedTicks, dispatchCount, sinceMark);
     }
 
-    /** @return the record of a process, or {@code null} when unknown */
+    /**
+     * Returns the record of a process without creating it.
+     *
+     * @param pid the process identifier
+     * @return the record of a process, or {@code null} when unknown
+     */
     public ProcessTiming get(int pid) {
         return timings.get(pid);
     }
 
-    /** @return the records of all known processes, by PID ascending */
+    /**
+     * Returns the records of all known processes.
+     *
+     * @return the records of all known processes, sorted by PID ascending
+     */
     public List<ProcessTiming> getAll() {
         List<ProcessTiming> all = new ArrayList<>(timings.values());
         all.sort((a, b) -> Integer.compare(a.getPid(), b.getPid()));
         return all;
     }
 
-    /** Drops all records (machine rebuild). */
+    /**
+     * Drops all records (machine rebuild).
+     */
     public void reset() {
         timings.clear();
     }

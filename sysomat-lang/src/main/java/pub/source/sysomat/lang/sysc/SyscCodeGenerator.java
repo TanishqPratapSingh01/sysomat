@@ -96,6 +96,15 @@ public final class SyscCodeGenerator {
      * Generates the assembler source; {@code emitStart} controls
      * whether the {@code _start} entry and the {@code main} check are
      * produced (kernel modules of task T6.5 pass {@code false}).
+     *
+     * @param unit      an analyzed compilation unit
+     * @param emitStart whether to emit the {@code _start} entry and
+     *                  require a valid {@code main} function
+     * @return the assembler source text
+     * @throws SyscException if the unit was not analyzed, or in
+     *         {@code emitStart} mode if {@code main} is missing or
+     *         malformed, or if {@code __kernel} or {@code __interrupt}
+     *         functions are present
      */
     public static String generate(SyscUnit unit, boolean emitStart) throws SyscException {
         SyscCodeGenerator generator = new SyscCodeGenerator();

@@ -25,16 +25,24 @@ package pub.source.sysomat.machine.devices;
 public interface Device {
 
     /**
+     * The first I/O port of this device; register {@code i} is
+     * reachable at port {@code getPortBase() + i}.
+     *
      * @return the first I/O port of this device
      */
     int getPortBase();
 
     /**
+     * The first memory-mapped address of this device; register
+     * {@code i} is reachable at address {@code getMmioBase() + 4 * i}.
+     *
      * @return the first memory-mapped address of this device
      */
     int getMmioBase();
 
     /**
+     * The number of 32-bit registers of this device.
+     *
      * @return the number of 32-bit registers of this device
      */
     int getRegisterCount();

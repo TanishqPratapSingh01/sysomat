@@ -28,6 +28,25 @@ public class RoundRobinScheduler implements Scheduler {
     /** The PID picked last, {@code -1} before the first pick. */
     private int lastPicked = -1;
 
+    /**
+     * Creates a round robin scheduler whose rotation cursor sits before
+     * the first PID, so the first pick returns the smallest ready PID.
+     */
+    public RoundRobinScheduler() {
+    }
+
+    /**
+     * Picks the next process in round robin order: the smallest ready
+     * PID greater than the last picked one, wrapping around to the
+     * smallest ready PID when no larger one exists. The currently
+     * running process is skipped as long as another process is ready.
+     *
+     * @param currentPid the PID of the process that holds the CPU
+     * @param readyPids  the PIDs of all ready processes
+     * @return the PID to run next, {@code currentPid} when it is the
+     *         only ready process, or {@code -1} when no process is
+     *         ready
+     */
     @Override
     public int pick(int currentPid, int[] readyPids) {
         if (readyPids == null || readyPids.length == 0) {
@@ -58,12 +77,18 @@ public class RoundRobinScheduler implements Scheduler {
         return best;
     }
 
+    /**
+     * Restarts the rotation: the cursor returns to {@code -1}, so the
+     * next pick starts again at the smallest ready PID.
+     */
     @Override
     public void reset() {
         lastPicked = -1;
     }
 
     /**
+     * Returns the PID picked last.
+     *
      * @return the PID picked last, {@code -1} before the first pick
      *         (snapshot save, task T5.4)
      */

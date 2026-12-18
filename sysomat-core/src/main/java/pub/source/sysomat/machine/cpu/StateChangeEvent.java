@@ -21,6 +21,8 @@ public class StateChangeEvent implements CpuEvent {
     private final CpuState newState;
 
     /**
+     * Creates the event.
+     *
      * @param oldState the state before the change
      * @param newState the state after the change
      */
@@ -29,12 +31,19 @@ public class StateChangeEvent implements CpuEvent {
         this.newState = newState;
     }
 
+    /**
+     * The kind of this event: {@link Kind#STATE_CHANGE}.
+     *
+     * @return the kind of this event
+     */
     @Override
     public Kind getKind() {
         return Kind.STATE_CHANGE;
     }
 
     /**
+     * The state before the change.
+     *
      * @return the state before the change
      */
     public CpuState getOldState() {
@@ -42,12 +51,20 @@ public class StateChangeEvent implements CpuEvent {
     }
 
     /**
+     * The state after the change.
+     *
      * @return the state after the change
      */
     public CpuState getNewState() {
         return newState;
     }
 
+    /**
+     * A stable one-line description of this event, used by golden tests
+     * and the event list in the UI.
+     *
+     * @return the description
+     */
     @Override
     public String describe() {
         return "state " + oldState + " -> " + newState;

@@ -28,6 +28,12 @@ public class DeviceSpace {
     private final List<Device> devices = new ArrayList<>();
 
     /**
+     * Creates an empty device registry.
+     */
+    public DeviceSpace() {
+    }
+
+    /**
      * Registers a device.
      *
      * @param device the device, not {@code null}
@@ -49,6 +55,8 @@ public class DeviceSpace {
     }
 
     /**
+     * The registered devices.
+     *
      * @return an unmodifiable view of the registered devices, in
      *         registration order
      */
@@ -119,6 +127,9 @@ public class DeviceSpace {
     }
 
     /**
+     * Tests whether an address lies inside the MMIO range of a
+     * registered device.
+     *
      * @param address an address
      * @return true when the address lies inside the MMIO range of a
      *         device (alignment is not considered)

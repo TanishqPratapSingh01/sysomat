@@ -92,6 +92,8 @@ public final class SyscToken {
     private final int column;
 
     /**
+     * Creates a token.
+     *
      * @param kind   the token class
      * @param text   the source text of the token
      * @param line   one-based source line
@@ -104,22 +106,50 @@ public final class SyscToken {
         this.column = column;
     }
 
+    /**
+     * The class of this token.
+     *
+     * @return the token kind
+     */
     public Kind getKind() {
         return kind;
     }
 
+    /**
+     * The text of the token. For string literals this is the content
+     * without the quotes, for character literals including the quotes,
+     * and for the EOF token the empty string.
+     *
+     * @return the token text, never {@code null}
+     */
     public String getText() {
         return text;
     }
 
+    /**
+     * The one-based source line of the first character of the token.
+     *
+     * @return the source line
+     */
     public int getLine() {
         return line;
     }
 
+    /**
+     * The one-based source column of the first character of the token.
+     *
+     * @return the source column
+     */
     public int getColumn() {
         return column;
     }
 
+    /**
+     * A diagnostic representation of the token: kind, text and
+     * position.
+     *
+     * @return a human-readable string describing this token
+     */
     @Override
     public String toString() {
         return kind + " '" + text + "' at " + line + ":" + column;

@@ -19,10 +19,17 @@ public class SyscException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
+    /** One-based source line of the error. */
     private final int line;
+
+    /** One-based source column of the error. */
     private final int column;
 
     /**
+     * Creates a new compiler error with source position. The position
+     * is appended to the message so that {@link #getMessage()} is
+     * self-contained.
+     *
      * @param message human-readable error description
      * @param line    one-based source line
      * @param column  one-based source column
@@ -33,12 +40,20 @@ public class SyscException extends Exception {
         this.column = column;
     }
 
-    /** The one-based source line of the error. */
+    /**
+     * The one-based source line of the error.
+     *
+     * @return the source line
+     */
     public int getLine() {
         return line;
     }
 
-    /** The one-based source column of the error. */
+    /**
+     * The one-based source column of the error.
+     *
+     * @return the source column
+     */
     public int getColumn() {
         return column;
     }

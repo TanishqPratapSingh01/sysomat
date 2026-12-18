@@ -19,6 +19,8 @@ public class InvalidOpcodeFault extends CpuFaultException {
     private static final long serialVersionUID = 1L;
 
     /**
+     * Creates the fault.
+     *
      * @param reason a human readable cause
      */
     public InvalidOpcodeFault(String reason) {

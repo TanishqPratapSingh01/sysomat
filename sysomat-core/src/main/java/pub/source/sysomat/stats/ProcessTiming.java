@@ -22,6 +22,10 @@ package pub.source.sysomat.stats;
  * identity {@code turnaround == runTicks + waitTicks + blockedTicks}
  * holds for a process that never blocks, and blocked time is excluded
  * from both waiting and running.</p>
+ *
+ * <p>Instances are created and driven exclusively by
+ * {@link ProcessTimingTracker}; the mutating methods are
+ * package-private kernel hooks.</p>
  */
 public class ProcessTiming {
 
@@ -36,17 +40,38 @@ public class ProcessTiming {
     /** Logical time the process last became RUNNING or READY. */
     private int sinceMark = -1;
 
+    /**
+     * Creates the timing record of one process. Package-private: records
+     * are created and owned by {@link ProcessTimingTracker}.
+     *
+     * @param pid the process identifier
+     */
     ProcessTiming(int pid) {
         this.pid = pid;
     }
 
     // --- kernel hooks (package-private, driven by the kernel) ---------
 
+    /**
+     * Records the submission of the process at the given logical time
+     * and starts the waiting-time accounting.
+     *
+     * @param logicalTime the current logical time
+     */
     void submitted(int logicalTime) {
         submittedAt = logicalTime;
         sinceMark = logicalTime;
     }
 
+    /**
+     * Records a dispatch of the process onto the CPU. When the process
+     * waited in the ready state before, its waiting time closes at this
+     * point; the first dispatch also fixes the first-dispatch timestamp.
+     *
+     * @param logicalTime the current logical time
+     * @param wasReady    whether the process waited in the ready state
+     *                    before this dispatch
+     */
     void dispatched(int logicalTime, boolean wasReady) {
         if (wasReady) {
             waitTicks += logicalTime - sinceMark;
@@ -58,11 +83,24 @@ public class ProcessTiming {
         sinceMark = logicalTime;
     }
 
+    /**
+     * Records that the running process left the CPU: the run time up to
+     * the given logical time is accumulated.
+     *
+     * @param logicalTime the current logical time
+     */
     void leftRunning(int logicalTime) {
         runTicks += logicalTime - sinceMark;
         sinceMark = logicalTime;
     }
 
+    /**
+     * Records that a blocked process became ready again: the blocked
+     * period closes at this point and counts as blocked time, neither
+     * as waiting nor as running time.
+     *
+     * @param logicalTime the current logical time
+     */
     void becameReady(int logicalTime) {
         // The blocked period ends here: it counts as blocked, neither
         // as waiting nor as running; the mark restarts at wake-up.
@@ -70,6 +108,12 @@ public class ProcessTiming {
         sinceMark = logicalTime;
     }
 
+    /**
+     * Records the termination of the process; only the first
+     * termination is kept.
+     *
+     * @param logicalTime the current logical time
+     */
     void finished(int logicalTime) {
         if (finishedAt == -1) {
             finishedAt = logicalTime;
@@ -78,6 +122,15 @@ public class ProcessTiming {
 
     /**
      * Restores the whole record from snapshot data (task T5.4).
+     *
+     * @param restoredSubmittedAt     logical time of submission, {@code -1} if unknown
+     * @param restoredFirstDispatchAt logical time of the first dispatch, {@code -1} if never run
+     * @param restoredFinishedAt      logical time of termination, {@code -1} while alive
+     * @param restoredRunTicks        accumulated run time in logical ticks
+     * @param restoredWaitTicks       accumulated wait time in logical ticks
+     * @param restoredBlockedTicks    accumulated blocked time in logical ticks
+     * @param restoredDispatchCount   number of dispatches
+     * @param restoredSinceMark       logical time of the last state change
      */
     void restoreAll(int restoredSubmittedAt, int restoredFirstDispatchAt,
             int restoredFinishedAt, long restoredRunTicks,
@@ -95,57 +148,97 @@ public class ProcessTiming {
 
     // --- read side -----------------------------------------------------
 
-    /** @return the process identifier */
+    /**
+     * Returns the process identifier this record belongs to.
+     *
+     * @return the process identifier
+     */
     public int getPid() {
         return pid;
     }
 
-    /** @return the logical time of submission, {@code -1} if unknown */
+    /**
+     * Returns the logical time of submission (process creation).
+     *
+     * @return the logical time of submission, {@code -1} if unknown
+     */
     public int getSubmittedAt() {
         return submittedAt;
     }
 
-    /** @return the logical time of the first dispatch, {@code -1} if never run */
+    /**
+     * Returns the logical time of the first dispatch onto the CPU.
+     *
+     * @return the logical time of the first dispatch, {@code -1} if the
+     *         process never ran
+     */
     public int getFirstDispatchAt() {
         return firstDispatchAt;
     }
 
-    /** @return the logical time of termination, {@code -1} while alive */
+    /**
+     * Returns the logical time of termination.
+     *
+     * @return the logical time of termination, {@code -1} while the
+     *         process is alive
+     */
     public int getFinishedAt() {
         return finishedAt;
     }
 
-    /** @return how many times the process was dispatched */
+    /**
+     * Returns how many times the process was dispatched onto the CPU.
+     *
+     * @return the dispatch count
+     */
     public int getDispatchCount() {
         return dispatchCount;
     }
 
     /**
-     * @return the internal since-mark (snapshot save, task T5.4): the
-     *         logical time the process last changed state
+     * Returns the internal since-mark (snapshot save, task T5.4).
+     *
+     * @return the logical time the process last changed state
      */
     public int getSinceMark() {
         return sinceMark;
     }
 
-    /** @return the logical time the process ran on the CPU */
+    /**
+     * Returns the accumulated time the process ran on the CPU.
+     *
+     * @return the run time in logical time ticks
+     */
     public long getRunTicks() {
         return runTicks;
     }
 
-    /** @return the logical time the process waited in the ready state */
+    /**
+     * Returns the accumulated time the process waited in the ready
+     * state.
+     *
+     * @return the waiting time in logical time ticks
+     */
     public long getWaitTicks() {
         return waitTicks;
     }
 
-    /** @return the logical time the process was blocked (sleep) */
+    /**
+     * Returns the accumulated time the process was blocked (for example
+     * sleeping).
+     *
+     * @return the blocked time in logical time ticks
+     */
     public long getBlockedTicks() {
         return blockedTicks;
     }
 
     /**
-     * @return the sojourn time (turnaround): from submission to
-     *         termination, {@code -1} while the process is alive
+     * Returns the sojourn time (turnaround): from submission to
+     * termination.
+     *
+     * @return the sojourn time in logical time ticks, {@code -1} while
+     *         the process is alive or its submission time is unknown
      */
     public long getTurnaroundTime() {
         if (finishedAt == -1 || submittedAt == -1) {

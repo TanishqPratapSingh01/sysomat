@@ -59,11 +59,19 @@ public class Tlb {
      */
     public interface TlbListener {
 
-        /** A lookup found a matching valid entry. */
+        /**
+         * A lookup found a matching valid entry.
+         *
+         * @param virtualPage the virtual page number that was looked up
+         */
         default void onTlbHit(int virtualPage) {
         }
 
-        /** A lookup found no usable entry, the page walk answers. */
+        /**
+         * A lookup found no usable entry, the page walk answers.
+         *
+         * @param virtualPage the virtual page number that was looked up
+         */
         default void onTlbMiss(int virtualPage) {
         }
 
@@ -71,7 +79,11 @@ public class Tlb {
         default void onTlbFlush() {
         }
 
-        /** A valid entry was dropped to make room for a new one. */
+        /**
+         * A valid entry was dropped to make room for a new one.
+         *
+         * @param virtualPage the virtual page number of the evicted entry
+         */
         default void onTlbEvict(int virtualPage) {
         }
     }
@@ -92,32 +104,57 @@ public class Tlb {
         private Entry() {
         }
 
-        /** @return the virtual page number (virtual address &gt;&gt;&gt; 12) */
+        /**
+         * The virtual page number of this entry.
+         *
+         * @return the virtual page number (virtual address &gt;&gt;&gt; 12)
+         */
         public int getVirtualPage() {
             return vpn;
         }
 
-        /** @return the cached physical frame address */
+        /**
+         * The cached physical frame address.
+         *
+         * @return the cached physical frame address
+         */
         public int getFrame() {
             return frame;
         }
 
-        /** @return the cached leaf entry value */
+        /**
+         * The cached leaf entry value.
+         *
+         * @return the cached leaf entry value
+         */
         public int getLeafEntry() {
             return leafEntry;
         }
 
-        /** @return the address of the cached leaf entry */
+        /**
+         * The address of the cached leaf entry.
+         *
+         * @return the address of the cached leaf entry
+         */
         public int getLeafAddress() {
             return leafAddress;
         }
 
-        /** @return whether the entry holds a valid translation */
+        /**
+         * Whether the entry holds a valid translation.
+         *
+         * @return whether the entry holds a valid translation
+         */
         public boolean isValid() {
             return valid;
         }
 
-        /** Updates the cached leaf entry; used by the MMU on a D-bit write-back. */
+        /**
+         * Updates the cached leaf entry; used by the MMU on a D-bit
+         * write-back.
+         *
+         * @param leafEntry the new leaf entry value
+         */
         void setLeafEntry(int leafEntry) {
             this.leafEntry = leafEntry;
         }
@@ -147,6 +184,8 @@ public class Tlb {
     private int failurePercent;
 
     /**
+     * Creates a TLB with the given number of entries.
+     *
      * @param capacity the number of entries, at least 1
      * @throws IllegalArgumentException if the capacity is not positive
      */
@@ -346,32 +385,54 @@ public class Tlb {
         }
     }
 
-    /** @return the number of entries */
+    /**
+     * The number of entries of this TLB.
+     *
+     * @return the number of entries
+     */
     public int getCapacity() {
         return capacity;
     }
 
-    /** @return the number of lookups answered from the cache */
+    /**
+     * The number of lookups answered from the cache.
+     *
+     * @return the number of lookups answered from the cache
+     */
     public long getHitCount() {
         return hits;
     }
 
-    /** @return the number of lookups without a usable entry */
+    /**
+     * The number of lookups without a usable entry.
+     *
+     * @return the number of lookups without a usable entry
+     */
     public long getMissCount() {
         return misses;
     }
 
-    /** @return the number of flushes, from {@code cr3} reloads and drops */
+    /**
+     * The number of flushes.
+     *
+     * @return the number of flushes, from {@code cr3} reloads and drops
+     */
     public long getFlushCount() {
         return flushes;
     }
 
-    /** @return the number of entries dropped to make room */
+    /**
+     * The number of entries dropped to make room for new ones.
+     *
+     * @return the number of entries dropped to make room
+     */
     public long getEvictionCount() {
         return evictions;
     }
 
     /**
+     * The entry at one index.
+     *
      * @param index the entry index
      * @return the entry at that index, valid or not (snapshot save,
      *         task T5.4)
@@ -380,23 +441,42 @@ public class Tlb {
         return entries[index];
     }
 
-    /** @return the FIFO insertion cursor (snapshot save, task T5.4) */
+    /**
+     * The FIFO insertion cursor.
+     *
+     * @return the FIFO insertion cursor (snapshot save, task T5.4)
+     */
     public int getNextInsert() {
         return nextInsert;
     }
 
-    /** @return the cr3 the cache currently belongs to (snapshot save) */
+    /**
+     * The {@code cr3} the cache currently belongs to.
+     *
+     * @return the cr3 the cache currently belongs to (snapshot save)
+     */
     public int getCurrentCr3() {
         return currentCr3;
     }
 
-    /** @return whether {@link #getCurrentCr3()} names a loaded directory */
+    /**
+     * Whether a {@code cr3} has been loaded.
+     *
+     * @return whether {@link #getCurrentCr3()} names a loaded directory
+     */
     public boolean isCr3Loaded() {
         return cr3Loaded;
     }
 
     /**
      * Restores one entry directly (snapshot restore, task T5.4).
+     *
+     * @param index      the entry index
+     * @param vpn        the virtual page number
+     * @param frame      the physical frame address
+     * @param leafEntry  the cached leaf entry value
+     * @param leafAddress the address of the leaf entry
+     * @param valid      whether the entry holds a valid translation
      */
     public void restoreEntry(int index, int vpn, int frame, int leafEntry,
             int leafAddress, boolean valid) {
@@ -407,6 +487,15 @@ public class Tlb {
     /**
      * Restores the insertion cursor, the cache generation and the
      * statistics (snapshot restore, task T5.4).
+     *
+     * @param restoredNextInsert   the FIFO insertion cursor
+     * @param restoredCr3          the {@code cr3} the cache belongs to
+     * @param restoredCr3Loaded    whether the {@code cr3} names a loaded
+     *                             directory
+     * @param restoredHits         the hit counter
+     * @param restoredMisses       the miss counter
+     * @param restoredFlushes      the flush counter
+     * @param restoredEvictions    the eviction counter
      */
     public void restoreCounters(int restoredNextInsert, int restoredCr3,
             boolean restoredCr3Loaded, long restoredHits, long restoredMisses,
@@ -420,7 +509,11 @@ public class Tlb {
         evictions = restoredEvictions;
     }
 
-    /** @return a copy of the entries, for debugging and the UI */
+    /**
+     * A copy of the valid entries.
+     *
+     * @return a copy of the entries, for debugging and the UI
+     */
     public List<Entry> snapshot() {
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {

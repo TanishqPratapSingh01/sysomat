@@ -66,21 +66,41 @@ public class EventLog implements CpuListener {
             this.text = text;
         }
 
-        /** @return the logical time of the entry */
+        /**
+         * Returns the logical time at which the machine produced this
+         * entry.
+         *
+         * @return the logical time of the entry
+         */
         public long getLogicalTime() {
             return logicalTime;
         }
 
-        /** @return the category used by event filters */
+        /**
+         * Returns the category of this entry, as used by the event
+         * filters of the UI.
+         *
+         * @return the category used by event filters
+         */
         public Kind getKind() {
             return kind;
         }
 
-        /** @return the event text */
+        /**
+         * Returns the human-readable event text.
+         *
+         * @return the event text
+         */
         public String getText() {
             return text;
         }
 
+        /**
+         * Returns a single-line representation: the zero-padded logical
+         * time followed by the event text.
+         *
+         * @return the formatted entry
+         */
         @Override
         public String toString() {
             return String.format("%08d %s", logicalTime, text);
@@ -112,6 +132,12 @@ public class EventLog implements CpuListener {
         cpu.addCpuListener(this);
     }
 
+    /**
+     * Records a CPU event with the current logical time. The CPU calls
+     * this method synchronously after every state-relevant step.
+     *
+     * @param event the CPU event to record, not {@code null}
+     */
     @Override
     public void onCpuEvent(CpuEvent event) {
         entries.add(new Entry(cpu.getLogicalTime(), kindOf(event.getKind()),
@@ -160,12 +186,20 @@ public class EventLog implements CpuListener {
         return drained;
     }
 
-    /** @return an unmodifiable view of the entries, oldest first */
+    /**
+     * Returns all currently recorded entries without clearing the log.
+     *
+     * @return an unmodifiable view of the entries, oldest first
+     */
     public List<Entry> getEntries() {
         return Collections.unmodifiableList(entries);
     }
 
-    /** @return the number of entries */
+    /**
+     * Returns the number of currently recorded entries.
+     *
+     * @return the number of entries
+     */
     public int size() {
         return entries.size();
     }
@@ -176,8 +210,10 @@ public class EventLog implements CpuListener {
     }
 
     /**
-     * @return the event texts in order, without the time stamps — the
-     *         sequence that a save/load continuation must reproduce
+     * Returns the event texts in order, without the time stamps — the
+     * sequence that a save/load continuation must reproduce.
+     *
+     * @return the event texts in order, without the time stamps
      */
     public List<String> getTexts() {
         List<String> texts = new ArrayList<>(entries.size());

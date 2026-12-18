@@ -78,6 +78,14 @@ public final class Assembler {
     }
 
     /**
+     * Creates a new assembler. The assembler keeps no state between
+     * calls, so a single instance can assemble any number of source
+     * texts.
+     */
+    public Assembler() {
+    }
+
+    /**
      * Assembles one source text.
      *
      * @param source the whole source, lines separated by {@code \n} or

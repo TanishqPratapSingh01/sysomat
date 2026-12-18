@@ -28,6 +28,8 @@ public final class Segment {
     private final byte[] data;
 
     /**
+     * Creates a new segment.
+     *
      * @param name the section name, {@code .text} or {@code .data}
      * @param virtualAddress the virtual address of the first byte; a
      *            32-bit pattern, so kernel addresses such as
@@ -50,27 +52,47 @@ public final class Segment {
         this.data = data.clone();
     }
 
-    /** @return the section name */
+    /**
+     * Returns the name of the segment.
+     *
+     * @return the section name
+     */
     public String getName() {
         return name;
     }
 
-    /** @return the virtual address of the first byte */
+    /**
+     * Returns the virtual address of the first byte.
+     *
+     * @return the virtual address of the first byte
+     */
     public int getVirtualAddress() {
         return virtualAddress;
     }
 
-    /** @return the permission flags */
+    /**
+     * Returns the permission flags of the segment.
+     *
+     * @return the permission flags
+     */
     public int getFlags() {
         return flags;
     }
 
-    /** @return a copy of the segment bytes */
+    /**
+     * Returns the bytes of the segment.
+     *
+     * @return a copy of the segment bytes
+     */
     public byte[] getData() {
         return data.clone();
     }
 
-    /** @return the size of the segment in bytes */
+    /**
+     * Returns the size of the segment in bytes.
+     *
+     * @return the size of the segment in bytes
+     */
     public int getSize() {
         return data.length;
     }

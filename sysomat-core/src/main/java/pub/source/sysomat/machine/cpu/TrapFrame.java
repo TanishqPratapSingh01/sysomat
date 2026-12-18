@@ -39,6 +39,8 @@ public class TrapFrame {
     private final int errorCode;
 
     /**
+     * Creates a view of a trap frame stored in memory.
+     *
      * @param bus the memory bus the frame lives in
      * @param base the frame base, the {@code esp} after the pushes
      * @param vector the delivered vector
@@ -56,6 +58,8 @@ public class TrapFrame {
     }
 
     /**
+     * Returns the exception or interrupt vector that caused this frame.
+     *
      * @return the delivered vector
      */
     public int getVector() {
@@ -63,6 +67,9 @@ public class TrapFrame {
     }
 
     /**
+     * Whether delivering this vector changed privilege from ring 3 to
+     * ring 0.
+     *
      * @return true when the delivery switched from ring 3 to ring 0
      */
     public boolean isRingSwitch() {
@@ -70,6 +77,8 @@ public class TrapFrame {
     }
 
     /**
+     * Whether this vector has an error code in the frame.
+     *
      * @return true when this vector carries an error code (8, 13, 14)
      */
     public boolean hasErrorCode() {
@@ -77,6 +86,8 @@ public class TrapFrame {
     }
 
     /**
+     * Returns the error code stored in the frame.
+     *
      * @return the error code
      * @throws IllegalStateException when the vector has no error code
      */
@@ -86,6 +97,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the error code stored in the frame.
+     *
      * @param errorCode the new error code value
      * @throws IllegalStateException when the vector has no error code
      */
@@ -95,6 +108,8 @@ public class TrapFrame {
     }
 
     /**
+     * Reads the saved instruction pointer from the frame.
+     *
      * @return the saved {@code eip}
      */
     public int getEip() {
@@ -102,6 +117,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the saved instruction pointer in the frame.
+     *
      * @param eip the new {@code eip} the machine resumes with
      */
     public void setEip(int eip) {
@@ -109,6 +126,8 @@ public class TrapFrame {
     }
 
     /**
+     * Reads the saved pseudo code selector from the frame.
+     *
      * @return the saved pseudo code selector
      */
     public int getCs() {
@@ -116,6 +135,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the saved pseudo code selector in the frame.
+     *
      * @param cs the new pseudo code selector; its CPL becomes the current
      *            one after the implicit or explicit {@code iret}
      */
@@ -124,6 +145,8 @@ public class TrapFrame {
     }
 
     /**
+     * Reads the saved flags value from the frame.
+     *
      * @return the saved {@code eflags}
      */
     public int getEflags() {
@@ -131,6 +154,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the saved flags value restored by {@code iret}.
+     *
      * @param eflags the new flags value restored by the {@code iret}
      */
     public void setEflags(int eflags) {
@@ -138,6 +163,8 @@ public class TrapFrame {
     }
 
     /**
+     * Reads the user stack pointer saved for a ring switch.
+     *
      * @return the user stack pointer saved on a ring switch
      * @throws IllegalStateException without a ring switch
      */
@@ -147,6 +174,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the user stack pointer saved for a ring switch.
+     *
      * @param esp the new user stack pointer
      * @throws IllegalStateException without a ring switch
      */
@@ -156,9 +185,11 @@ public class TrapFrame {
     }
 
     /**
-     * @return the user stack segment saved on a ring switch; EDU32 has
-     *         no {@code ss} register, the value is always the user
-     *         pseudo-selector
+     * Reads the user stack segment saved for a ring switch. EDU32 has
+     * no {@code ss} register, so the value is always the user
+     * pseudo-selector.
+     *
+     * @return the user stack segment saved on a ring switch
      * @throws IllegalStateException without a ring switch
      */
     public int getSavedSs() {
@@ -167,6 +198,8 @@ public class TrapFrame {
     }
 
     /**
+     * Replaces the user stack segment saved for a ring switch.
+     *
      * @param ss the new user stack segment value
      * @throws IllegalStateException without a ring switch
      */

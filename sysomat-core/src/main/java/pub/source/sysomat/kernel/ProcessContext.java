@@ -83,102 +83,182 @@ public class ProcessContext {
         registers.setKsp(ksp);
     }
 
-    /** @return the saved {@code eax} */
+    /**
+     * Returns the saved general-purpose register.
+     *
+     * @return the saved {@code eax}
+     */
     public int getEax() {
         return eax;
     }
 
-    /** @param eax the new {@code eax} */
+    /**
+     * Replaces the saved general-purpose register.
+     *
+     * @param eax the new {@code eax}
+     */
     public void setEax(int eax) {
         this.eax = eax;
     }
 
-    /** @return the saved {@code ebx} */
+    /**
+     * Returns the saved general-purpose register.
+     *
+     * @return the saved {@code ebx}
+     */
     public int getEbx() {
         return ebx;
     }
 
-    /** @param ebx the new {@code ebx} */
+    /**
+     * Replaces the saved general-purpose register.
+     *
+     * @param ebx the new {@code ebx}
+     */
     public void setEbx(int ebx) {
         this.ebx = ebx;
     }
 
-    /** @return the saved {@code ecx} */
+    /**
+     * Returns the saved general-purpose register.
+     *
+     * @return the saved {@code ecx}
+     */
     public int getEcx() {
         return ecx;
     }
 
-    /** @param ecx the new {@code ecx} */
+    /**
+     * Replaces the saved general-purpose register.
+     *
+     * @param ecx the new {@code ecx}
+     */
     public void setEcx(int ecx) {
         this.ecx = ecx;
     }
 
-    /** @return the saved {@code edx} */
+    /**
+     * Returns the saved general-purpose register.
+     *
+     * @return the saved {@code edx}
+     */
     public int getEdx() {
         return edx;
     }
 
-    /** @param edx the new {@code edx} */
+    /**
+     * Replaces the saved general-purpose register.
+     *
+     * @param edx the new {@code edx}
+     */
     public void setEdx(int edx) {
         this.edx = edx;
     }
 
-    /** @return the saved {@code ebp} */
+    /**
+     * Returns the saved base pointer.
+     *
+     * @return the saved {@code ebp}
+     */
     public int getEbp() {
         return ebp;
     }
 
-    /** @param ebp the new {@code ebp} */
+    /**
+     * Replaces the saved base pointer.
+     *
+     * @param ebp the new {@code ebp}
+     */
     public void setEbp(int ebp) {
         this.ebp = ebp;
     }
 
-    /** @return the saved user stack pointer */
+    /**
+     * Returns the saved user stack pointer.
+     *
+     * @return the saved user stack pointer
+     */
     public int getEsp() {
         return esp;
     }
 
-    /** @param esp the new user stack pointer */
+    /**
+     * Replaces the saved user stack pointer.
+     *
+     * @param esp the new user stack pointer
+     */
     public void setEsp(int esp) {
         this.esp = esp;
     }
 
-    /** @return the saved instruction pointer */
+    /**
+     * Returns the saved instruction pointer.
+     *
+     * @return the saved instruction pointer
+     */
     public int getEip() {
         return eip;
     }
 
-    /** @param eip the new instruction pointer */
+    /**
+     * Replaces the saved instruction pointer.
+     *
+     * @param eip the new instruction pointer
+     */
     public void setEip(int eip) {
         this.eip = eip;
     }
 
-    /** @return the saved flags */
+    /**
+     * Returns the saved flags register.
+     *
+     * @return the saved flags
+     */
     public int getEflags() {
         return eflags;
     }
 
-    /** @param eflags the new flags */
+    /**
+     * Replaces the saved flags register.
+     *
+     * @param eflags the new flags
+     */
     public void setEflags(int eflags) {
         this.eflags = eflags;
     }
 
-    /** @return the saved page-directory base */
+    /**
+     * Returns the saved page-directory base.
+     *
+     * @return the saved page-directory base
+     */
     public int getCr3() {
         return cr3;
     }
 
-    /** @param cr3 the new page-directory base */
+    /**
+     * Replaces the saved page-directory base.
+     *
+     * @param cr3 the new page-directory base
+     */
     public void setCr3(int cr3) {
         this.cr3 = cr3;
     }
 
-    /** @return the saved kernel-stack pointer */
+    /**
+     * Returns the saved kernel-stack pointer.
+     *
+     * @return the saved kernel-stack pointer
+     */
     public int getKsp() {
         return ksp;
     }
 
-    /** @param ksp the new kernel-stack pointer */
+    /**
+     * Replaces the saved kernel-stack pointer.
+     *
+     * @param ksp the new kernel-stack pointer
+     */
     public void setKsp(int ksp) {
         this.ksp = ksp;
     }

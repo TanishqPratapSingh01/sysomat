@@ -21,6 +21,8 @@ public class VictimSelectorException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     /**
+     * Creates the exception with a one-line reason.
+     *
      * @param message why the selection failed, one line
      */
     public VictimSelectorException(String message) {

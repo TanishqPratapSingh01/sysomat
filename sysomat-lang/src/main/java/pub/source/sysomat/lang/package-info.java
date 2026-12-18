@@ -9,6 +9,11 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * Assembler, disassembler, loader and binary format.
+ * Assembler, disassembler, loader and binary program format of
+ * Sys-O-Mat (AGENTS.md sections 4 and 5): the two-pass {@link Assembler}
+ * for the EDU32 assembly language, the {@link Disassembler} for the
+ * reverse direction, the {@link BinaryFormat} for portable program
+ * images and the {@link Loader} that boots a {@link Program} on the
+ * simulated machine.
  */
 package pub.source.sysomat.lang;

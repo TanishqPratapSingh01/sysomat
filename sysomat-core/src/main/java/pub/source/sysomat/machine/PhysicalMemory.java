@@ -59,12 +59,22 @@ public class PhysicalMemory implements MemoryBus {
     }
 
     /**
+     * Returns the size of the physical memory in bytes.
+     *
      * @return the size of the physical memory in bytes
      */
     public int size() {
         return size;
     }
 
+    /**
+     * Reads one byte and notifies all registered listeners after the
+     * access has been carried out.
+     *
+     * @param address byte address
+     * @return the byte, zero-extended to 0..255
+     * @throws MemoryRangeException if the address is outside the bus
+     */
     @Override
     public int readByte(int address) {
         checkRange(address, 1);
@@ -73,6 +83,16 @@ public class PhysicalMemory implements MemoryBus {
         return value;
     }
 
+    /**
+     * Reads one 32-bit word, little endian, and notifies all registered
+     * listeners after the access has been carried out. Unaligned addresses
+     * are allowed, like on real x86 hardware.
+     *
+     * @param address address of the first (least significant) byte
+     * @return the 32-bit value
+     * @throws MemoryRangeException if any of the four bytes is outside
+     *         the bus
+     */
     @Override
     public int readWord(int address) {
         checkRange(address, 4);
@@ -84,6 +104,14 @@ public class PhysicalMemory implements MemoryBus {
         return value;
     }
 
+    /**
+     * Writes one byte and notifies all registered listeners after the
+     * access has been carried out.
+     *
+     * @param address byte address
+     * @param value   value, only the low 8 bits are stored
+     * @throws MemoryRangeException if the address is outside the bus
+     */
     @Override
     public void writeByte(int address, int value) {
         checkRange(address, 1);
@@ -92,6 +120,17 @@ public class PhysicalMemory implements MemoryBus {
         fire(new MemoryAccessEvent(MemoryAccessEvent.Kind.WRITE, address, 1, oldValue, value & 0xFF));
     }
 
+    /**
+     * Writes one 32-bit word, little endian, and notifies all registered
+     * listeners after the access has been carried out. Unaligned addresses
+     * are allowed. The write is atomic: a range violation leaves memory
+     * unchanged.
+     *
+     * @param address address of the first (least significant) byte
+     * @param value   the 32-bit value
+     * @throws MemoryRangeException if any of the four bytes is outside
+     *         the bus
+     */
     @Override
     public void writeWord(int address, int value) {
         checkRange(address, 4);
@@ -112,7 +151,10 @@ public class PhysicalMemory implements MemoryBus {
     }
 
     /**
-     * @return a copy of the whole RAM image (task T5.4 snapshots)
+     * Returns a copy of the whole RAM image, as needed for the machine
+     * snapshots of task T5.4.
+     *
+     * @return a copy of the whole RAM image
      */
     public byte[] dump() {
         return ram.clone();

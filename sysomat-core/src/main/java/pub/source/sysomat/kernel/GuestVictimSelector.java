@@ -28,6 +28,9 @@ public class GuestVictimSelector implements VictimSelector {
     private int functionAddress = -1;
 
     /**
+     * Creates the selector that delegates to a guest {@code
+     * page_victim} function through the upcall gateway.
+     *
      * @param gateway        the kernel side of the upcall, not
      *                       {@code null}
      * @param functionAddress the guest {@code page_victim} address, or
@@ -53,6 +56,14 @@ public class GuestVictimSelector implements VictimSelector {
         this.functionAddress = functionAddress;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Throws a {@link VictimSelectorException} when no guest
+     * function is installed, the upcall fails or the returned index is
+     * out of range; the {@link PageFaultHandler} then falls back to
+     * its own order.
+     */
     @Override
     public int select(int n, int[] page, int[] loadedAt, int[] lastAccess,
             int[] accessed) throws VictimSelectorException {

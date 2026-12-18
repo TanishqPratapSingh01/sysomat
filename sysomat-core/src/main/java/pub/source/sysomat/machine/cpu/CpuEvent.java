@@ -30,6 +30,8 @@ public interface CpuEvent {
     }
 
     /**
+     * The kind of this event.
+     *
      * @return the kind of this event
      */
     Kind getKind();

@@ -28,7 +28,12 @@ public class ProcessTable {
     private Process running;
 
     /**
+     * Creates an empty table that accepts at most {@code maxProcesses}
+     * processes.
+     *
      * @param maxProcesses the largest number of processes, positive
+     * @throws IllegalArgumentException if {@code maxProcesses} is not
+     *         positive
      */
     public ProcessTable(int maxProcesses) {
         if (maxProcesses <= 0) {
@@ -57,6 +62,8 @@ public class ProcessTable {
     }
 
     /**
+     * Looks up a process by its identifier.
+     *
      * @param pid the process identifier
      * @return the process with that identifier
      * @throws IllegalArgumentException when no such process exists
@@ -70,29 +77,48 @@ public class ProcessTable {
         throw new IllegalArgumentException("no process with pid " + pid);
     }
 
-    /** @return the process currently on the CPU, or {@code null} */
+    /**
+     * Returns the process currently on the CPU.
+     *
+     * @return the process currently on the CPU, or {@code null}
+     */
     public Process getRunning() {
         return running;
     }
 
     /**
+     * Marks a process as running on the CPU; at most one process is
+     * running at a time.
+     *
      * @param running the new running process, or {@code null} for none
      */
     public void setRunning(Process running) {
         this.running = running;
     }
 
-    /** @return the number of processes in the table */
+    /**
+     * Returns how many processes the table holds.
+     *
+     * @return the number of processes in the table
+     */
     public int size() {
         return processes.size();
     }
 
-    /** @return the largest number of processes */
+    /**
+     * Returns the configured process limit.
+     *
+     * @return the largest number of processes
+     */
     public int getMaxProcesses() {
         return maxProcesses;
     }
 
-    /** @return an unmodifiable-style view of all processes, oldest first */
+    /**
+     * Lists all processes known to the table.
+     *
+     * @return an unmodifiable-style view of all processes, oldest first
+     */
     public List<Process> getAll() {
         return List.copyOf(processes);
     }

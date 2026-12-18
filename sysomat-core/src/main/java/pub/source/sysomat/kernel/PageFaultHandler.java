@@ -71,11 +71,23 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      * bypass these events.
      */
     public interface StatisticsListener {
-        /** A TLB lookup accessed a virtual page in an address space. */
+        /**
+         * A TLB lookup accessed a virtual page in an address space.
+         *
+         * @param cr3         the page-directory base of the address space
+         * @param virtualPage the virtual page number that was accessed
+         * @param logicalTime the simulator logical time of the access
+         */
         default void onPageAccess(int cr3, int virtualPage, long logicalTime) {
         }
 
-        /** Vector 14 was delivered to this Java handler. */
+        /**
+         * Vector 14 was delivered to this Java handler.
+         *
+         * @param cr3         the page-directory base of the address space
+         * @param virtualPage the virtual page number that caused the fault
+         * @param logicalTime the simulator logical time of the fault
+         */
         default void onPageFault(int cr3, int virtualPage, long logicalTime) {
         }
     }
@@ -105,6 +117,9 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private String lastVictimFallback;
 
     /**
+     * Creates the handler over the given machine structures; it starts
+     * with the FIFO strategy and no victim selector.
+     *
      * @param ram  the RAM bus for page tables and page copies; never null
      * @param tlb  the TLB to flush after eviction or an A-bit clear
      * @param swap the swap device; never {@code null}
@@ -143,8 +158,12 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Single-address-space compatibility form of
-     * {@link #pinPage(int, int, int, int)}.
+     * Registers a pinned page in the legacy single-address-space
+     * compatibility form of {@link #pinPage(int, int, int, int)}.
+     *
+     * @param virtualPage the virtual page number
+     * @param frame       the physical frame, page aligned
+     * @param permissions the leaf permission bits to keep, R/W and U/S
      */
     public void pinPage(int virtualPage, int frame, int permissions) {
         pinPage(LEGACY_CR3, virtualPage, frame, permissions);
@@ -172,8 +191,12 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Single-address-space compatibility form of
-     * {@link #defineSwappedPage(int, int, int, int)}.
+     * Registers a swapped page in the legacy single-address-space
+     * compatibility form of {@link #defineSwappedPage(int, int, int, int)}.
+     *
+     * @param virtualPage the virtual page number
+     * @param swapSlot    the swap slot holding the page's content
+     * @param permissions the leaf permission bits to install, R/W and U/S
      */
     public void defineSwappedPage(int virtualPage, int swapSlot,
             int permissions) {
@@ -206,12 +229,20 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         replacementStrategy = strategy;
     }
 
-    /** @return the selected Java replacement strategy */
+    /**
+     * Returns the strategy used for Java eviction.
+     *
+     * @return the selected Java replacement strategy
+     */
     public ReplacementStrategy getReplacementStrategy() {
         return replacementStrategy;
     }
 
-    /** @return the next physical pool frame index inspected by Clock */
+    /**
+     * Returns the position of the Clock hand.
+     *
+     * @return the next physical pool frame index inspected by Clock
+     */
     public int getClockHand() {
         return clockHand;
     }
@@ -265,13 +296,21 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         statisticsListeners = List.copyOf(updated);
     }
 
-    /** Records an observed access on both TLB hits and misses. */
+    /**
+     * Records an observed access on a TLB hit.
+     *
+     * @param virtualPage the virtual page number that was looked up
+     */
     @Override
     public void onTlbHit(int virtualPage) {
         recordAccess(virtualPage);
     }
 
-    /** Records an observed access on both TLB hits and misses. */
+    /**
+     * Records an observed access on a TLB miss.
+     *
+     * @param virtualPage the virtual page number that was looked up
+     */
     @Override
     public void onTlbMiss(int virtualPage) {
         recordAccess(virtualPage);
@@ -300,6 +339,10 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
+     * Returns the total number of vector-14 faults delivered to this
+     * Java handler, whether they were served or not. Guest IDT handlers
+     * bypass this counter.
+     *
      * @return vector-14 faults delivered to this Java handler, served or
      *         not; guest IDT handlers bypass this counter
      */
@@ -308,6 +351,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
+     * Returns the fault count of one address space.
+     *
      * @param cr3 the address space
      * @return its vector-14 faults delivered to this Java handler
      */
@@ -315,17 +360,27 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return faultCounts.getOrDefault(cr3, 0L);
     }
 
-    /** @return an immutable snapshot of total faults by cr3 */
+    /**
+     * Returns the per-address-space fault counters.
+     *
+     * @return an immutable snapshot of total faults by cr3
+     */
     public Map<Integer, Long> getPageFaultCounts() {
         return Collections.unmodifiableMap(new HashMap<>(faultCounts));
     }
 
-    /** @return the number of page faults the handler served */
+    /**
+     * Returns how many faults the handler served successfully.
+     *
+     * @return the number of page faults the handler served
+     */
     public long getServedFaultCount() {
         return servedFaults;
     }
 
     /**
+     * Returns the served fault count of one address space.
+     *
      * @param cr3 the address space
      * @return its served fault count
      */
@@ -333,12 +388,19 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return servedFaultCounts.getOrDefault(cr3, 0L);
     }
 
-    /** @return the number of pages the handler evicted */
+    /**
+     * Returns how many pages the handler evicted to make room.
+     *
+     * @return the number of pages the handler evicted
+     */
     public long getEvictionCount() {
         return evictions;
     }
 
     /**
+     * Reads and clears the fallback reason of the last failed guest
+     * victim selection.
+     *
      * @return the last guest-selector fallback reason; reading clears it
      */
     public String takeLastVictimFallback() {
@@ -367,6 +429,19 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         lastVictimFallback = null;
     }
 
+    /**
+     * Serves a vector-14 fault by loading the page from the swap device
+     * into a pool frame, evicting a loaded page first when the pool is
+     * full. A fault the handler cannot serve raises
+     * {@link UnservedPageFaultException}.
+     *
+     * @param vector     the delivered vector; must be 14
+     * @param frame      the trap frame of the fault
+     * @param registers  the live register file, including {@code cr2} and
+     *                   {@code cr3}
+     * @throws IllegalArgumentException if the vector is not 14
+     * @throws UnservedPageFaultException if the fault cannot be served
+     */
     @Override
     public void handle(int vector, TrapFrame frame, Registers registers) {
         if (vector != PAGE_FAULT_VECTOR) {
@@ -429,15 +504,21 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         }
     }
 
-    /** @return the last fault the handler could not serve, or null */
+    /**
+     * Returns the most recent fault the handler could not serve.
+     *
+     * @return the last fault the handler could not serve, or {@code null}
+     */
     public UnservedPageFaultException getLastUnservedFault() {
         return lastUnserved;
     }
 
     /**
+     * Looks up the frame of a registered page.
+     *
      * @param cr3         the page-directory base
      * @param virtualPage the virtual page number
-     * @return the frame, -1 while swapped, -2 when unknown
+     * @return the frame, {@code -1} while swapped, {@code -2} when unknown
      */
     public int getFrameOf(int cr3, int virtualPage) {
         PageKey key = findPage(cr3, virtualPage);
@@ -446,9 +527,15 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Single-address-space compatibility form of
-     * {@link #getFrameOf(int, int)}; ambiguous multiple address spaces
+     * Looks up the frame of a registered page in the legacy
+     * single-address-space compatibility form of
+     * {@link #getFrameOf(int, int)}. Ambiguous multiple address spaces
      * are rejected instead of returning a random process's frame.
+     *
+     * @param virtualPage the virtual page number
+     * @return the frame, {@code -1} while swapped, {@code -2} when unknown
+     * @throws IllegalStateException if the page exists in multiple address
+     *         spaces
      */
     public int getFrameOf(int virtualPage) {
         PageKey key = findUniqueKey(virtualPage);
@@ -457,6 +544,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
+     * Checks whether a registered page currently occupies a frame.
+     *
      * @param cr3         the address space
      * @param virtualPage the virtual page number
      * @return whether the page is loaded into a frame
@@ -465,7 +554,16 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return getFrameOf(cr3, virtualPage) >= 0;
     }
 
-    /** Single-address-space compatibility form of {@link #isLoaded(int, int)}. */
+    /**
+     * Checks whether a registered page currently occupies a frame in
+     * the legacy single-address-space compatibility form of
+     * {@link #isLoaded(int, int)}.
+     *
+     * @param virtualPage the virtual page number
+     * @return whether the page is loaded into a frame
+     * @throws IllegalStateException if the page exists in multiple address
+     *         spaces
+     */
     public boolean isLoaded(int virtualPage) {
         return getFrameOf(virtualPage) >= 0;
     }

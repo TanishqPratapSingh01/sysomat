@@ -38,7 +38,7 @@ import java.util.List;
  * {@code ksp}), the page directories, the trap frame and the device
  * registers.
  *
- * <p>A context switch ({@link #switchTo}) saves the running process's
+ * <p>A context switch ({@link #switchTo(Process, TrapFrame)}) saves the running process's
  * {@link ProcessContext} from the live register file and loads the
  * target's. When the switch happens inside trap delivery — the normal
  * case for syscalls, the timer and exceptions — the caller passes the
@@ -76,9 +76,9 @@ import java.util.List;
  * {@code page_victim} function in ring 0 with interrupts disabled and a
  * bounded instruction budget; an invalid result, an exception or a
  * budget overrun falls back to the Java strategy and is reported to the
- * {@link EventLog} set through {@link #setEventLog}. A guest page-fault
- * handler replaces the Java one through its IDT entry; the Java
- * {@link PageFaultHandler} set through {@link #setPageFaultHandler}
+ * {@link EventLog} set through {@link #setEventLog(EventLog)}. A guest
+ * page-fault handler replaces the Java one through its IDT entry; the Java
+ * {@link PageFaultHandler} set through {@link #setPageFaultHandler(PageFaultHandler)}
  * serves vector 14 while no guest handler is present.</p>
  */
 public class Kernel implements UpcallGateway {
@@ -303,6 +303,10 @@ public class Kernel implements UpcallGateway {
     // --- handler factories (registered on the CPU, AGENTS.md 3.3) -----
 
     /**
+     * Creates the Java handler for the syscall vector {@code 0x80}
+     * (DPL 3). The handler dispatches {@code exit}, {@code write},
+     * {@code yield} and {@code sleep}.
+     *
      * @return the Java handler for the syscall vector {@code 0x80}
      *         (DPL 3), dispatching {@code exit}, {@code write},
      *         {@code yield} and {@code sleep}
@@ -312,6 +316,9 @@ public class Kernel implements UpcallGateway {
     }
 
     /**
+     * Creates the Java handler for timer vector 32. The handler wakes
+     * processes whose sleep count reached zero.
+     *
      * @return the Java handler for the timer vector 32: it wakes
      *         processes whose sleep count reached zero
      */
@@ -320,13 +327,19 @@ public class Kernel implements UpcallGateway {
     }
 
     /**
-     * @return the Java handler for the fault vectors {0, 6, 13, 14}: a
+     * Creates the Java handler for the fault vectors 0, 6, 13 and 14.
+     * A fault from ring 3 ends the current process with a visible cause;
+     * a fault from ring 0 is a kernel bug. When a
+     * {@link PageFaultHandler} is set
+     * ({@link #setPageFaultHandler(PageFaultHandler)}), a page fault from
+     * ring 3 goes to it first and only an unserved fault ends the process
+     * (AGENTS.md section 3.3, task T6.6).
+     *
+     * @return the Java handler for the fault vectors 0, 6, 13 and 14: a
      *         fault from ring 3 ends the current process with a visible
      *         cause; a fault from ring 0 is a kernel bug. When a
-     *         {@link PageFaultHandler} is set ({@link
-     *         #setPageFaultHandler}), a page fault from ring 3 goes to
-     *         it first and only an unserved fault ends the process
-     *         (AGENTS.md section 3.3, task T6.6)
+     *         {@link PageFaultHandler} is set, a page fault from ring 3
+     *         goes to it first and only an unserved fault ends the process
      */
     public InterruptHandler createFaultHandler() {
         return faultHandler;
@@ -436,7 +449,7 @@ public class Kernel implements UpcallGateway {
      * one is set (AGENTS.md section 3.3, task T6.6); the machine retries
      * the faulting instruction once the handler served the fault. An
      * unserved fault ends the process with the typed cause as its exit
-     * code ({@link UnservedPageFaultException.Cause#ordinal()}) and
+     * code ({@link java.lang.Enum#ordinal()}) and
      * vector 14. Every other fault keeps the old behaviour.
      */
     private void onFaultDispatch(int vector, TrapFrame frame,
@@ -557,27 +570,47 @@ public class Kernel implements UpcallGateway {
         }
     }
 
-    /** @return the process currently on the CPU, or {@code null} */
+    /**
+     * Returns the process currently on the CPU.
+     *
+     * @return the process currently on the CPU, or {@code null}
+     */
     public Process getRunning() {
         return table.getRunning();
     }
 
-    /** @return the process table */
+    /**
+     * Returns the kernel's process registry.
+     *
+     * @return the process table
+     */
     public ProcessTable getTable() {
         return table;
     }
 
-    /** @return the boot-info page */
+    /**
+     * Returns the view on the boot-info page.
+     *
+     * @return the boot-info page
+     */
     public BootInfo getBootInfo() {
         return bootInfo;
     }
 
-    /** @return the scheduling policy */
+    /**
+     * Returns the currently installed scheduling policy.
+     *
+     * @return the scheduling policy
+     */
     public Scheduler getScheduler() {
         return scheduler;
     }
 
-    /** @return the per-process timing records in logical time */
+    /**
+     * Returns the tracker of waiting, running and sojourn times.
+     *
+     * @return the per-process timing records in logical time
+     */
     public ProcessTimingTracker getTimingTracker() {
         return timing;
     }
@@ -587,7 +620,7 @@ public class Kernel implements UpcallGateway {
     /**
      * Sets the Java page-fault strategy for vector 14: a page fault
      * from ring 3 goes to it before the kernel ends the process (see
-     * {@link #onFaultDispatch}). {@code null} keeps the old behaviour,
+     * {@link #createFaultHandler()}). {@code null} keeps the old behaviour,
      * where every ring-3 fault ends the process.
      *
      * @param pageFaultHandler the strategy, or {@code null}
@@ -648,6 +681,17 @@ public class Kernel implements UpcallGateway {
         this.upcallScratchPhys = physicalAddress;
     }
 
+    /**
+     * Runs the guest {@code sched_pick} function through the upcall
+     * runner. The ready-PID array is copied to the scratch page and
+     * passed by pointer.
+     *
+     * @param functionAddress the guest function's virtual address
+     * @param currentPid      the PID holding the CPU, or {@code -1}
+     * @param readyPids       the ready PIDs, ascending
+     * @return the guest's {@code eax}
+     * @throws UpcallFailedException when the upcall produced no result
+     */
     @Override
     public int schedPick(int functionAddress, int currentPid,
             int[] readyPids) throws UpcallFailedException {
@@ -658,6 +702,20 @@ public class Kernel implements UpcallGateway {
                 UPCALL_BUDGET);
     }
 
+    /**
+     * Runs the guest {@code page_victim} function through the upcall
+     * runner. The four candidate arrays are copied to the scratch page
+     * and passed by pointer.
+     *
+     * @param functionAddress the guest function's virtual address
+     * @param page            the candidate virtual page numbers
+     * @param loadedAt        when each candidate was loaded (logical time)
+     * @param lastAccess      when each candidate was last observed accessed
+     *                        (logical time)
+     * @param accessed        the A bit of each candidate's leaf entry, 0 or 1
+     * @return the guest's {@code eax}, a candidate index
+     * @throws UpcallFailedException when the upcall produced no result
+     */
     @Override
     public int pageVictim(int functionAddress, int[] page, int[] loadedAt,
             int[] lastAccess, int[] accessed) throws UpcallFailedException {
@@ -668,6 +726,13 @@ public class Kernel implements UpcallGateway {
                 UPCALL_BUDGET);
     }
 
+    /**
+     * Reports a fallback to the Java strategy as a kernel event. The
+     * kernel records the reason in the {@link EventLog} set through
+     * {@link #setEventLog(EventLog)}; without a log the report is dropped.
+     *
+     * @param reason what happened, one line
+     */
     @Override
     public void reportUpcallFallback(String reason) {
         if (eventLog != null) {
@@ -809,7 +874,7 @@ public class Kernel implements UpcallGateway {
      * handlers become recorders, so an exception inside the guest is
      * observed by the runner instead of being delivered somewhere.
      *
-     * @return what was masked, for {@link #unmaskFaultVectors}
+     * @return what was masked, for {@link #unmaskFaultVectors(UpcallMask)}
      * @throws UpcallFailedException with {@code MASKING_FAILED} when an
      *         IDT entry cannot be read; the partial masking is undone
      */
@@ -842,7 +907,7 @@ public class Kernel implements UpcallGateway {
         }
     }
 
-    /** Restores what {@link #maskFaultVectors} masked, vector by vector. */
+    /** Restores what {@link #maskFaultVectors()} masked, vector by vector. */
     private void unmaskFaultVectors(UpcallMask mask) {
         for (int i = 0; i < FAULT_VECTORS.length; i++) {
             int vector = FAULT_VECTORS[i];

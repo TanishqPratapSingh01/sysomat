@@ -33,6 +33,8 @@ public class MmuBus implements MemoryBus {
     private final Mmu mmu;
 
     /**
+     * Creates a paging bus with the default TLB capacity.
+     *
      * @param backing   the bus served for physical addresses (typically
      *                  a device bus over RAM); never {@code null}
      * @param registers the live register file for PG, {@code cr3} and
@@ -43,6 +45,8 @@ public class MmuBus implements MemoryBus {
     }
 
     /**
+     * Creates a paging bus with the given TLB capacity.
+     *
      * @param backing     the bus served for physical addresses; never
      *                    {@code null}
      * @param registers   the live register file for PG, {@code cr3} and
@@ -62,6 +66,8 @@ public class MmuBus implements MemoryBus {
     }
 
     /**
+     * The MMU used for translation.
+     *
      * @return the MMU used for translation, for reverse lookups and
      *         debugging
      */
@@ -73,6 +79,12 @@ public class MmuBus implements MemoryBus {
         return (registers.getCr0() & Registers.CR0_PG) != 0;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>With paging enabled the virtual address is translated through
+     * the {@link Mmu} first; a fault leaves no partial effect.
+     */
     @Override
     public int readByte(int address) {
         if (!pagingEnabled()) {
@@ -81,6 +93,12 @@ public class MmuBus implements MemoryBus {
         return backing.readByte(translate(address, false));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>With paging enabled a word access that crosses a page boundary
+     * is translated page by page before the first byte is read.
+     */
     @Override
     public int readWord(int address) {
         if (!pagingEnabled()) {
@@ -99,6 +117,12 @@ public class MmuBus implements MemoryBus {
         return value;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>With paging enabled the virtual address is translated through
+     * the {@link Mmu} first; a fault leaves no partial effect.
+     */
     @Override
     public void writeByte(int address, int value) {
         if (!pagingEnabled()) {
@@ -108,6 +132,13 @@ public class MmuBus implements MemoryBus {
         backing.writeByte(translate(address, true), value);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>With paging enabled a word access that crosses a page boundary
+     * is translated page by page before the first byte is written, so a
+     * fault leaves the access without any partial effect.
+     */
     @Override
     public void writeWord(int address, int value) {
         if (!pagingEnabled()) {

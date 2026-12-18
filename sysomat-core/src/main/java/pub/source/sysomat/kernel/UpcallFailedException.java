@@ -40,12 +40,17 @@ public class UpcallFailedException extends RuntimeException {
         KERNEL_STACK
     }
 
+    /** Serial version identifier for serialization. */
     private static final long serialVersionUID = 1L;
 
+    /** The typed reason why the upcall produced no result. */
     private final Reason reason;
+    /** The exception vector raised by the guest, or {@code -1} if none. */
     private final int vector;
 
     /**
+     * Creates the exception without an exception vector.
+     *
      * @param reason why the upcall failed, not {@code null}
      */
     public UpcallFailedException(Reason reason) {
@@ -53,6 +58,9 @@ public class UpcallFailedException extends RuntimeException {
     }
 
     /**
+     * Creates the exception, naming the vector when the guest raised
+     * an exception.
+     *
      * @param reason why the upcall failed, not {@code null}
      * @param vector the exception vector the guest raised, or {@code -1}
      */
@@ -63,12 +71,20 @@ public class UpcallFailedException extends RuntimeException {
         this.vector = vector;
     }
 
-    /** @return why the upcall failed */
+    /**
+     * Returns why the upcall produced no result.
+     *
+     * @return why the upcall failed
+     */
     public Reason getReason() {
         return reason;
     }
 
-    /** @return the exception vector the guest raised, or {@code -1} */
+    /**
+     * Returns the vector of the exception the guest raised.
+     *
+     * @return the exception vector the guest raised, or {@code -1}
+     */
     public int getVector() {
         return vector;
     }

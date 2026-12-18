@@ -11,13 +11,21 @@
 package pub.source.sysomat.lang;
 
 /**
- * A malformed binary program image (AGENTS.md section 5).
+ * Thrown when a binary program image is malformed (AGENTS.md
+ * section 5): wrong magic, unsupported version or truncated segment
+ * data. It is a {@link RuntimeException} because it reports broken
+ * input to {@link BinaryFormat#read(byte[])} rather than a
+ * recoverable situation.
  */
 public class BinaryFormatException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
-    /** @param message what is wrong with the image */
+    /**
+     * Creates a new exception.
+     *
+     * @param message what is wrong with the image
+     */
     public BinaryFormatException(String message) {
         super(message);
     }

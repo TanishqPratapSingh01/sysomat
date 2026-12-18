@@ -30,6 +30,9 @@ public class DeviceBus implements MemoryBus {
     private final DeviceSpace deviceSpace;
 
     /**
+     * Creates a bus that serves device registers from their MMIO ranges
+     * and all other addresses from the backing memory.
+     *
      * @param backing     the memory served for all non-device addresses;
      *                    never {@code null}
      * @param deviceSpace the device registry; never {@code null}
@@ -45,6 +48,12 @@ public class DeviceBus implements MemoryBus {
         this.deviceSpace = deviceSpace;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Byte reads inside a device MMIO range raise a {@link
+     * MemoryRangeException}: device registers are 32-bit only.
+     */
     @Override
     public int readByte(int address) {
         if (deviceSpace.isMmioAddress(address)) {
@@ -53,6 +62,12 @@ public class DeviceBus implements MemoryBus {
         return backing.readByte(address);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Word reads inside a device MMIO range are served from the
+     * addressed device register.
+     */
     @Override
     public int readWord(int address) {
         if (deviceSpace.isMmioAddress(address)) {
@@ -61,6 +76,12 @@ public class DeviceBus implements MemoryBus {
         return backing.readWord(address);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Byte writes inside a device MMIO range raise a {@link
+     * MemoryRangeException}: device registers are 32-bit only.
+     */
     @Override
     public void writeByte(int address, int value) {
         if (deviceSpace.isMmioAddress(address)) {
@@ -69,6 +90,12 @@ public class DeviceBus implements MemoryBus {
         backing.writeByte(address, value);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Word writes inside a device MMIO range are served to the
+     * addressed device register.
+     */
     @Override
     public void writeWord(int address, int value) {
         if (deviceSpace.isMmioAddress(address)) {
