@@ -9,6 +9,22 @@ The German version is available as [user-manual.md](user-manual.md). Register,
 instruction, fault, and page-table technical terms remain unchanged in both
 languages.
 
+## Table of contents
+
+- [1. Installation and start](#sec-installation)
+- [2. Window, menu, and session](#sec-window)
+- [3. Controlling execution](#sec-execution)
+- [4. Views](#sec-views)
+- [5. EDU32 machine model](#sec-machine)
+- [6. Assembler reference](#sec-assembler)
+- [Individual assembler instructions](#sec-instructions)
+- [7. SysC reference](#sec-sysc)
+- [8. Examples](#sec-examples)
+- [9. Limitations of this development stage](#sec-limitations)
+- [10. Exporting this manual](#sec-export)
+
+<a id="sec-installation"></a>
+
 ## 1. Installation and start
 
 ### Requirements
@@ -55,6 +71,8 @@ mvn -q -pl sysomat-ui -am \
 The tests are in the UI module because the kernel and compiler do not allow
 file access, including in tests, in this development stage.
 
+<a id="sec-window"></a>
+
 ## 2. Window, menu, and session
 
 ### File menu
@@ -81,7 +99,11 @@ remain unchanged in both languages.
 
 ### Help menu
 
+**User manual (F1)** opens the manual in a separate, non-modal Swing window.
+The table of contents and links between language versions also work there.
 **About** shows the project description.
+
+<a id="sec-execution"></a>
 
 ## 3. Controlling execution
 
@@ -107,6 +129,8 @@ the instruction at the breakpoint is executed once.
 programs are rebuilt. Guest kernel modules, custom handlers, and timer
 settings are not preserved. The frame count can only be applied when retained
 programs exist.
+
+<a id="sec-views"></a>
 
 ## 4. Views
 
@@ -183,6 +207,8 @@ Below the tabs is the event list. The **Kind** filter distinguishes All,
 Registers, Memory reads, Memory writes, State, and External. The text filter
 ignores case. The list is bounded to 100,000 events; the display shows the
 count and selected details.
+
+<a id="sec-machine"></a>
 
 ## 5. EDU32 machine model
 
@@ -280,6 +306,8 @@ result in `eax`:
 Exceptions are precise: the faulting instruction leaves no partial changes,
 `eip` points to it, and it is repeated after `iret`.
 
+<a id="sec-assembler"></a>
+
 ## 6. Assembler reference
 
 ### Basic structure
@@ -322,10 +350,10 @@ automatically the `start` label. Memory operands are `[disp]`, `[base]`,
 `[base+disp]`, and `[base+index*1|2|4+disp]`; the base register must be
 written first inside the brackets. Immediate values are 32 bits. Operand
 width is 32 bits; 8-bit accesses only through `movzx`/`movsx` for loads and
-`mov [mem], al|bl|cl|dl` for stores. The assembler can accept a `word`
-operand prefix, but the CPU raises #UD for it; user programs should therefore
-use only the 8-bit form. Kernel addresses such as `org 0xE0000000` are
-supported as a single literal.
+`mov [mem], al|bl|cl|dl` for stores. For `movzx`/`movsx`, 16-bit memory
+sources are valid. A `word` register operand is accepted by the assembler but
+raises #UD in the CPU, so register sources must use the 8-bit form. Kernel
+addresses such as `org 0xE0000000` are supported as a single literal.
 
 ### Instruction table
 
@@ -340,11 +368,109 @@ supported as a single literal.
 `hlt` with IF=1 waits for the next interrupt; with IF=0 it stops the machine.
 User programs terminate with syscall `exit`.
 
+<a id="sec-instructions"></a>
+
+### Individual instructions
+
+The following tables describe every instruction individually. `rm` denotes a
+register or memory operand, `r` a register, and `m` a memory operand. Unless
+stated otherwise, flags remain unchanged. Invalid register or operand
+combinations raise #UD; accesses to control registers remain privileged.
+
+#### Transfer and stack
+
+| Instruction | Operands and exact effect |
+|---|---|
+| `mov` (0x01/0x02) | `mov rm, r`, `mov r, rm`, `mov rm, imm32`, or `mov r, imm32` copies a 32-bit value. `mov [mem], al` stores the low byte of `eax`; `bl`, `cl`, and `dl` work analogously; there is no 8-bit register-to-register move. Accesses to `cr0`, `cr2`, `cr3`, and `ksp` raise #GP in ring 3. |
+| `movzx` (0x04) | `movzx r32, rm8` or `movzx r32, m16` loads the source and zero-extends it to 32 bits. |
+| `movsx` (0x05) | `movsx r32, rm8` or `movsx r32, m16` loads the source and sign-extends it to 32 bits. |
+| `lea` (0x06) | `lea r32, m` computes only the effective memory address and writes it to the destination register; no memory read takes place. |
+| `xchg` (0x07) | `xchg r32, r32` or `xchg r32, m32` exchanges a register with a register or with a memory contents. |
+| `push` (0x08) | `push rm32` decreases `esp` by 4 and stores the 32-bit value at the new stack address. |
+| `pop` (0x09) | `pop rm32` reads the 32-bit value at `esp`, increases `esp` by 4, and writes the value to the destination. |
+
+#### Arithmetic
+
+For `add`, `sub`, and `cmp`, the forms `rm, r`, `r, rm`, `rm, imm32`, and
+`r, imm32` are allowed. `cmp` calculates like `sub` but does not write back.
+
+| Instruction | Operands and exact effect |
+|---|---|
+| `add` (0x10) | Adds source and destination; CF indicates an unsigned carry, OF a signed overflow, and SF/ZF the result. |
+| `sub` (0x11) | Subtracts source from destination; CF indicates an unsigned borrow, OF a signed overflow, and SF/ZF the result. |
+| `cmp` (0x12) | Compares like `sub`; CF, OF, SF, and ZF are set, while the destination remains unchanged. |
+| `inc` (0x17) | Increments one operand by 1. CF remains unchanged; OF, SF, and ZF are set like `add` with 1. |
+| `dec` (0x18) | Decrements one operand by 1. CF remains unchanged; OF, SF, and ZF are set like `sub` with 1. |
+| `neg` (0x19) | Forms the two's-complement negation. CF is 1 except for zero, OF only for `0x80000000`; SF/ZF describe the result. |
+| `imul` (0x1B) | `imul r, rm` multiplies signed values and writes the low 32 bits to `r`. CF/OF indicate whether the product does not fit signed 32 bits; SF/ZF describe the result. |
+| `div` (0x1C) | `div rm` divides the unsigned 64-bit pair `edx:eax` by the operand. The quotient goes to `eax`, the remainder to `edx`; division by zero or quotient overflow raises #DE. Flags remain unchanged. |
+| `idiv` (0x1D) | `idiv rm` performs signed division of `edx:eax`; quotient in `eax`, remainder in `edx`. Division by zero or quotient overflow raises #DE. Flags remain unchanged. |
+| `cdq` (0x1E) | Sets `edx` to `0xFFFFFFFF` if `eax` is negative, otherwise to 0, forming the signed 64-bit pair `edx:eax`. |
+
+#### Logic and shifts
+
+For `and`, `or`, `xor`, and `test`, the same operand forms as for `add` apply.
+`test` sets only flags and does not write back.
+
+| Instruction | Operands and exact effect |
+|---|---|
+| `and` (0x13) | Bitwise AND; writes the result. CF and OF become 0, SF/ZF describe the result. |
+| `or` (0x14) | Bitwise OR; writes the result. CF and OF become 0, SF/ZF describe the result. |
+| `xor` (0x15) | Bitwise exclusive OR; writes the result. CF and OF become 0, SF/ZF describe the result. |
+| `not` (0x1A) | Bitwise negation of one operand; all flags remain unchanged. |
+| `test` (0x16) | Bitwise AND for flags only; CF and OF become 0, SF/ZF describe the result, and the destination remains unchanged. |
+| `shl` (0x20) | `shl rm, imm8` or `shl rm, cl` shifts bits left; vacated bits are filled with 0. |
+| `shr` (0x21) | `shr rm, imm8` or `shr rm, cl` shifts bits logically right; vacated bits are filled with 0. |
+| `sar` (0x22) | `sar rm, imm8` or `sar rm, cl` shifts bits arithmetically right; the sign bit is preserved. |
+
+The shift count is masked to 5 bits (`count & 31`). For count 0, CF/OF remain
+unchanged and SF/ZF describe the unchanged value. For a count greater than 0,
+CF is the last bit shifted out. OF for `shl` with count 1 is `MSB(result) XOR
+CF`, for `shr` with count 1 `MSB(source) XOR MSB(result)`, and for `sar` with
+count 1 always 0; for a larger count OF is 0. SF/ZF describe the shift result.
+
+#### Jumps, call, and return
+
+An immediate target is relative to the address of the following instruction;
+a register or memory target is indirect. Jumps do not change flags.
+
+| Instruction | Condition and effect |
+|---|---|
+| `jmp` (0x30) | Always jumps to the target. |
+| `je` / `jz` (0x31) | Jumps when ZF = 1. |
+| `jne` / `jnz` (0x32) | Jumps when ZF = 0. |
+| `jl` (0x33) | Signed less: SF != OF. |
+| `jg` (0x34) | Signed greater: ZF = 0 and SF = OF. |
+| `jle` (0x35) | Signed less or equal: ZF = 1 or SF != OF. |
+| `jge` (0x36) | Signed greater or equal: SF = OF. |
+| `ja` (0x37) | Unsigned above: CF = 0 and ZF = 0. |
+| `jae` / `jnb` (0x38) | Unsigned above or equal: CF = 0. |
+| `jb` / `jc` (0x39) | Unsigned below: CF = 1. |
+| `jbe` (0x3A) | Unsigned below or equal: CF = 1 or ZF = 1. |
+| `call` (0x40) | Pushes the address of the following instruction and jumps to the target. |
+| `ret` (0x41) | Reads the return address at `esp`, increases `esp` by 4, and sets `eip` to it. |
+
+#### System
+
+| Instruction | Operands and exact effect |
+|---|---|
+| `int` (0x50) | `int n` invokes vector `n` (low byte) through the IDT or a Java registration. In ring 3 the gate must have DPL 3; entry clears IF and builds a trap frame. |
+| `iret` (0x51) | Privileged; restores `eip`, `eflags`, and CPL from the trap frame and, on a ring return, also `esp`. An invalid code selector raises #GP. On a same-ring return, an existing error-code word remains on the stack. |
+| `hlt` (0x52) | Privileged; with IF = 1 the CPU waits for the next interrupt, with IF = 0 it stops the machine. |
+| `cli` (0x53) | Privileged; clears IF and blocks external interrupts. |
+| `sti` (0x54) | Privileged; sets IF and allows external interrupts between instructions. |
+| `lidt` (0x55) | Privileged; `lidt m` reads the memory operand directly as the IDT base into `idtr`. A register operand raises #UD. |
+| `in` (0x56) | `in eax, port` reads a 32-bit device register into `eax`; the port is an immediate value or `edx` and is masked to 8 bits. Unknown ports return 0. Privileged. |
+| `out` (0x57) | `out port, eax` writes `eax` to a 32-bit device register; port selection is as for `in`. Unknown ports are ignored. Privileged. |
+| `nop` (0x00) | No operation other than advancing `eip` by one instruction length. |
+
 ### Calling convention
 
 Arguments are pushed from right to left, the caller removes them, the result
 is in `eax`, and the callee preserves `ebx` and `ebp`. The verified example
 `examples/03-function-call.asm` demonstrates a stack argument and `exit(42)`.
+
+<a id="sec-sysc"></a>
 
 ## 7. SysC reference
 
@@ -438,6 +564,8 @@ lines are passed unchanged to the assembler. Global variables are accessible
 by name; local variables are not. The block also permits syscalls, device
 accesses, and MMIO.
 
+<a id="sec-examples"></a>
+
 ## 8. Examples
 
 The examples cover Hello World, loops, function calls, page faults, working
@@ -445,6 +573,8 @@ set, TLB, timer, context switch, round robin, replacement, page-fault handler,
 and a ring-3 access conflict. The complete bilingual table with files,
 configuration, and expected end states is in
 [`examples/README.md`](../examples/README.md).
+
+<a id="sec-limitations"></a>
 
 ## 9. Limitations of this development stage
 
@@ -461,6 +591,8 @@ configuration, and expected end states is in
   the error dialog reports the technical exception.
 - The page-fault tab chart is not yet optimal for very dense series; T8.3
   remains explicitly open for this reason.
+
+<a id="sec-export"></a>
 
 ## 10. Exporting this manual
 

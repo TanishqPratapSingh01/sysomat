@@ -1,0 +1,72 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+
+import javax.swing.event.HyperlinkEvent;
+import javax.swing.event.HyperlinkListener;
+import javax.swing.text.BadLocationException;
+
+import org.junit.jupiter.api.Test;
+
+/** Headless tests for {@link ManualPanel}. */
+class ManualPanelTest {
+
+    @Test
+    void panelIsReadOnlyAndSwitchesLanguage() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            Path germanDirectory = panel.currentPage().getParent();
+            assertFalse(panel.editorPane().isEditable());
+            assertEquals("text/html", panel.editorPane().getContentType());
+            assertEquals(1, panel.editorPane().getHyperlinkListeners().length);
+            assertTrue(documentText(panel).contains("Inhaltsverzeichnis"));
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals(ManualSupport.ENGLISH_PAGE,
+                    panel.currentPage().getFileName().toString());
+            assertTrue(documentText(panel).contains("Table of contents"));
+            assertTrue(Files.exists(panel.currentPage()));
+            assertFalse(Files.exists(germanDirectory),
+                    "old language directory was not removed");
+        }
+    }
+
+    @Test
+    void hyperlinkOpensTheOtherManual() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            HyperlinkEvent event = new HyperlinkEvent(panel.editorPane(),
+                    HyperlinkEvent.EventType.ACTIVATED, null,
+                    ManualSupport.ENGLISH_PAGE);
+            for (HyperlinkListener listener
+                    : panel.editorPane().getHyperlinkListeners()) {
+                listener.hyperlinkUpdate(event);
+            }
+            assertEquals(ManualSupport.ENGLISH_PAGE,
+                    panel.currentPage().getFileName().toString());
+            assertTrue(documentText(panel).contains("Table of contents"));
+        }
+    }
+
+    private static String documentText(ManualPanel panel)
+            throws BadLocationException {
+        return panel.editorPane().getDocument().getText(0,
+                panel.editorPane().getDocument().getLength());
+    }
+}

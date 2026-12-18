@@ -48,6 +48,7 @@ class MessagesTest {
     void germanUmlautsResolve() {
         Messages de = Messages.forLocale(Locale.GERMAN);
         assertEquals("\u00dcber", de.get("help.about"));
+        assertEquals("Nutzerhandbuch", de.get("help.manual"));
         assertEquals("Sprache", de.get("view.language"));
         assertTrue(de.get("help.about.text").contains("f\u00fcr"),
                 "umlaut missing in about text");
@@ -58,6 +59,7 @@ class MessagesTest {
     void englishTextResolves() {
         Messages en = Messages.forLocale(Locale.ENGLISH);
         assertEquals("About", en.get("help.about"));
+        assertEquals("User manual", en.get("help.manual"));
         assertEquals("Language", en.get("view.language"));
         assertEquals("Sys-O-Mat", en.get("app.title"));
     }

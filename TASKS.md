@@ -132,8 +132,9 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - [ ] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
   - Abnahme (Agent): Alle Abschnitte vorhanden, Beispiele und Befehle geprüft.
   - Abnahme (Mensch): Eine dritte Person nutzt die Software allein mit dem Handbuch; Review-Notiz liegt vor.
-  - Agent-Umsetzung: Deutsche und englische Markdown-Handbücher, vier Screenshots je Sprache und eigenständige HTML-Exporte mit eingebetteten Bildern; README verlinkt beide Fassungen.
-  - Verifiziert: Beispiel-End-to-End-Tests, Export-Wiederholbarkeit, Codeblock-Vergleich mit den kanonischen Beispielen und `mvn -q verify` grün.
+  - Agent-Umsetzung: Deutsche und englische Markdown-Handbücher mit Inhaltsverzeichnis, Ankern und Einzelreferenz aller Assemblerinstruktionen, vier Screenshots je Sprache und eigenständige HTML-Exporte; README verlinkt beide Fassungen.
+  - Swing-Erweiterung: Hilfe-Menü mit F1 öffnet das Handbuch in einem nicht modalen ManualPanel; HTML-Ressourcen, Bildextraktion, Sprachwechsel und Hyperlinks sind unit-getestet.
+  - Verifiziert: Beispiel-End-to-End-Tests, Export-Wiederholbarkeit, Codeblock-Vergleich mit den kanonischen Beispielen, ManualSupport-/ManualPanel-Tests und `mvn -q verify` grün.
   - Offen: Die menschliche Abnahme durch eine dritte Person mit dem Handbuch steht noch aus; die Checkbox bleibt deshalb offen.
 - [ ] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
   - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
@@ -189,7 +190,8 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T8.1, Baumumfang und Invalidierung beim Editieren nicht festgelegt, konservative Zwischenlösung: alle 1024 PDE und unter jedem nicht-leeren PDE alle 1024 PTE; P/RW/US/A/D/SW editierbar, kein automatischer Flush. Die Ansicht folgt Kontextwechseln; eine manuelle Prozessauswahl bleibt bis zum nächsten Wechsel stabil, eine sichtbare Fault-Ursache bleibt dagegen gepinnt, bis der Nutzer ausdrücklich einen nicht mit Fault beendeten Prozess wählt.)
 - (T8.2, Laufzeit-Rahmenzahl und Poolzustand in Snapshots nicht spezifiziert, konservative Zwischenlösung: expliziter Neuaufbau aus den retenierten Programmen mit Erhalt von Breakpoints/Sprache/Theme; `MachineSnapshot.restore` ohne Program-Objekte lehnt den Rebuild ab. Der bestehende Snapshot serialisiert die Java-Handler-Buchführung nicht; diese offene Einschränkung ist in `docs/replacement.md` benannt. Der Pool-Rebuild erhält zudem keine Gast-Kernelmodule, eigenen IDT-/Scheduler-/Victim-Handler oder Timer-Einstellungen; Apply/Reset und Reset-Tooltip weisen zweisprachig darauf hin.)
 
-- (T9.2, Assembler akzeptiert `movzx`/`movsx` mit `word`, die CPU löst dafür aber #UD aus?, Zwischenlösung: Handbuch nennt nur die 8-Bit-Form und weist auf das Laufzeit-#UD hin; Assembler/ISA später angleichen.)
+- (T9.2, Assembler akzeptiert `movzx`/`movsx` mit `word` auch bei Registerquellen, die CPU löst dafür aber #UD aus; 16-Bit-Speicherquellen sind gültig?, Zwischenlösung: Handbuch unterscheidet Register- und Speicherquellen und weist auf das Laufzeit-#UD hin; Assembler/ISA später angleichen.)
+- (T9.2, `docs/ISA.md` nennt bei `cmp` DIR „ignoriert“, die CPU wertet DIR jedoch zur Subtraktionsreihenfolge aus?, Zwischenlösung: Das Handbuch beschreibt nur Operanden und Flags; die ISA-Dokumentation sollte vor einer genaueren DIR-Beschreibung angeglichen werden.)
 - (T9.2, EBNF erlaubt im `for`-Initialisierer nur einen Ausdruck, Parser und Codegenerator akzeptieren auch Deklarationen?, Zwischenlösung: Handbuch beschreibt das implementierte Deklarationsverhalten; EBNF später angleichen.)
 - (T9.2, Einstiegsadresse ist die Basis des ersten Segments, nicht automatisch `start`/`_start`?, Zwischenlösung: Handbuch dokumentiert das tatsächliche Loader-Verhalten und platziert Entry-Code zuerst.)
 - (T9.2, Assembler-Syntax für Basisregister und Kernel-`org` ist nicht in ISA.md beschrieben?, Zwischenlösung: Handbuch nennt Basisregister zuerst und Kerneladressen als einzelnes `org`-Literal; ISA.md später ergänzen.)

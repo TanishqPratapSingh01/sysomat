@@ -38,4 +38,20 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${basedir}/../docs</directory>
+        <includes>
+          <include>user-manual.html</include>
+          <include>user-manual-en.html</include>
+        </includes>
+        <targetPath>docs</targetPath>
+      </resource>
+    </resources>
+  </build>
 </project>

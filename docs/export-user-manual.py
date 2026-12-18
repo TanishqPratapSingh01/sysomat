@@ -101,6 +101,10 @@ def render(source: Path, language: str) -> str:
                 + html.escape("\n".join(code)) + "\n</code></pre>"
             )
             continue
+        if re.fullmatch(r'<a id="[^"]+"></a>', line.strip()):
+            body.append(line.strip())
+            index += 1
+            continue
         heading = re.match(r"^(#{1,6})\s+(.*)$", line)
         if heading:
             level = len(heading.group(1))
@@ -156,6 +160,7 @@ def render(source: Path, language: str) -> str:
                 or next_line.lstrip().startswith("|")
                 or re.match(r"^#{1,6}\s+", next_line)
                 or re.match(r"^!\[", next_line)
+                or re.fullmatch(r'<a id="[^"]+"></a>', next_line.strip())
             ):
                 break
             paragraph.append(next_line)

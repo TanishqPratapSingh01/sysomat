@@ -9,6 +9,22 @@ Die englischen Fassung ist unter [user-manual-en.md](user-manual-en.md)
 verfügbar. Die technischen Bezeichnungen von Registern, Instruktionen,
 Fehlern und Seitentabellen bleiben in beiden Sprachen unverändert.
 
+## Inhaltsverzeichnis
+
+- [1. Installation und Start](#sec-installation)
+- [2. Fenster, Menü und Sitzung](#sec-window)
+- [3. Ausführung steuern](#sec-execution)
+- [4. Ansichten](#sec-views)
+- [5. Maschinenmodell EDU32](#sec-machine)
+- [6. Assembler-Referenz](#sec-assembler)
+- [Einzelne Assemblerinstruktionen](#sec-instructions)
+- [7. SysC-Referenz](#sec-sysc)
+- [8. Beispiele](#sec-examples)
+- [9. Grenzen dieser Ausbaustufe](#sec-limitations)
+- [10. Export dieses Handbuchs](#sec-export)
+
+<a id="sec-installation"></a>
+
 ## 1. Installation und Start
 
 ### Voraussetzungen
@@ -57,6 +73,8 @@ mvn -q -pl sysomat-ui -am \
 Die Tests liegen im UI-Modul, weil der Kern und der Compiler in dieser
 Ausbaustufe auch in Tests keinen Dateizugriff erlauben.
 
+<a id="sec-window"></a>
+
 ## 2. Fenster, Menü und Sitzung
 
 ### Menü „Datei“ / File
@@ -84,7 +102,12 @@ Bezeichnungen und bleiben in beiden Sprachen unverändert.
 
 ### Menü „Hilfe“ / Help
 
-**Über / About** zeigt die Projektbeschreibung an.
+**Nutzerhandbuch / User manual (F1)** öffnet das Handbuch in einem eigenen,
+nicht modalen Swing-Fenster. Das Inhaltsverzeichnis und die Links zwischen
+den Sprachfassungen sind dort ebenfalls bedienbar. **Über / About** zeigt die
+Projektbeschreibung an.
+
+<a id="sec-execution"></a>
 
 ## 3. Ausführung steuern
 
@@ -110,6 +133,8 @@ Nach dem Fortsetzen wird die Instruktion am Haltepunkt einmal ausgeführt.
 retenierte Programme neu aufgebaut. Gast-Kernelmodule, eigene Handler und
 Timer-Einstellungen bleiben dabei nicht erhalten. Die Rahmenzahl kann nur
 übernommen werden, wenn retenierte Programme vorhanden sind.
+
+<a id="sec-views"></a>
 
 ## 4. Ansichten
 
@@ -191,6 +216,8 @@ Unter den Tabs steht die Ereignisliste. Der Filter **Art / Kind** unterscheidet
 Alle, Register, Speicher lesend, Speicher schreibend, Zustand und Extern.
 Der Textfilter ignoriert Groß-/Kleinschreibung. Die Liste ist auf 100.000
 Ereignisse begrenzt; die Anzeige zeigt Anzahl und ausgewählte Details.
+
+<a id="sec-machine"></a>
 
 ## 5. Maschinenmodell EDU32
 
@@ -289,6 +316,8 @@ Ergebnis in `eax`:
 Exceptions sind präzise: Die auslösende Instruktion behält keine
 Teiländerungen, `eip` zeigt auf sie und sie wird nach `iret` wiederholt.
 
+<a id="sec-assembler"></a>
+
 ## 6. Assembler-Referenz
 
 ### Grundstruktur
@@ -331,9 +360,9 @@ Label `start`. Speicheroperanden sind `[disp]`, `[base]`, `[base+disp]` und
 `[base+index*1|2|4+disp]`; das Basisregister muss innerhalb der Klammern
 zuerst stehen. Sofortwerte sind 32 Bit. Operandenbreite ist 32 Bit;
 8-Bit-Zugriffe nur über `movzx`/`movsx` beim Laden und
-`mov [mem], al|bl|cl|dl` beim Speichern. Der Assembler kann zwar ein
-`word`-Operandenpräfix akzeptieren, die CPU löst dafür aber #UD aus; für
-Benutzerprogramme ist daher nur die 8-Bit-Form zu verwenden. Kerneladressen
+`mov [mem], al|bl|cl|dl` beim Speichern. Bei `movzx`/`movsx` sind 16-Bit-Speicherquellen gültig. Ein
+`word`-Registeroperand wird zwar assembliert, löst in der CPU aber #UD aus;
+für Registerquellen ist daher nur die 8-Bit-Form zu verwenden. Kerneladressen
 wie `org 0xE0000000` werden als einzelnes Literal unterstützt.
 
 ### Instruktionstabelle
@@ -349,12 +378,112 @@ wie `org 0xE0000000` werden als einzelnes Literal unterstützt.
 `hlt` mit IF=1 wartet auf den nächsten Interrupt; mit IF=0 stoppt die
 Maschine. Benutzerprogramme enden mit Syscall `exit`.
 
+<a id="sec-instructions"></a>
+
+### Einzelne Instruktionen
+
+Die folgenden Tabellen beschreiben jede Instruktion einzeln. `rm` bezeichnet
+ein Register- oder Speicheroperand, `r` ein Register und `m` einen
+Speicheroperand. Sofern nicht anders angegeben, bleiben die Flags unverändert.
+Ungültige Register- oder Operandenkombinationen lösen #UD aus; Zugriffe auf
+Kontrollregister bleiben privilegiert.
+
+#### Transfer und Stack
+
+| Instruktion | Operanden und genaue Wirkung |
+|---|---|
+| `mov` (0x01/0x02) | `mov rm, r`, `mov r, rm`, `mov rm, imm32` oder `mov r, imm32` kopiert einen 32-Bit-Wert. `mov [mem], al` speichert das Low-Byte von `eax`; analog gelten `bl`, `cl` und `dl`; eine 8-Bit-Register-zu-Register-Bewegung existiert nicht. Zugriffe auf `cr0`, `cr2`, `cr3` und `ksp` sind in Ring 3 mit #GP verboten. |
+| `movzx` (0x04) | `movzx r32, rm8` oder `movzx r32, m16` lädt die Quelle und erweitert sie mit Nullen auf 32 Bit. |
+| `movsx` (0x05) | `movsx r32, rm8` oder `movsx r32, m16` lädt die Quelle und erweitert sie mit ihrem Vorzeichenbit auf 32 Bit. |
+| `lea` (0x06) | `lea r32, m` berechnet nur die effektive Adresse des Speichers und schreibt sie in das Zielregister; es findet kein Speicherlesen statt. |
+| `xchg` (0x07) | `xchg r32, r32` oder `xchg r32, m32` tauscht Register und Register beziehungsweise Register und Speicherinhalt. |
+| `push` (0x08) | `push rm32` verringert `esp` um 4 und speichert den 32-Bit-Wert an der neuen Stackadresse. |
+| `pop` (0x09) | `pop rm32` liest den 32-Bit-Wert von `esp`, erhöht `esp` um 4 und schreibt den Wert in das Ziel. |
+
+#### Arithmetik
+
+Für `add`, `sub` und `cmp` sind `rm, r`, `r, rm`, `rm, imm32` und
+`r, imm32` zulässig. `cmp` berechnet wie `sub`, schreibt aber kein Ergebnis.
+
+| Instruktion | Operanden und genaue Wirkung |
+|---|---|
+| `add` (0x10) | Addiert Quelle und Ziel; CF zeigt einen vorzeichenlosen Übertrag, OF einen vorzeichenbehafteten Überlauf, SF/ZF das Ergebnis. |
+| `sub` (0x11) | Subtrahiert Quelle vom Ziel; CF zeigt einen vorzeichenlosen Borrow, OF einen vorzeichenbehafteten Überlauf, SF/ZF das Ergebnis. |
+| `cmp` (0x12) | Vergleicht wie `sub`; CF, OF, SF und ZF werden gesetzt, das Ziel bleibt unverändert. |
+| `inc` (0x17) | Erhöht einen Operanden um 1. CF bleibt unverändert; OF, SF und ZF werden wie bei `add` mit 1 gesetzt. |
+| `dec` (0x18) | Vermindert einen Operanden um 1. CF bleibt unverändert; OF, SF und ZF werden wie bei `sub` mit 1 gesetzt. |
+| `neg` (0x19) | Bildet das zweierkomplementäre Negative. CF ist 1 außer bei null, OF nur bei `0x80000000`; SF/ZF beschreiben das Ergebnis. |
+| `imul` (0x1B) | `imul r, rm` multipliziert vorzeichenbehaftet und schreibt die unteren 32 Bit in `r`. CF/OF melden, ob das Produkt nicht in 32 Bit vorzeichenbehaftet passt; SF/ZF beschreiben das Ergebnis. |
+| `div` (0x1C) | `div rm` dividiert das vorzeichenlose 64-Bit-Paar `edx:eax` durch den Operanden. Quotient kommt in `eax`, Rest in `edx`; Division durch null oder Quotientenüberlauf löst #DE aus. Flags bleiben unverändert. |
+| `idiv` (0x1D) | `idiv rm` führt die vorzeichenbehaftete Division von `edx:eax` aus; Quotient in `eax`, Rest in `edx`. Division durch null oder Quotientenüberlauf löst #DE aus. Flags bleiben unverändert. |
+| `cdq` (0x1E) | Setzt `edx` auf `0xFFFFFFFF`, wenn `eax` negativ ist, sonst auf 0; dadurch entsteht das vorzeichenbehaftete 64-Bit-Paar `edx:eax`. |
+
+#### Logik und Shifts
+
+Für `and`, `or`, `xor` und `test` gelten dieselben Operandenformen wie für
+`add`. `test` setzt nur die Flags und schreibt kein Ergebnis.
+
+| Instruktion | Operanden und genaue Wirkung |
+|---|---|
+| `and` (0x13) | Bitweise UND-Verknüpfung; schreibt das Ergebnis. CF und OF werden 0, SF/ZF beschreiben das Ergebnis. |
+| `or` (0x14) | Bitweise ODER-Verknüpfung; schreibt das Ergebnis. CF und OF werden 0, SF/ZF beschreiben das Ergebnis. |
+| `xor` (0x15) | Bitweise exklusives ODER; schreibt das Ergebnis. CF und OF werden 0, SF/ZF beschreiben das Ergebnis. |
+| `not` (0x1A) | Bitweise Negation eines Operanden; alle Flags bleiben unverändert. |
+| `test` (0x16) | Bitweise UND-Verknüpfung nur für Flags; CF und OF werden 0, SF/ZF beschreiben das Ergebnis, das Ziel bleibt unverändert. |
+| `shl` (0x20) | `shl rm, imm8` oder `shl rm, cl` schiebt Bits nach links; freie Bits werden mit 0 aufgefüllt. |
+| `shr` (0x21) | `shr rm, imm8` oder `shr rm, cl` schiebt Bits logisch nach rechts; freie Bits werden mit 0 aufgefüllt. |
+| `sar` (0x22) | `sar rm, imm8` oder `sar rm, cl` schiebt Bits arithmetisch nach rechts; das Vorzeichenbit bleibt erhalten. |
+
+Der Shift-Zähler wird auf 5 Bit maskiert (`count & 31`). Bei Zähler 0 bleiben
+CF/OF unverändert und SF/ZF beschreiben den unveränderten Wert. Bei Zähler
+größer 0 ist CF das zuletzt herausgeschobene Bit. OF ist bei `shl` für Zähler
+1 `MSB(Ergebnis) XOR CF`, bei `shr` für Zähler 1 `MSB(Quelle) XOR
+MSB(Ergebnis)`, bei `sar` für Zähler 1 immer 0; bei größerem Zähler ist OF
+0. SF/ZF beschreiben das Shift-Ergebnis.
+
+#### Sprünge, Call und Return
+
+Ein Immediate-Ziel ist relativ zur Adresse der Folgeinstruktion; ein
+Register- oder Speicherziel ist indirekt. Sprünge verändern keine Flags.
+
+| Instruktion | Bedingung und Wirkung |
+|---|---|
+| `jmp` (0x30) | Springt immer zum Ziel. |
+| `je` / `jz` (0x31) | Springt, wenn ZF = 1. |
+| `jne` / `jnz` (0x32) | Springt, wenn ZF = 0. |
+| `jl` (0x33) | Vorzeichenbehaftet kleiner: SF != OF. |
+| `jg` (0x34) | Vorzeichenbehaftet größer: ZF = 0 und SF = OF. |
+| `jle` (0x35) | Vorzeichenbehaftet kleiner oder gleich: ZF = 1 oder SF != OF. |
+| `jge` (0x36) | Vorzeichenbehaftet größer oder gleich: SF = OF. |
+| `ja` (0x37) | Vorzeichenlos größer: CF = 0 und ZF = 0. |
+| `jae` / `jnb` (0x38) | Vorzeichenlos größer oder gleich: CF = 0. |
+| `jb` / `jc` (0x39) | Vorzeichenlos kleiner: CF = 1. |
+| `jbe` (0x3A) | Vorzeichenlos kleiner oder gleich: CF = 1 oder ZF = 1. |
+| `call` (0x40) | Legt die Adresse der Folgeinstruktion auf den Stack und springt zum Ziel. |
+| `ret` (0x41) | Liest die Rücksprungadresse von `esp`, erhöht `esp` um 4 und setzt `eip` darauf. |
+
+#### System
+
+| Instruktion | Operanden und genaue Wirkung |
+|---|---|
+| `int` (0x50) | `int n` ruft Vektor `n` (niedriges Byte) über IDT oder Java-Registrierung auf. In Ring 3 muss das Gate DPL 3 haben; bei Eintritt wird IF gelöscht und ein Trap-Frame erzeugt. |
+| `iret` (0x51) | Privilegiert; stellt `eip`, `eflags` und CPL aus dem Trap-Frame wieder her und bei Ringrückkehr auch `esp`. Ein ungültiger Code-Selektor löst #GP aus. Bei einem Same-Ring-Return bleibt ein vorhandenes Fehlercode-Wort auf dem Stack. |
+| `hlt` (0x52) | Privilegiert; mit IF = 1 wartet die CPU auf den nächsten Interrupt, mit IF = 0 stoppt sie die Maschine. |
+| `cli` (0x53) | Privilegiert; löscht IF und sperrt damit externe Interrupts. |
+| `sti` (0x54) | Privilegiert; setzt IF und erlaubt externe Interrupts zwischen Instruktionen. |
+| `lidt` (0x55) | Privilegiert; `lidt m` liest den Speicheroperand direkt als Basis der IDT in `idtr`. Ein Registeroperand löst #UD aus. |
+| `in` (0x56) | `in eax, port` liest ein 32-Bit-Geräteregister in `eax`; der Port ist ein Sofortwert oder `edx` und wird auf 8 Bit maskiert. Unbekannte Ports liefern 0. Privilegiert. |
+| `out` (0x57) | `out port, eax` schreibt `eax` in ein 32-Bit-Geräteregister; Portwahl wie bei `in`. Unbekannte Ports werden ignoriert. Privilegiert. |
+| `nop` (0x00) | Keine Operation außer dem Erhöhen von `eip` um eine Instruktionslänge. |
+
 ### Aufrufkonvention
 
 Argumente werden von rechts nach links auf den Stack gelegt, der Aufrufer
 räumt sie ab, das Ergebnis steht in `eax`, und `ebx` sowie `ebp` werden von
 der aufgerufenen Funktion gesichert. Das geprüfte Beispiel
 `examples/03-function-call.asm` zeigt einen Stackparameter und `exit(42)`.
+
+<a id="sec-sysc"></a>
 
 ## 7. SysC-Referenz
 
@@ -451,6 +580,8 @@ Dies ist das geprüfte Beispiel `examples/10-replacement-user.sysc`. Die
 Variablen sind per Name zugänglich, lokale nicht. Der Block ermöglicht auch
 Syscalls, Gerätezugriffe und MMIO.
 
+<a id="sec-examples"></a>
+
 ## 8. Beispiele
 
 Die Beispiele decken Hello World, Schleifen, Funktionsaufruf, Seitenfehler,
@@ -458,6 +589,8 @@ Working Set, TLB, Timer, Kontextwechsel, Round Robin, Seitenersatz,
 Page-Fault-Handler und einen Ring-3-Zugriffskonflikt ab. Die vollständige
 zweisprachige Tabelle mit Dateien, Konfiguration und erwarteten Endzuständen
 steht in [`examples/README.md`](../examples/README.md).
+
+<a id="sec-limitations"></a>
 
 ## 9. Grenzen dieser Ausbaustufe
 
@@ -476,6 +609,8 @@ steht in [`examples/README.md`](../examples/README.md).
   Exception.
 - Die Diagrammdarstellung des Seitenfehler-Tabs ist bei sehr dichten
   Datenreihen noch nicht optimal; T8.3 bleibt dafür ausdrücklich offen.
+
+<a id="sec-export"></a>
 
 ## 10. Export dieses Handbuchs
 

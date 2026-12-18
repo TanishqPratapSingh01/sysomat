@@ -13,12 +13,15 @@ package pub.source.sysomat.ui;
 import java.awt.BorderLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -30,6 +33,7 @@ import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSplitPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
@@ -67,6 +71,9 @@ public class MainWindow extends JFrame {
     private JRadioButtonMenuItem lightItem;
     private JRadioButtonMenuItem darkItem;
     private JMenuItem aboutItem;
+    private JMenuItem manualItem;
+    private JDialog manualDialog;
+    private ManualPanel manualPanel;
     private JLabel statusLabel;
     private MachineViews machineViews;
     private MachineControls controls;
@@ -89,7 +96,21 @@ public class MainWindow extends JFrame {
         applyTexts();
         model.addPropertyChangeListener(event -> {
             switch (event.getPropertyName()) {
-                case AppModel.PROP_LOCALE -> applyTexts();
+                case AppModel.PROP_LOCALE -> {
+                    applyTexts();
+                    if (manualPanel != null) {
+                        try {
+                            manualPanel.setMessages(model.getMessages());
+                            if (manualDialog != null) {
+                                manualDialog.setTitle(model.getMessages()
+                                        .get("manual.title"));
+                            }
+                        } catch (IOException | RuntimeException e) {
+                            showError(model.getMessages().get("manual.failed"),
+                                    e);
+                        }
+                    }
+                }
                 case AppModel.PROP_THEME -> {
                     Themes.apply(model.getTheme());
                     SwingUtilities.updateComponentTreeUI(this);
@@ -138,7 +159,11 @@ public class MainWindow extends JFrame {
         viewMenu.add(themeMenu);
 
         helpMenu = new JMenu();
+        manualItem = new JMenuItem();
+        manualItem.setAccelerator(KeyStroke.getKeyStroke(
+                KeyEvent.VK_F1, 0));
         aboutItem = new JMenuItem();
+        helpMenu.add(manualItem);
         helpMenu.add(aboutItem);
 
         menuBar.add(fileMenu);
@@ -160,6 +185,7 @@ public class MainWindow extends JFrame {
         lightItem.addActionListener(e -> model.setTheme(Theme.LIGHT));
         darkItem.addActionListener(e -> model.setTheme(Theme.DARK));
         aboutItem.addActionListener(e -> showAbout());
+        manualItem.addActionListener(e -> showManual());
     }
 
     private JMenuItem accelItem(int keyCode) {
@@ -207,6 +233,8 @@ public class MainWindow extends JFrame {
         fileMenu.setText(messages.get("menu.file"));
         viewMenu.setText(messages.get("menu.view"));
         helpMenu.setText(messages.get("menu.help"));
+        manualItem.setText(messages.get("help.manual"));
+        manualItem.setToolTipText(messages.get("help.manual.tip"));
         languageMenu.setText(messages.get("view.language"));
         themeMenu.setText(messages.get("view.theme"));
         newItem.setText(messages.get("file.new"));
@@ -282,6 +310,50 @@ public class MainWindow extends JFrame {
         return chooser;
     }
 
+    private void showManual() {
+        if (manualDialog != null) {
+            manualDialog.toFront();
+            return;
+        }
+        ManualPanel panel = null;
+        try {
+            panel = new ManualPanel(model.getMessages());
+            final ManualPanel openedPanel = panel;
+            JDialog dialog = new JDialog(this,
+                    model.getMessages().get("manual.title"), false);
+            manualPanel = panel;
+            manualDialog = dialog;
+            dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            dialog.setContentPane(panel);
+            dialog.setSize(1000, 800);
+            dialog.setLocationRelativeTo(this);
+            dialog.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    try {
+                        openedPanel.close();
+                    } catch (IOException e) {
+                        showError(model.getMessages().get("manual.failed"), e);
+                    }
+                    if (manualDialog == dialog) {
+                        manualDialog = null;
+                        manualPanel = null;
+                    }
+                }
+            });
+            dialog.setVisible(true);
+        } catch (IOException | RuntimeException e) {
+            if (panel != null) {
+                try {
+                    panel.close();
+                } catch (IOException cleanup) {
+                    e.addSuppressed(cleanup);
+                }
+            }
+            showError(model.getMessages().get("manual.failed"), e);
+        }
+    }
+
     private void showAbout() {
         JOptionPane.showMessageDialog(this,
                 model.getMessages().get("help.about.text"),
@@ -306,6 +378,9 @@ public class MainWindow extends JFrame {
                 closed = true;
                 if (refreshTimer != null) {
                     refreshTimer.stop();
+                }
+                if (manualDialog != null) {
+                    manualDialog.dispose();
                 }
                 controller.close();
             }
