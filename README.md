@@ -43,6 +43,16 @@ Zwölf ausführbare Assembler- und SysC-Beispiele mit erwarteten Endzuständen
 stehen in [`examples/`](examples/README.md). Die zweisprachige Übersicht
 dort enthält auch den Maven-Befehl, der alle Beispiele Ende-zu-Ende prüft.
 
+### Nutzerhandbuch
+
+Das zweisprachige Handbuch beschreibt Installation, Bedienung, Ansichten,
+Maschinenmodell, Assembler und SysC:
+
+- [Deutsch als Markdown](docs/user-manual.md) /
+  [HTML](docs/user-manual.html)
+- [English as Markdown](docs/user-manual-en.md) /
+  [HTML](docs/user-manual-en.html)
+
 ### Lizenz
 
 European Union Public Licence (EUPL) v1.2, siehe [LICENSE](LICENSE).
@@ -89,6 +99,16 @@ java -jar sysomat-dist/target/sysomat.jar    # start the application
 Twelve executable Assembler and SysC examples with expected end states are
 available in [`examples/`](examples/README.md). The bilingual overview there
 also contains the Maven command that verifies every example end to end.
+
+### User manual
+
+The bilingual manual describes installation, operation, views, the machine
+model, assembler, and SysC:
+
+- [Deutsch als Markdown](docs/user-manual.md) /
+  [HTML](docs/user-manual.html)
+- [English as Markdown](docs/user-manual-en.md) /
+  [HTML](docs/user-manual-en.html)
 
 ### License
 

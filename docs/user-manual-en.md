@@ -1,0 +1,478 @@
+# Sys-O-Mat – User Manual
+
+This manual describes the current development stage of Sys-O-Mat. Sys-O-Mat
+is an interactive simulator for operating-system internals for teaching at
+HAW Hamburg. The user interface is a Swing desktop application; it requires
+neither an account nor a server component.
+
+The German version is available as [user-manual.md](user-manual.md). Register,
+instruction, fault, and page-table technical terms remain unchanged in both
+languages.
+
+## 1. Installation and start
+
+### Requirements
+
+- JDK 21 or newer
+- Maven 3.9 or newer
+- a graphical desktop environment for the Swing user interface
+
+### Build
+
+Run all following commands from the repository root:
+
+```sh
+mvn -q verify
+```
+
+The build checks all four modules and runs the tests. The application is
+created as a fat JAR in the `sysomat-dist` module.
+
+### Start
+
+```sh
+java -jar sysomat-dist/target/sysomat.jar
+```
+
+A new window opens with the sample program. The sample computes
+`10 + 20 - 5`, stores the result in the global variable `total`, and then
+jumps back to the beginning repeatedly. It produces no console output; the
+register, memory, and event views show its execution step by step.
+
+### Check the examples and their end states
+
+The twelve logical examples are in [`examples/`](../examples/). Their expected
+behavior and end states are documented in
+[`examples/README.md`](../examples/README.md). Check all examples end to end
+with this command:
+
+```sh
+mvn -q -pl sysomat-ui -am \
+  -Dtest=ExamplesTest,SyscExamplesTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The tests are in the UI module because the kernel and compiler do not allow
+file access, including in tests, in this development stage.
+
+## 2. Window, menu, and session
+
+### File menu
+
+| Action | Shortcut | Effect |
+|---|---|---|
+| New | Ctrl+N | Start a new machine with the sample program. |
+| Load session… | Ctrl+O | Open a saved `.sysomat` session. |
+| Save session… | Ctrl+S | Save machine state, language, and theme as `.sysomat`. |
+| Exit | Ctrl+Q | Close the window and stop the execution executor. |
+
+The `.sysomat` extension is appended automatically when saving if it is
+missing. Loading restores the machine state and view settings. An invalid or
+foreign file is rejected with an error message.
+
+### View menu
+
+- **Language:** German or English; switching takes effect at runtime without
+  a restart. Other system locales fall back to English.
+- **Theme:** light or dark color scheme; also without a restart.
+
+Register, flag, assembler, strategy, and fault names are technical terms and
+remain unchanged in both languages.
+
+### Help menu
+
+**About** shows the project description.
+
+## 3. Controlling execution
+
+The buttons above the views control the simulated machine:
+
+| Control | Meaning |
+|---|---|
+| Step | Execute one instruction. On a waiting machine with no pending interrupt, execute one idle cycle. |
+| Microstep | Only move the event-list selection through the events of the last manual step; no further instruction and no further logical time. |
+| Run | Execute the machine at the selected speed. |
+| Pause | Pause execution. |
+| Reset | Restore the machine to the initial state of the session. Language, theme, and breakpoints are preserved. |
+| Tempo | 1 to 10,000 instructions per second, default 100. Tempo affects wall-clock pacing only, not logical time. |
+
+The status shows, among other states, **Running**, **Paused**, **Breakpoint**,
+**Stopped**, **Crashed**, and **Error**.
+
+Click a row in the disassembly to enable or disable a breakpoint at that
+instruction. Breakpoints are checked before the instruction. After resuming,
+the instruction at the breakpoint is executed once.
+
+**Important for Reset and memory configuration:** with a frame pool, retained
+programs are rebuilt. Guest kernel modules, custom handlers, and timer
+settings are not preserved. The frame count can only be applied when retained
+programs exist.
+
+## 4. Views
+
+### Registers and flags
+
+The **Register** tab shows `eax`, `ebx`, `ecx`, `edx`, `ebp`, `esp`, `eip`,
+`eflags`, `cr0`, `cr2`, `cr3`, `idtr`, `ksp`, and `cpl` in hexadecimal and
+decimal. CF, ZF, SF, IF, OF, and PG are shown below the table as read-only
+indicators.
+
+![Registers and flags](images/en-overview.png)
+
+### Hexdump
+
+The **Hexdump** tab shows 512 rows of 16 bytes starting at the text address.
+Each row contains the virtual address, physical address, hexadecimal bytes,
+and ASCII. Unmapped memory is marked with `--------` or `--`. The hexdump is
+a read-only fixed view without address navigation.
+
+### Disassembly
+
+The **Disassembly** tab shows 24 instruction slots starting at the text
+address. `>` marks the current `eip`, `B` a breakpoint, and `*` both.
+Unmappable bytes are shown as `<unmapped>` or `???`. Left-click a row to
+toggle its breakpoint.
+
+![Disassembly](images/en-disassembly.png)
+
+### Stack
+
+The **Stack** tab shows 16 dwords starting at the current, 4-byte-aligned
+`esp`. The first row is marked with `>`; each row contains an address, a hex
+value, and a decimal value. The stack grows downwards.
+
+### Memory lab
+
+The **Memory lab** tab contains:
+
+- a process selector with PID and state;
+- details for CR3, exit code, fault cause, and Java page faults;
+- the **Flush TLB** button;
+- the strategy selector **FIFO**, **LRU**, or **CLOCK**;
+- the frame count and **Apply/reset**;
+- a tree of page-directory and page-table entries;
+- a bit editor for P, R/W, U/S, A, D, and SW;
+- a TLB table with capacity, hits, misses, hit rate, flushes, and evictions.
+
+Changing bits is a manual machine-intervention mechanism. The bit editor does
+not flush the TLB automatically; use **Flush TLB** when needed.
+
+![Memory lab](images/en-memory-lab.png)
+
+### Page faults
+
+The **Page faults** tab is intended for machines with a frame pool. It shows:
+
+- global values or values for the selected process;
+- the working set in pages and the page-fault rate per 1,000 logical ticks;
+- a configurable window from 1 to 1,000,000 ticks (default 1,000);
+- the live-switchable FIFO, LRU, or CLOCK strategy;
+- dropped events when the bounded event/sample buffer is exceeded;
+- **Export CSV…** and **Export PNG…** for the displayed data.
+
+The CSV file contains logical timestamps, PID/CR3, working set, fault count,
+rate, window size, and dropped events. PNG export is at least 640×480 pixels.
+With very dense data, chart labels can overlap; the live values and exports
+remain the authoritative representation.
+
+![Page faults](images/en-page-fault.png)
+
+### Event list
+
+Below the tabs is the event list. The **Kind** filter distinguishes All,
+Registers, Memory reads, Memory writes, State, and External. The text filter
+ignores case. The list is bounded to 100,000 events; the display shows the
+count and selected details.
+
+## 5. EDU32 machine model
+
+EDU32 is a simplified, 80386-oriented profile. It has no segmentation, no
+GDT, and no `esi`/`edi` registers. Instructions are 16 bytes long and
+16-byte aligned.
+
+### Registers
+
+| Register | Meaning |
+|---|---|
+| `eax`, `ebx`, `ecx`, `edx` | General 32-bit registers; `al`, `bl`, `cl`, `dl` are their low bytes. |
+| `ebp`, `esp` | Frame and stack pointers. |
+| `eip` | Address of the next instruction. |
+| `eflags` | CF (bit 0), ZF (6), SF (7), IF (9), OF (11). |
+| `cr0` | PG (bit 31) enables paging. |
+| `cr2` | Fault address of a page fault. |
+| `cr3` | Page-directory address; every write flushes the TLB. |
+| `idtr` | Base of the Interrupt Descriptor Table. |
+| `ksp` | Kernel stack pointer for ring transitions. |
+| `cpl` | Current privilege level: 0 or 3. |
+
+### Rings and privileges
+
+Ring 0 is kernel mode and ring 3 is user mode. In ring 3, `hlt`, `cli`, `sti`,
+`iret`, `lidt`, `in`, `out`, and accesses to `cr0`, `cr2`, `cr3`, and `ksp`
+are privileged and raise #GP. `int n` is allowed in ring 3 only when the
+corresponding gate has DPL 3.
+
+### Virtual memory layout
+
+| Address | Contents |
+|---|---|
+| `0x00400000` | `.text`, followed by `.data` on the next page boundary; user access. |
+| below `0xBFFFF000` | user stack growing downwards. |
+| from `0xC0000000` | direct map of physical RAM for kernel code, kernel stacks, and page tables. |
+| `0xC0001000` | Boot-info page with pool, swap, and process information. |
+| `0xF0000000` | Timer (MMIO, kernel). |
+| `0xF0001000` | Console (MMIO, user). |
+| `0xF0002000` | Swap device (MMIO, kernel). |
+
+With paging disabled, virtual equals physical without page protection.
+Ring-3 processes always run with paging enabled.
+
+### Paging and TLB
+
+Paging uses two levels with 4-KiB pages and 4-byte entries. Bits: P (0), R/W
+(1), U/S (2), A (5), D (6), frame address (31–12). A swapped-out page has P=0,
+bit 9 as the swap marker, and bits 31–12 as the swap slot. Ring 0 ignores the
+R/W bit. The fully associative TLB has 16 entries by default with FIFO
+replacement and is flushed only by writing `cr3` or by the manual flush.
+
+### Devices
+
+Every register is accessible through ports (`in`/`out`, ring 0 only) and MMIO;
+ring 3 can reach only the console through MMIO. All accesses are 32 bits.
+
+| Device | Register | Port | MMIO |
+|---|---|---|---|
+| Timer | Reload | `0x40` | `0xF0000000` |
+| Timer | Control, bit 0 enable | `0x41` | `0xF0000004` |
+| Timer | Remaining count, read-only | `0x42` | `0xF0000008` |
+| Console | Data | `0x60` | `0xF0001000` |
+| Console | Status | `0x61` | `0xF0001004` |
+| Swap | Slot | `0x70` | `0xF0002000` |
+| Swap | physical frame address | `0x71` | `0xF0002004` |
+| Swap | command: 1 read in, 2 write out | `0x72` | `0xF0002008` |
+| Swap | Status | `0x73` | `0xF000200C` |
+
+Syntax: `in eax, port` and `out port, eax`; `port` is an immediate value or
+`edx`.
+
+### Syscalls
+
+`int 0x80` uses the number in `eax`, arguments in `ebx` and `ecx`, and the
+result in `eax`:
+
+| No. | Syscall | Effect |
+|---|---|---|
+| 1 | `exit(code)` | Terminate the process. |
+| 2 | `write(addr, len)` | Write to the console. |
+| 3 | `yield()` | Give up the processor. |
+| 4 | `sleep(ticks)` | Block for `ticks` timer interrupts. |
+
+### Exceptions
+
+| Vector | Exception | Meaning |
+|---|---|---|
+| 0 | #DE | Division by zero or quotient overflow. |
+| 6 | #UD | Invalid instruction or operand combination. |
+| 8 | #DF | Double fault while delivering an exception. |
+| 13 | #GP | Privileged access or invalid gate access. |
+| 14 | #PF | Page not present or protected. |
+
+Exceptions are precise: the faulting instruction leaves no partial changes,
+`eip` points to it, and it is repeated after `iret`.
+
+## 6. Assembler reference
+
+### Basic structure
+
+```asm
+section .text
+start:
+    mov eax, 2
+    mov ebx, message
+    mov ecx, 12
+    int 0x80
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+section .data
+message:
+    db 72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100, 10
+```
+
+This is the verified example `examples/01-hello.asm`. It writes `Hello World`
+with a newline and terminates the process with exit code 0. Comments start
+with `;`.
+
+### Directives and operands
+
+| Element | Meaning |
+|---|---|
+| `section .text` / `section .data` | Code or data segment. |
+| `Label:` | Symbolic address. |
+| `org` | Set the location counter absolutely. |
+| `db` | 8-bit values. |
+| `dw` | 16-bit values. |
+| `dd` | 32-bit values. |
+| `name equ expr` | Symbolic constant. |
+
+Expressions support decimal and `0x` hexadecimal numbers, labels, `equ`
+constants, `+`, `-`, `*`, `/`, parentheses, and unary minus; there are no
+bitwise operators. The entry point is the base of the first segment, not
+automatically the `start` label. Memory operands are `[disp]`, `[base]`,
+`[base+disp]`, and `[base+index*1|2|4+disp]`; the base register must be
+written first inside the brackets. Immediate values are 32 bits. Operand
+width is 32 bits; 8-bit accesses only through `movzx`/`movsx` for loads and
+`mov [mem], al|bl|cl|dl` for stores. The assembler can accept a `word`
+operand prefix, but the CPU raises #UD for it; user programs should therefore
+use only the 8-bit form. Kernel addresses such as `org 0xE0000000` are
+supported as a single literal.
+
+### Instruction table
+
+| Group | Instructions and notes |
+|---|---|
+| Transfer | `mov`, `movzx`, `movsx`, `lea`, `xchg`, `push`, `pop`. |
+| Arithmetic | `add`, `sub`, `inc`, `dec`, `neg`, `imul` (two operands), `div`, `idiv`, `cdq`, `cmp`. `div`/`idiv` operate on `edx:eax`; #DE on division by zero or overflow. |
+| Logic | `and`, `or`, `xor`, `not`, `test`, `shl`, `shr`, `sar`. |
+| Jumps | `jmp`, `je`, `jne`, `jl`, `jg`, `jle`, `jge`, `ja`, `jae`, `jb`, `jbe`, `call`, `ret`. |
+| System | `int`, `iret`, `hlt`, `cli`, `sti`, `lidt`, `in`, `out`, `nop`. |
+
+`hlt` with IF=1 waits for the next interrupt; with IF=0 it stops the machine.
+User programs terminate with syscall `exit`.
+
+### Calling convention
+
+Arguments are pushed from right to left, the caller removes them, the result
+is in `eax`, and the callee preserves `ebx` and `ebp`. The verified example
+`examples/03-function-call.asm` demonstrates a stack argument and `exit(42)`.
+
+## 7. SysC reference
+
+SysC is the learning language of the current stage 1. The compiler generates
+commented assembler; generated assembler instructions can be traced to their
+source line through a `; sysc <line>` comment. Lines from `asm` blocks are
+copied unchanged and do not have this mapping.
+
+### Types and declarations
+
+| Type | Meaning |
+|---|---|
+| `int` | 32 bits with sign. |
+| `char` | 8 bits; internally it occupies a 4-byte slot. |
+| `void` | Return type only. |
+| `char*`, `int*` | 32-bit pointers. |
+| `int a[n]`, `char a[n]` | One-dimensional arrays. |
+
+Global and local variables, functions, parameters, and returns are supported.
+`struct`, `unsigned`, and `float` are not supported. Local variables are not
+zero-initialized. Global initializers must be constants; `&global` and
+`&array` are not allowed.
+
+### Control flow and operators
+
+Supported are `if`/`else`, `while`, `for` (including a declaration in the
+initializer), `return`, blocks, function and expression calls, and assignment.
+Operator precedence from low to high is:
+
+| Level | Operators |
+|---|---|
+| Assignment | `=` (right associative) |
+| Logic | `||`, `&&` (short-circuit evaluation) |
+| Bitwise | `|`, `^`, `&` |
+| Comparison | `==`, `!=`, `<`, `>`, `<=`, `>=` |
+| Additive | `+`, `-` |
+| Multiplicative | `*`, `/`, `%` |
+| Unary | `!`, `-`, `~`, `*`, `&` |
+| Index/access | `[expr]`, function call |
+
+Pointer comparisons `<`, `<=`, `>`, `>=` are unsigned. Division and remainder
+are signed; division by zero raises #DE. Literals are decimal; hexadecimal
+numbers are intended only inside `asm` blocks.
+
+### Pointers, arrays, and strings
+
+Pointers are 32-bit addresses. `p + n` and `p - n` scale by the element size;
+`p - q` returns the difference in elements. An array name refers to its first
+element. Constant index bounds are checked; non-constant indices are not
+checked at runtime. String literals are NUL-terminated `char*` values in the
+data segment. There are no escape sequences and no source comments in SysC.
+
+### Functions and kernel attributes
+
+A user application needs `int main()` without parameters. The generator
+creates `_start`, calls `main`, and then performs `exit` with the return
+value. Arguments are passed from right to left, the caller removes them, the
+result returns in `eax`, and `ebx` and `ebp` remain preserved.
+
+Kernel modules provide `__kernel` for ring-0 functions and `__interrupt(n)`
+for IDT handlers. Handlers must return `void`, have no parameters, and use a
+vector from 0 to 255; each vector may be used only once. Kernel modules are
+generated without `_start`. Details are in
+[`sysc-codegen.md`](sysc-codegen.md) and [`upcalls.md`](upcalls.md).
+
+### `asm` blocks
+
+```c
+int table[3072];
+int main() {
+  table[0] = 11;
+  table[1024] = 22;
+  table[2048] = 33;
+  if (table[0] == 11) {
+    asm {
+      mov eax, 79
+      mov [0xF0001000], eax
+    }
+  } else {
+    asm {
+      mov eax, 88
+      mov [0xF0001000], eax
+    }
+  }
+  return 0;
+}
+```
+
+This is the verified example `examples/10-replacement-user.sysc`. The `asm`
+lines are passed unchanged to the assembler. Global variables are accessible
+by name; local variables are not. The block also permits syscalls, device
+accesses, and MMIO.
+
+## 8. Examples
+
+The examples cover Hello World, loops, function calls, page faults, working
+set, TLB, timer, context switch, round robin, replacement, page-fault handler,
+and a ring-3 access conflict. The complete bilingual table with files,
+configuration, and expected end states is in
+[`examples/README.md`](../examples/README.md).
+
+## 9. Limitations of this development stage
+
+- The Swing UI does not directly import `.asm` or `.sysc` files in this stage.
+  The supplied examples are run through the test command above; custom
+  programs can be loaded through the Java APIs of `sysomat-lang`.
+- Hexdump, disassembly, and stack are fixed read-only views. Memory changes
+  are possible only through the bit editors in the memory lab.
+- Page-fault statistics and the frame pool are available only for machines
+  with an active Java page-fault handler.
+- Reset and frame-pool reconfiguration restart machine state and lose guest
+  kernel modules, custom handlers, and timer settings.
+- A failed session save currently uses the same status text as a load error;
+  the error dialog reports the technical exception.
+- The page-fault tab chart is not yet optimal for very dense series; T8.3
+  remains explicitly open for this reason.
+
+## 10. Exporting this manual
+
+Standalone HTML documents with embedded images are available in addition to
+this Markdown version:
+
+- German: [user-manual.html](user-manual.html)
+- English: [user-manual-en.html](user-manual-en.html)
+
+The HTML files can be opened in a browser, printed, and exported as PDF through
+the print dialog. To regenerate the HTML files from the Markdown sources:
+
+```sh
+python3 docs/export-user-manual.py
+```
