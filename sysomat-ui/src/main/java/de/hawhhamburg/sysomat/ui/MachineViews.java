@@ -1,0 +1,311 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.util.Locale;
+
+import javax.swing.AbstractListModel;
+import javax.swing.BorderFactory;
+import javax.swing.JCheckBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.ListModel;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.table.AbstractTableModel;
+
+import de.hawhhamburg.sysomat.lang.Loader;
+import de.hawhhamburg.sysomat.machine.cpu.RegisterId;
+
+/**
+ * The machine views of task T7.2: a tabbed panel with the register and
+ * flags table, a virtualised hexdump, the disassembly with the running
+ * instruction marked and the stack. This is a thin Swing layer — all
+ * logic lives in the headless view models {@link CpuView},
+ * {@link HexdumpModel}, {@link DisassemblyModel} and {@link StackModel}
+ * and is unit-tested there.
+ *
+ * <p>The hexdump, disassembly and stack use {@link JList}s backed by a
+ * lazy {@link ListModel}, so only the visible rows are formatted; the
+ * display stays responsive over a range of many thousands of rows. The
+ * views read the machine live and are refreshed through {@link
+ * #refresh()}, which the step controls of task T7.3 will call after
+ * every step.</p>
+ */
+public final class MachineViews extends JPanel {
+
+    private static final long serialVersionUID = 1L;
+
+    /** Rows of the hexdump shown by default (one 4 KiB page plus slack). */
+    static final int DEFAULT_HEX_ROWS = 512;
+    /** Instruction slots of the disassembly shown by default. */
+    static final int DEFAULT_DISASM_COUNT = 24;
+    /** Dwords of the stack shown by default. */
+    static final int DEFAULT_STACK_ENTRIES = 16;
+
+    private static final RegisterId[] REGISTERS = {
+            RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,
+            RegisterId.EBP, RegisterId.ESP, RegisterId.EIP,
+            RegisterId.EFLAGS, RegisterId.CR0, RegisterId.CR2,
+            RegisterId.CR3, RegisterId.IDTR, RegisterId.KSP,
+            RegisterId.CPL};
+
+    private static final Font MONO =
+            new Font(Font.MONOSPACED, Font.PLAIN, 12);
+
+    private final AppModel model;
+
+    private CpuView cpu;
+    private HexdumpModel hexdump;
+    private DisassemblyModel disasm;
+    private StackModel stack;
+
+    private JTabbedPane tabs;
+    private JTable registerTable;
+    private RegisterTableModel registerModel;
+    private JList<String> hexList;
+    private JList<String> disasmList;
+    private JList<String> stackList;
+    private JLabel flagsLabel;
+    private final JCheckBox cfBox = new JCheckBox("CF");
+    private final JCheckBox zfBox = new JCheckBox("ZF");
+    private final JCheckBox sfBox = new JCheckBox("SF");
+    private final JCheckBox ifBox = new JCheckBox("IF");
+    private final JCheckBox ofBox = new JCheckBox("OF");
+    private final JCheckBox pgBox = new JCheckBox("PG");
+
+    /**
+     * @param model the application model supplying the machine and the
+     *        messages, not {@code null}
+     */
+    public MachineViews(AppModel model) {
+        this.model = model;
+        setLayout(new BorderLayout());
+        createModels(model.getLoader());
+        buildTabs();
+        applyTexts();
+        refresh();
+    }
+
+    private void createModels(Loader loader) {
+        cpu = new CpuView(loader);
+        hexdump = new HexdumpModel(loader);
+        hexdump.setBaseAddress(Loader.TEXT_VA);
+        hexdump.setRowCount(DEFAULT_HEX_ROWS);
+        disasm = new DisassemblyModel(loader);
+        disasm.setStartAddress(Loader.TEXT_VA);
+        disasm.setCount(DEFAULT_DISASM_COUNT);
+        stack = new StackModel(loader);
+        stack.setEntryCount(DEFAULT_STACK_ENTRIES);
+    }
+
+    private void buildTabs() {
+        tabs = new JTabbedPane();
+        tabs.addTab(null, buildRegisterTab());
+        tabs.addTab(null, buildHexdumpTab());
+        tabs.addTab(null, buildDisassemblyTab());
+        tabs.addTab(null, buildStackTab());
+        add(tabs, BorderLayout.CENTER);
+    }
+
+    private JPanel buildRegisterTab() {
+        registerModel = new RegisterTableModel();
+        registerTable = new JTable(registerModel);
+        registerTable.setFont(MONO);
+        registerTable.setFillsViewportHeight(true);
+        registerTable.setRowSelectionAllowed(false);
+        registerTable.setColumnSelectionAllowed(false);
+        JPanel panel = new JPanel(new BorderLayout());
+        JScrollPane scroll = new JScrollPane(registerTable);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        panel.add(scroll, BorderLayout.CENTER);
+
+        flagsLabel = new JLabel();
+        JPanel flags = new JPanel(new java.awt.FlowLayout(
+                java.awt.FlowLayout.LEFT, 8, 4));
+        flags.add(flagsLabel);
+        flags.add(cfBox);
+        flags.add(zfBox);
+        flags.add(sfBox);
+        flags.add(ifBox);
+        flags.add(ofBox);
+        flags.add(pgBox);
+        for (JCheckBox box : new JCheckBox[] {cfBox, zfBox, sfBox, ifBox,
+                ofBox, pgBox}) {
+            box.setEnabled(false);
+            box.setOpaque(false);
+        }
+        panel.add(flags, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel buildHexdumpTab() {
+        hexList = monoList(new LazyListModel() {
+            @Override
+            public int getSize() {
+                return hexdump.getRowCount();
+            }
+
+            @Override
+            public String getElementAt(int index) {
+                return hexdump.getRow(index);
+            }
+        });
+        return scrollOf(hexList);
+    }
+
+    private JPanel buildDisassemblyTab() {
+        disasmList = monoList(new LazyListModel() {
+            @Override
+            public int getSize() {
+                return disasm.getCount();
+            }
+
+            @Override
+            public String getElementAt(int index) {
+                return disasm.getRow(index);
+            }
+        });
+        return scrollOf(disasmList);
+    }
+
+    private JPanel buildStackTab() {
+        stackList = monoList(new LazyListModel() {
+            @Override
+            public int getSize() {
+                return stack.getEntryCount();
+            }
+
+            @Override
+            public String getElementAt(int index) {
+                return stack.getRow(index);
+            }
+        });
+        return scrollOf(stackList);
+    }
+
+    private static JList<String> monoList(ListModel<String> listModel) {
+        JList<String> list = new JList<>(listModel);
+        list.setFont(MONO);
+        list.setFixedCellHeight(18);
+        return list;
+    }
+
+    private static JPanel scrollOf(JList<String> list) {
+        JScrollPane scroll = new JScrollPane(list,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
+    }
+
+    /**
+     * Binds the views to a different machine, called when the session
+     * changes. The row counts stay the same, so the lists only need a
+     * repaint to pick up the new data.
+     *
+     * @param loader the new machine
+     */
+    public void setLoader(Loader loader) {
+        createModels(loader);
+        refresh();
+    }
+
+    /** Re-reads every visible string from the current messages. */
+    public void applyTexts() {
+        Messages messages = model.getMessages();
+        tabs.setTitleAt(0, messages.get("view.tab.register"));
+        tabs.setTitleAt(1, messages.get("view.tab.hexdump"));
+        tabs.setTitleAt(2, messages.get("view.tab.disassembly"));
+        tabs.setTitleAt(3, messages.get("view.tab.stack"));
+        flagsLabel.setText(messages.get("view.flags"));
+        registerModel.headers[0] = messages.get("view.column.register");
+        registerModel.headers[1] = messages.get("view.column.hex");
+        registerModel.headers[2] = messages.get("view.column.decimal");
+        registerTable.getTableHeader().repaint();
+    }
+
+    /**
+     * Refreshes every view from the machine. Called after a step (task
+     * T7.3) and whenever the bound machine changes.
+     */
+    public void refresh() {
+        cpu.refresh();
+        hexdump.refresh();
+        disasm.refresh();
+        stack.refresh();
+        cfBox.setSelected(cpu.isCf());
+        zfBox.setSelected(cpu.isZf());
+        sfBox.setSelected(cpu.isSf());
+        ifBox.setSelected(cpu.isIf());
+        ofBox.setSelected(cpu.isOf());
+        pgBox.setSelected(cpu.isPagingEnabled());
+        registerTable.repaint();
+        hexList.repaint();
+        disasmList.repaint();
+        stackList.repaint();
+    }
+
+    /** The table model of the register view; reads {@link CpuView} live. */
+    private final class RegisterTableModel extends AbstractTableModel {
+
+        private static final long serialVersionUID = 1L;
+
+        private String[] headers = {"", "", ""};
+
+        @Override
+        public int getRowCount() {
+            return REGISTERS.length;
+        }
+
+        @Override
+        public int getColumnCount() {
+            return 3;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return headers[column];
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+            RegisterId id = REGISTERS[row];
+            switch (column) {
+                case 0:
+                    return id.name().toLowerCase(Locale.ROOT);
+                case 1:
+                    return cpu.getHex(id);
+                default:
+                    return cpu.getDecimal(id);
+            }
+        }
+
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    }
+
+    /** A list model whose size and elements are read live on demand. */
+    private abstract static class LazyListModel
+            extends AbstractListModel<String> {
+
+        private static final long serialVersionUID = 1L;
+    }
+}

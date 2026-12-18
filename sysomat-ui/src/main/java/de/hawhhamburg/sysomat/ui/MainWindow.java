@@ -26,7 +26,6 @@ import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
-import javax.swing.JPanel;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -67,6 +66,7 @@ public class MainWindow extends JFrame {
     private JRadioButtonMenuItem darkItem;
     private JMenuItem aboutItem;
     private JLabel statusLabel;
+    private MachineViews machineViews;
 
     private final ButtonGroup languageGroup = new ButtonGroup();
     private final ButtonGroup themeGroup = new ButtonGroup();
@@ -88,7 +88,9 @@ public class MainWindow extends JFrame {
                     SwingUtilities.updateComponentTreeUI(this);
                 }
                 default -> {
-                    // a session change needs no window refresh in T7.1
+                    // PROP_SESSION: point the machine views at the new
+                    // machine (task T7.2)
+                    machineViews.setLoader(model.getLoader());
                 }
             }
         });
@@ -161,8 +163,8 @@ public class MainWindow extends JFrame {
         statusLabel = new JLabel();
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         add(statusLabel, BorderLayout.SOUTH);
-        // the centre stays empty until the machine views arrive in T7.2
-        add(new JPanel(), BorderLayout.CENTER);
+        machineViews = new MachineViews(model);
+        add(machineViews, BorderLayout.CENTER);
     }
 
     /** Re-reads every visible string from the current messages. */
@@ -189,6 +191,7 @@ public class MainWindow extends JFrame {
         englishItem.setSelected(!german);
         lightItem.setSelected(model.getTheme() == Theme.LIGHT);
         darkItem.setSelected(model.getTheme() == Theme.DARK);
+        machineViews.applyTexts();
         setStatus(messages.get("status.ready"));
     }
 

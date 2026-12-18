@@ -102,7 +102,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 
 - [x] T7.1 (T6.6) Hauptfenster mit Menü, Sprachumschaltung zur Laufzeit, Session laden/speichern (Snapshot aus T5.4 plus Ansichtseinstellungen), helles und dunkles Theme.
   - Abnahme: Sprachwechsel ohne Neustart, kein hartkodierter sichtbarer Text.
-- [ ] T7.2 (T7.1) Register und Flags, Hexdump mit virtuellen und physischen Adressen, Disassembly mit `eip`-Hervorhebung, Stack-Ansicht.
+- [x] T7.2 (T7.1) Register und Flags, Hexdump mit virtuellen und physischen Adressen, Disassembly mit `eip`-Hervorhebung, Stack-Ansicht.
   - Abnahme: ViewModel-Tests, Aktualisierung bei jedem Schritt, bei 10.000 Hexdump-Zeilen Scrollen und Aktualisieren unter 100 ms (virtualisierte Darstellung).
 - [ ] T7.3 (T7.2) Step, Mikroschritt, Run, Pause, Temporegler (Instruktionen pro Sekunde), Reset, Haltepunkte, filterbare Ereignisliste (Ringpuffer, Default 100.000 Einträge).
   - Abnahme: Kern läuft in einem eigenen Executor des UI-Moduls, UI bleibt während Run bedienbar.
@@ -170,6 +170,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T6.6, Golden-Test-Änderung nach §7.3: `PagingSwapGoldenTest.moreVirtualPagesThanFramesRunWithoutDataLoss` erwartete `getFrameOf(DATA0_P)==0x7000`; der alte Wert kodierte einen Doppelbeleg-Bug (zwei Seiten auf einem Rahmen, den `evict()` doppelt herausgab). Nach dem Fix belegt Seite 2 legit 0x7000 und die nächste Verdrängung gibt 0x8000 frei — Erwartung jetzt 0x8000; Regressionstest `PageFaultHandlerVictimTest.aFaultAfterAnEvictionGetsItsOwnFrame` ergänzt.)
 - (T6.6, Fix: Der Assembler fügte für ein Modul ohne `.data`-Inhalt ein leeres Segment bei VA 0 an (Guard `data.base >= 0` ist immer wahr, da `base` default 0 ist); der Kernel-Modul-Loader wies es ab ("leaves kernel space"). Jetzt wird `.data` nur bei `data.baseSet` (tatsächlich beschriebene Bytes) angehängt. Dummy-Globale in den Tests entfallen; Regressionstest `AssemblerTest.omitsEmptyDataSegment`.)
 - (T7.1, FlatLaf 3.4.1 (AGENTS 2.6 erlaubt, keine Transitiv-Abhängigkeiten) trägt Hell/Dunkel; Logik liegt headless im ViewModel und ist unit-getestet, Swing bleibt dünne Schicht; Locale wird auf de/en normalisiert; Session = Magic "SES1" + Version + Sprache + Theme + Snapshot, Dateizugriff im UI-Modul (AGENTS 3.2).)
+- (T7.2, Eigener nebenwirkungsfreier Page-Walk (`MemoryReader`) statt `Mmu.translateAddress`, das A/D-Bits und den TLB ändert und bei nicht-präsenten Seiten wirft. Der Loader liefert nach `load()` keine Symbole, die Disassembly zeigt daher Zieladressen statt Namen (`setSymbols` vorbereitet). Beobachtungslesungen der Ansichten (Hexdump/Disassembly/Stack) laufen über `PhysicalMemory.readByte/readWord` und feuern `MemoryAccessEvent` — in T7.2 harmlos (keine Listener), die Ereignisliste in T7.3 muss eigene UI-Lesungen ausblenden. Die Default-Maschine lädt ein kleines Beispielprogramm, damit die Ansichten Inhalt haben.)
 
 ## Vorschläge
 

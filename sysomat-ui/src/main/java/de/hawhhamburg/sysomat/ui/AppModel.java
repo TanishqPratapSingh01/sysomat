@@ -10,6 +10,8 @@
  */
 package de.hawhhamburg.sysomat.ui;
 
+import de.hawhhamburg.sysomat.lang.Assembler;
+import de.hawhhamburg.sysomat.lang.AssemblerException;
 import de.hawhhamburg.sysomat.lang.Loader;
 import de.hawhhamburg.sysomat.lang.MachineSnapshot;
 import java.beans.PropertyChangeListener;
@@ -35,6 +37,26 @@ public class AppModel {
     public static final String PROP_THEME = "theme";
     /** Property name of a new or restored machine session. */
     public static final String PROP_SESSION = "session";
+
+    /**
+     * The small program a fresh machine starts with, so the machine
+     * views of task T7.2 have content to show. Six instructions in
+     * {@code .text} and one dword in {@code .data}; the entry point is
+     * the first instruction. Shared with the tests via
+     * {@link TestMachines}.
+     */
+    static final String SAMPLE_SOURCE = "section .text\n"
+            + "start:\n"
+            + "    mov eax, 10\n"
+            + "    mov ebx, 20\n"
+            + "    add eax, ebx\n"
+            + "    sub eax, 5\n"
+            + "    mov [total], eax\n"
+            + "spin:\n"
+            + "    jmp spin\n"
+            + "section .data\n"
+            + "total:\n"
+            + "    dd 0\n";
 
     private final PropertyChangeSupport support =
             new PropertyChangeSupport(this);
@@ -76,7 +98,27 @@ public class AppModel {
     public AppModel(Locale locale, Theme theme, Loader loader) {
         this.messages = Messages.forLocale(locale);
         this.theme = theme == null ? Theme.LIGHT : theme;
-        this.loader = loader == null ? new Loader() : loader;
+        this.loader = loader == null ? createDefaultLoader() : loader;
+    }
+
+    /**
+     * Creates the machine of a fresh session: an empty loader with the
+     * sample program ({@link #SAMPLE_SOURCE}) loaded, so the machine
+     * views have something to display. A sample that fails to assemble
+     * or load must never crash the application (AGENTS.md section 3.3);
+     * the views then simply show an empty address space.
+     *
+     * @return a new machine with the sample program loaded
+     */
+    private static Loader createDefaultLoader() {
+        Loader loader = new Loader();
+        try {
+            loader.load(new Assembler().assemble(SAMPLE_SOURCE));
+        } catch (AssemblerException | RuntimeException e) {
+            System.err.println("Sys-O-Mat: the sample program could not "
+                    + "be loaded: " + e);
+        }
+        return loader;
     }
 
     /**
@@ -148,7 +190,7 @@ public class AppModel {
      */
     public void newSession() {
         Loader previous = this.loader;
-        this.loader = new Loader();
+        this.loader = createDefaultLoader();
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
