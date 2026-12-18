@@ -13,11 +13,15 @@ package de.hawhhamburg.sysomat.ui;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Locale;
 
+import javax.swing.JList;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,6 +65,28 @@ class MachineViewsTest {
                 () -> assertEquals("Hexdump", tabs.getTitleAt(1)),
                 () -> assertEquals("Disassembly", tabs.getTitleAt(2)),
                 () -> assertEquals("Stack", tabs.getTitleAt(3)));
+    }
+
+    @Test
+    @DisplayName("painting uses snapshots until the next locked refresh")
+    void paintingUsesSnapshots() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model);
+        List<JList> lists = SwingTestSupport.find(views, JList.class);
+        JList<?> disassembly = lists.get(1);
+        JTable registers = SwingTestSupport.find(views, JTable.class).get(0);
+        String oldRow = (String) disassembly.getModel().getElementAt(0);
+        Object oldEip = registers.getValueAt(6, 1);
+
+        model.getLoader().getCpu().step();
+        assertEquals(oldRow, disassembly.getModel().getElementAt(0),
+                "painting must not read the mutated machine");
+        assertEquals(oldEip, registers.getValueAt(6, 1));
+
+        views.refresh();
+        assertNotEquals(oldRow, disassembly.getModel().getElementAt(0));
+        assertNotEquals(oldEip, registers.getValueAt(6, 1));
     }
 
     @Test

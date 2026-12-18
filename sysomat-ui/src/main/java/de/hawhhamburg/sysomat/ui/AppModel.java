@@ -16,6 +16,7 @@ import de.hawhhamburg.sysomat.lang.Loader;
 import de.hawhhamburg.sysomat.lang.MachineSnapshot;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -27,7 +28,9 @@ import java.util.Locale;
  *
  * <p>A "session" is a machine snapshot (task T5.4) together with the
  * view settings language and theme; {@link SessionStore} serialises it
- * to and from bytes.</p>
+ * to and from bytes. The model also retains the session's initial machine
+ * snapshot so task T7.3 can reset the machine without resetting language,
+ * theme or the user's breakpoints.</p>
  */
 public class AppModel {
 
@@ -64,6 +67,7 @@ public class AppModel {
     private Messages messages;
     private Theme theme;
     private Loader loader;
+    private byte[] initialMachine;
 
     /**
      * Creates a model with the JVM default language, a light theme and
@@ -99,6 +103,7 @@ public class AppModel {
         this.messages = Messages.forLocale(locale);
         this.theme = theme == null ? Theme.LIGHT : theme;
         this.loader = loader == null ? createDefaultLoader() : loader;
+        this.initialMachine = MachineSnapshot.save(this.loader);
     }
 
     /**
@@ -191,6 +196,22 @@ public class AppModel {
     public void newSession() {
         Loader previous = this.loader;
         this.loader = createDefaultLoader();
+        this.initialMachine = MachineSnapshot.save(this.loader);
+        support.firePropertyChange(PROP_SESSION, previous, this.loader);
+    }
+
+    /**
+     * Restores the machine to the state in which the current session was
+     * created or loaded (task T7.3). Language, theme and the user's current
+     * breakpoints are control settings and deliberately remain unchanged.
+     * Fires {@link #PROP_SESSION} so the controller and all views rebind to
+     * the restored machine.
+     */
+    public void resetMachine() {
+        Loader previous = this.loader;
+        List<Integer> breakpoints = previous.getCpu().getBreakpoints();
+        this.loader = MachineSnapshot.restore(initialMachine);
+        this.loader.getCpu().restoreBreakpoints(breakpoints);
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
@@ -221,6 +242,7 @@ public class AppModel {
         Locale previousLocale = getLocale();
 
         this.loader = MachineSnapshot.restore(restored.getSnapshot());
+        this.initialMachine = restored.getSnapshot().clone();
         this.theme = restored.getTheme();
         this.messages = Messages.forLocale(restored.getLocale());
 

@@ -139,4 +139,50 @@ class AppModelTest {
                 () -> model.loadSession(new byte[] {9, 9, 9, 9}));
         assertNotNull(model.getLoader(), "model must stay usable");
     }
+
+    @Test
+    @DisplayName("reset restores the machine but keeps view and breakpoint settings")
+    void resetRestoresInitialMachine() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        Loader initial = model.getLoader();
+        for (int i = 0; i < 5; i++) {
+            model.getLoader().getCpu().step();
+        }
+        assertEquals(25, new MemoryReader(model.getLoader())
+                .readWord(TestMachines.TOTAL_VA));
+        model.setLocale(Locale.ENGLISH);
+        model.setTheme(Theme.DARK);
+        model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
+        List<String> events = recordEvents(model);
+
+        model.resetMachine();
+
+        assertNotSame(initial, model.getLoader());
+        assertEquals(Loader.TEXT_VA, model.getLoader().getRegisters().getEip());
+        assertEquals(0, model.getLoader().getCpu().getLogicalTime());
+        assertEquals(0, new MemoryReader(model.getLoader())
+                .readWord(TestMachines.TOTAL_VA));
+        assertEquals(Locale.ENGLISH, model.getLocale());
+        assertEquals(Theme.DARK, model.getTheme());
+        assertEquals(List.of(Loader.TEXT_VA + 16),
+                model.getLoader().getCpu().getBreakpoints(),
+                "reset preserves the user's breakpoints");
+        assertEquals(List.of(AppModel.PROP_SESSION), events);
+    }
+
+    @Test
+    @DisplayName("reset replaces snapshot breakpoints with the current set")
+    void resetReplacesSnapshotBreakpoints() {
+        Loader initial = TestMachines.sampleLoader();
+        initial.getCpu().addBreakpoint(Loader.TEXT_VA);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, initial);
+        model.getLoader().getCpu().removeBreakpoint(Loader.TEXT_VA);
+        model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
+
+        model.resetMachine();
+
+        assertEquals(List.of(Loader.TEXT_VA + 16),
+                model.getLoader().getCpu().getBreakpoints());
+    }
 }

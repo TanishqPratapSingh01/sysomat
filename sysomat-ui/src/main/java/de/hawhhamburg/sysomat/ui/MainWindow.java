@@ -27,29 +27,30 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JSplitPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * The main window of task T7.1: a menu bar (File, View, Help), a
- * status bar and an empty centre that later tasks fill with the
- * machine views (T7.2 onwards). Every visible string comes from
- * {@link Messages} (AGENTS.md section 2.2); switching the language in
- * the View menu re-reads all texts at runtime, so no restart is
- * needed — the acceptance criterion of T7.1.
+ * The main window (tasks T7.1 to T7.3): menu bar, execution controls,
+ * machine views, filterable event list and status bar. Every visible
+ * string comes from {@link Messages} (AGENTS.md section 2.2); switching
+ * the language in the View menu re-reads all texts at runtime.
  *
- * <p>The window is a thin Swing layer over the headless view model
- * {@link AppModel}: menu actions only mutate the model, and a single
- * property-change listener refreshes the texts (language) or the
- * look-and-feel (theme). All logic lives in the model and is
- * unit-tested.</p>
+ * <p>The window is a thin Swing layer over {@link AppModel} and
+ * {@link MachineController}. A Swing timer refreshes the views under the
+ * controller's read lock, while run batches execute on the controller's
+ * own executor. Session actions pause first so snapshots and loader
+ * replacement never race a running machine.</p>
  */
 public class MainWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
 
     private final AppModel model;
+    private final MachineController controller;
 
     private JMenu fileMenu;
     private JMenu viewMenu;
@@ -67,6 +68,10 @@ public class MainWindow extends JFrame {
     private JMenuItem aboutItem;
     private JLabel statusLabel;
     private MachineViews machineViews;
+    private MachineControls controls;
+    private EventPanel eventPanel;
+    private Timer refreshTimer;
+    private boolean closed;
 
     private final ButtonGroup languageGroup = new ButtonGroup();
     private final ButtonGroup themeGroup = new ButtonGroup();
@@ -76,6 +81,7 @@ public class MainWindow extends JFrame {
      */
     public MainWindow(AppModel model) {
         this.model = model;
+        this.controller = new MachineController(model.getLoader());
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         buildMenu();
         buildContent();
@@ -88,9 +94,10 @@ public class MainWindow extends JFrame {
                     SwingUtilities.updateComponentTreeUI(this);
                 }
                 default -> {
-                    // PROP_SESSION: point the machine views at the new
-                    // machine (task T7.2)
+                    // PROP_SESSION: rebind execution and all machine views
+                    controller.setLoader(model.getLoader());
                     machineViews.setLoader(model.getLoader());
+                    refreshMachine();
                 }
             }
         });
@@ -139,6 +146,7 @@ public class MainWindow extends JFrame {
 
         // actions only mutate the model; the listener above refreshes
         newItem.addActionListener(e -> {
+            controller.pauseAndWait();
             model.newSession();
             setStatus(model.getMessages().get("status.new"));
         });
@@ -160,11 +168,32 @@ public class MainWindow extends JFrame {
     }
 
     private void buildContent() {
+        controls = new MachineControls(model, controller);
+        machineViews = new MachineViews(model);
+        machineViews.setBreakpointHandler(controller::toggleBreakpoint);
+        eventPanel = new EventPanel(model, controller.getEventModel());
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                machineViews, eventPanel);
+        split.setResizeWeight(0.75);
+        split.setContinuousLayout(true);
+
+        add(controls, BorderLayout.NORTH);
+        add(split, BorderLayout.CENTER);
         statusLabel = new JLabel();
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         add(statusLabel, BorderLayout.SOUTH);
-        machineViews = new MachineViews(model);
-        add(machineViews, BorderLayout.CENTER);
+
+        refreshTimer = new Timer(100, event -> refreshMachine());
+        refreshTimer.setInitialDelay(100);
+        refreshTimer.start();
+    }
+
+    /** Refreshes machine state under the read lock and Swing state freely. */
+    private void refreshMachine() {
+        controller.read(machineViews::refresh);
+        controls.refresh();
+        eventPanel.refresh();
     }
 
     /** Re-reads every visible string from the current messages. */
@@ -192,6 +221,8 @@ public class MainWindow extends JFrame {
         lightItem.setSelected(model.getTheme() == Theme.LIGHT);
         darkItem.setSelected(model.getTheme() == Theme.DARK);
         machineViews.applyTexts();
+        controls.applyTexts();
+        eventPanel.applyTexts();
         setStatus(messages.get("status.ready"));
     }
 
@@ -201,7 +232,9 @@ public class MainWindow extends JFrame {
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();
             try {
-                model.loadSession(SessionStore.read(file));
+                byte[] data = SessionStore.read(file);
+                controller.pauseAndWait();
+                model.loadSession(data);
                 setStatus(model.getMessages().get("status.loaded",
                         file.getName()));
             } catch (IOException | RuntimeException e) {
@@ -223,7 +256,9 @@ public class MainWindow extends JFrame {
                         file.getName() + ".sysomat");
             }
             try {
-                SessionStore.write(file, model.saveSession());
+                controller.pauseAndWait();
+                byte[] data = controller.readValue(model::saveSession);
+                SessionStore.write(file, data);
                 setStatus(model.getMessages().get("status.saved",
                         file.getName()));
             } catch (IOException | RuntimeException e) {
@@ -257,5 +292,21 @@ public class MainWindow extends JFrame {
 
     private void setStatus(String text) {
         statusLabel.setText(text);
+    }
+
+    /** Stops the refresh timer and the machine executor exactly once. */
+    @Override
+    public void dispose() {
+        try {
+            if (!closed) {
+                closed = true;
+                if (refreshTimer != null) {
+                    refreshTimer.stop();
+                }
+                controller.close();
+            }
+        } finally {
+            super.dispose();
+        }
     }
 }

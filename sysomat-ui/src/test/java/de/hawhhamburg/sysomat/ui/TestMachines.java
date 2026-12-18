@@ -36,9 +36,17 @@ final class TestMachines {
      *         to run at the entry point
      */
     static Loader sampleLoader() {
+        return loader(SAMPLE);
+    }
+
+    /**
+     * @param source the assembly source to load
+     * @return a light 1 MiB machine with that program at its entry point
+     */
+    static Loader loader(String source) {
         Loader loader = new Loader(1024 * 1024);
         try {
-            loader.load(new Assembler().assemble(SAMPLE));
+            loader.load(new Assembler().assemble(source));
         } catch (AssemblerException e) {
             throw new ExceptionInInitializerError(e);
         }

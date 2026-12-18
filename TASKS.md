@@ -104,7 +104,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Sprachwechsel ohne Neustart, kein hartkodierter sichtbarer Text.
 - [x] T7.2 (T7.1) Register und Flags, Hexdump mit virtuellen und physischen Adressen, Disassembly mit `eip`-Hervorhebung, Stack-Ansicht.
   - Abnahme: ViewModel-Tests, Aktualisierung bei jedem Schritt, bei 10.000 Hexdump-Zeilen Scrollen und Aktualisieren unter 100 ms (virtualisierte Darstellung).
-- [ ] T7.3 (T7.2) Step, Mikroschritt, Run, Pause, Temporegler (Instruktionen pro Sekunde), Reset, Haltepunkte, filterbare Ereignisliste (Ringpuffer, Default 100.000 Einträge).
+- [x] T7.3 (T7.2) Step, Mikroschritt, Run, Pause, Temporegler (Instruktionen pro Sekunde), Reset, Haltepunkte, filterbare Ereignisliste (Ringpuffer, Default 100.000 Einträge).
   - Abnahme: Kern läuft in einem eigenen Executor des UI-Moduls, UI bleibt während Run bedienbar.
 
 ## M8: Speicher-Labor
@@ -171,6 +171,7 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T6.6, Fix: Der Assembler fügte für ein Modul ohne `.data`-Inhalt ein leeres Segment bei VA 0 an (Guard `data.base >= 0` ist immer wahr, da `base` default 0 ist); der Kernel-Modul-Loader wies es ab ("leaves kernel space"). Jetzt wird `.data` nur bei `data.baseSet` (tatsächlich beschriebene Bytes) angehängt. Dummy-Globale in den Tests entfallen; Regressionstest `AssemblerTest.omitsEmptyDataSegment`.)
 - (T7.1, FlatLaf 3.4.1 (AGENTS 2.6 erlaubt, keine Transitiv-Abhängigkeiten) trägt Hell/Dunkel; Logik liegt headless im ViewModel und ist unit-getestet, Swing bleibt dünne Schicht; Locale wird auf de/en normalisiert; Session = Magic "SES1" + Version + Sprache + Theme + Snapshot, Dateizugriff im UI-Modul (AGENTS 3.2).)
 - (T7.2, Eigener nebenwirkungsfreier Page-Walk (`MemoryReader`) statt `Mmu.translateAddress`, das A/D-Bits und den TLB ändert und bei nicht-präsenten Seiten wirft. Der Loader liefert nach `load()` keine Symbole, die Disassembly zeigt daher Zieladressen statt Namen (`setSymbols` vorbereitet). Beobachtungslesungen der Ansichten (Hexdump/Disassembly/Stack) laufen über `PhysicalMemory.readByte/readWord` und feuern `MemoryAccessEvent` — in T7.2 harmlos (keine Listener), die Ereignisliste in T7.3 muss eigene UI-Lesungen ausblenden. Die Default-Maschine lädt ein kleines Beispielprogramm, damit die Ansichten Inhalt haben.)
+- (T7.3, Executor mit 10-ms-Batches, Tempo 1..10000 (Default 100, inkl. Idle-Takte); Views formatieren unter Read-Lock Snapshots, UI-Lesungen bleiben ereignisfrei. Mikroschritt nur nach manuellem Step, Resume führt die aktuelle Haltepunkt-Instruktion einmal aus, Reset erhält Sprache/Theme/aktuelle Breakpoints; Ereignisliste Ring 100000 mit Art-/Textfilter.)
 
 ## Vorschläge
 

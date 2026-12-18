@@ -28,7 +28,8 @@ import java.util.List;
  * <p>Two runs from the same start state, with the same configuration
  * and the same protocol, produce the same event sequence; the log is
  * the artifact that makes this checkable. The log is headless and
- * append-only; it keeps no machine state of its own.</p>
+ * append-only between drains; the UI controller uses {@link
+ * #drainEntries()} to move entries into its bounded event list.</p>
  */
 public class EventLog implements CpuListener {
 
@@ -41,17 +42,38 @@ public class EventLog implements CpuListener {
      */
     public static final class Entry {
 
+        /** The event categories shown by the filterable UI event list. */
+        public enum Kind {
+            /** A register changed. */
+            REGISTER_WRITE,
+            /** A data memory operand was read. */
+            MEMORY_READ,
+            /** A data memory operand was written. */
+            MEMORY_WRITE,
+            /** The CPU execution state changed. */
+            STATE_CHANGE,
+            /** An intervention outside the instruction stream. */
+            EXTERNAL
+        }
+
         private final long logicalTime;
+        private final Kind kind;
         private final String text;
 
-        Entry(long logicalTime, String text) {
+        Entry(long logicalTime, Kind kind, String text) {
             this.logicalTime = logicalTime;
+            this.kind = kind;
             this.text = text;
         }
 
         /** @return the logical time of the entry */
         public long getLogicalTime() {
             return logicalTime;
+        }
+
+        /** @return the category used by event filters */
+        public Kind getKind() {
+            return kind;
         }
 
         /** @return the event text */
@@ -92,7 +114,24 @@ public class EventLog implements CpuListener {
 
     @Override
     public void onCpuEvent(CpuEvent event) {
-        entries.add(new Entry(cpu.getLogicalTime(), event.describe()));
+        entries.add(new Entry(cpu.getLogicalTime(), kindOf(event.getKind()),
+                event.describe()));
+    }
+
+    private static Entry.Kind kindOf(CpuEvent.Kind kind) {
+        switch (kind) {
+            case REGISTER_WRITE:
+                return Entry.Kind.REGISTER_WRITE;
+            case MEMORY_READ:
+                return Entry.Kind.MEMORY_READ;
+            case MEMORY_WRITE:
+                return Entry.Kind.MEMORY_WRITE;
+            case STATE_CHANGE:
+                return Entry.Kind.STATE_CHANGE;
+            default:
+                throw new IllegalArgumentException(
+                        "unsupported CPU event kind: " + kind);
+        }
     }
 
     /**
@@ -101,8 +140,24 @@ public class EventLog implements CpuListener {
      * @param description what happened outside the instruction stream
      */
     public void recordExternal(String description) {
-        entries.add(new Entry(cpu.getLogicalTime(),
+        entries.add(new Entry(cpu.getLogicalTime(), Entry.Kind.EXTERNAL,
                 "external: " + description));
+    }
+
+    /**
+     * Returns all currently recorded entries and clears the log. The UI
+     * controller calls this on its machine executor after each step or
+     * run batch and moves the entries into its bounded ring buffer, so
+     * the append-only protocol log itself cannot grow without bound
+     * during a long run. Like the other methods of this class, this
+     * method must be called from one thread at a time.
+     *
+     * @return the drained entries, oldest first
+     */
+    public List<Entry> drainEntries() {
+        List<Entry> drained = new ArrayList<>(entries);
+        entries.clear();
+        return drained;
     }
 
     /** @return an unmodifiable view of the entries, oldest first */

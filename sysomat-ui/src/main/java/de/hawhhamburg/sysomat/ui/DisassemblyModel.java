@@ -12,6 +12,7 @@ package de.hawhhamburg.sysomat.ui;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 
 import de.hawhhamburg.sysomat.lang.Disassembler;
 import de.hawhhamburg.sysomat.lang.Loader;
@@ -21,8 +22,8 @@ import de.hawhhamburg.sysomat.machine.cpu.Decoder;
  * Disassembly view of the code around a start address (task T7.2).
  * Because every EDU32 instruction is exactly {@link Decoder#LENGTH}
  * bytes and 16-byte aligned, the view steps the address by that length
- * and decodes each slot. The slot holding the current {@code eip} is
- * marked with a {@code >} so the running instruction stands out.
+ * and decodes each slot. Markers show the current {@code eip} ({@code >}),
+ * a breakpoint ({@code B}), or both ({@code *}).
  *
  * <p>Symbols are not available from the {@link Loader} after a program
  * has been loaded, so the symbol table is empty and branch targets are
@@ -39,6 +40,7 @@ public final class DisassemblyModel {
     private int startAddress;
     private int count;
     private Map<String, Integer> symbols = Collections.emptyMap();
+    private Set<Integer> breakpoints = Collections.emptySet();
 
     /**
      * @param loader the machine to observe, not {@code null}
@@ -87,16 +89,17 @@ public final class DisassemblyModel {
     }
 
     /**
-     * Refresh hook. Lines are decoded live, so nothing is cached; the
-     * method exists so callers can refresh all views uniformly.
+     * Refreshes the breakpoint markers. Instruction bytes and {@code eip}
+     * are still read live; the sorted CPU breakpoint list is copied once
+     * per view refresh so formatting a row does not allocate a new list.
      */
     public void refresh() {
-        // live reads, nothing to do
+        breakpoints = Set.copyOf(loader.getCpu().getBreakpoints());
     }
 
     /**
-     * Formats one instruction slot: an {@code eip} marker, the address
-     * and the assembly text. Unmapped memory is shown as
+     * Formats one instruction slot: an {@code eip}/breakpoint marker, the
+     * address and the assembly text. Unmapped memory is shown as
      * {@code <unmapped>} and unknown opcodes as {@code ???}.
      *
      * @param index the slot index, {@code 0 <= index < getCount()}
@@ -105,7 +108,18 @@ public final class DisassemblyModel {
     public String getRow(int index) {
         int address = startAddress + index * Decoder.LENGTH;
         reader.readBytes(address, Decoder.LENGTH, buffer);
-        String marker = address == loader.getRegisters().getEip() ? "> " : "  ";
+        boolean atEip = address == loader.getRegisters().getEip();
+        boolean atBreakpoint = breakpoints.contains(address);
+        String marker;
+        if (atEip && atBreakpoint) {
+            marker = "* ";
+        } else if (atEip) {
+            marker = "> ";
+        } else if (atBreakpoint) {
+            marker = "B ";
+        } else {
+            marker = "  ";
+        }
         StringBuilder line = new StringBuilder();
         line.append(String.format("%08X", address));
         line.append(": ");

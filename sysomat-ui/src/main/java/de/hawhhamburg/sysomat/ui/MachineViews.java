@@ -12,7 +12,15 @@ package de.hawhhamburg.sysomat.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 
 import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
@@ -28,22 +36,20 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.table.AbstractTableModel;
 
 import de.hawhhamburg.sysomat.lang.Loader;
+import de.hawhhamburg.sysomat.machine.cpu.Decoder;
 import de.hawhhamburg.sysomat.machine.cpu.RegisterId;
 
 /**
- * The machine views of task T7.2: a tabbed panel with the register and
- * flags table, a virtualised hexdump, the disassembly with the running
- * instruction marked and the stack. This is a thin Swing layer — all
- * logic lives in the headless view models {@link CpuView},
- * {@link HexdumpModel}, {@link DisassemblyModel} and {@link StackModel}
- * and is unit-tested there.
+ * The machine views of tasks T7.2 and T7.3: a tabbed panel with the
+ * register and flags table, a virtualised hexdump, the disassembly with
+ * the running instruction and breakpoints marked, and the stack.
  *
- * <p>The hexdump, disassembly and stack use {@link JList}s backed by a
- * lazy {@link ListModel}, so only the visible rows are formatted; the
- * display stays responsive over a range of many thousands of rows. The
- * views read the machine live and are refreshed through {@link
- * #refresh()}, which the step controls of task T7.3 will call after
- * every step.</p>
+ * <p>All machine reads and row formatting happen in {@link #refresh()},
+ * which the main window calls under the controller's read lock. Swing
+ * models serve the resulting immutable row snapshots, so painting never
+ * reads registers, page tables or memory concurrently with a run batch.
+ * Unchanged snapshots fire no list/table events. Clicked disassembly
+ * rows toggle breakpoints through the registered handler.</p>
  */
 public final class MachineViews extends JPanel {
 
@@ -67,6 +73,7 @@ public final class MachineViews extends JPanel {
             new Font(Font.MONOSPACED, Font.PLAIN, 12);
 
     private final AppModel model;
+    private IntConsumer breakpointHandler = address -> { };
 
     private CpuView cpu;
     private HexdumpModel hexdump;
@@ -76,6 +83,9 @@ public final class MachineViews extends JPanel {
     private JTabbedPane tabs;
     private JTable registerTable;
     private RegisterTableModel registerModel;
+    private RowListModel hexModel;
+    private RowListModel disasmModel;
+    private RowListModel stackModel;
     private JList<String> hexList;
     private JList<String> disasmList;
     private JList<String> stackList;
@@ -98,6 +108,18 @@ public final class MachineViews extends JPanel {
         buildTabs();
         applyTexts();
         refresh();
+    }
+
+    /**
+     * Sets the action invoked when a disassembly row is clicked.
+     *
+     * @param handler receives the instruction address, not {@code null}
+     */
+    public void setBreakpointHandler(IntConsumer handler) {
+        if (handler == null) {
+            throw new IllegalArgumentException("handler must not be null");
+        }
+        breakpointHandler = handler;
     }
 
     private void createModels(Loader loader) {
@@ -153,47 +175,36 @@ public final class MachineViews extends JPanel {
     }
 
     private JPanel buildHexdumpTab() {
-        hexList = monoList(new LazyListModel() {
-            @Override
-            public int getSize() {
-                return hexdump.getRowCount();
-            }
-
-            @Override
-            public String getElementAt(int index) {
-                return hexdump.getRow(index);
-            }
-        });
+        hexModel = new RowListModel();
+        hexList = monoList(hexModel);
         return scrollOf(hexList);
     }
 
     private JPanel buildDisassemblyTab() {
-        disasmList = monoList(new LazyListModel() {
+        disasmModel = new RowListModel();
+        disasmList = monoList(disasmModel);
+        disasmList.addMouseListener(new MouseAdapter() {
             @Override
-            public int getSize() {
-                return disasm.getCount();
-            }
-
-            @Override
-            public String getElementAt(int index) {
-                return disasm.getRow(index);
+            public void mouseClicked(MouseEvent event) {
+                if (event.getButton() != MouseEvent.BUTTON1) {
+                    return;
+                }
+                int index = disasmList.locationToIndex(event.getPoint());
+                Rectangle bounds = index < 0 ? null
+                        : disasmList.getCellBounds(index, index);
+                if (bounds == null || !bounds.contains(event.getPoint())) {
+                    return;
+                }
+                breakpointHandler.accept(disasm.getStartAddress()
+                        + index * Decoder.LENGTH);
             }
         });
         return scrollOf(disasmList);
     }
 
     private JPanel buildStackTab() {
-        stackList = monoList(new LazyListModel() {
-            @Override
-            public int getSize() {
-                return stack.getEntryCount();
-            }
-
-            @Override
-            public String getElementAt(int index) {
-                return stack.getRow(index);
-            }
-        });
+        stackModel = new RowListModel();
+        stackList = monoList(stackModel);
         return scrollOf(stackList);
     }
 
@@ -216,8 +227,7 @@ public final class MachineViews extends JPanel {
 
     /**
      * Binds the views to a different machine, called when the session
-     * changes. The row counts stay the same, so the lists only need a
-     * repaint to pick up the new data.
+     * changes.
      *
      * @param loader the new machine
      */
@@ -241,32 +251,92 @@ public final class MachineViews extends JPanel {
     }
 
     /**
-     * Refreshes every view from the machine. Called after a step (task
-     * T7.3) and whenever the bound machine changes.
+     * Formats a fresh consistent snapshot of every view. The main window
+     * calls this under the machine controller's read lock; Swing painting
+     * afterwards uses only the published rows and values.
      */
     public void refresh() {
         cpu.refresh();
         hexdump.refresh();
         disasm.refresh();
         stack.refresh();
+        hexModel.setRows(formatRows(hexdump.getRowCount(), hexdump::getRow));
+        disasmModel.setRows(formatRows(disasm.getCount(), disasm::getRow));
+        stackModel.setRows(formatRows(stack.getEntryCount(), stack::getRow));
+        registerModel.setValues(captureRegisterValues());
         cfBox.setSelected(cpu.isCf());
         zfBox.setSelected(cpu.isZf());
         sfBox.setSelected(cpu.isSf());
         ifBox.setSelected(cpu.isIf());
         ofBox.setSelected(cpu.isOf());
         pgBox.setSelected(cpu.isPagingEnabled());
-        registerTable.repaint();
-        hexList.repaint();
-        disasmList.repaint();
-        stackList.repaint();
     }
 
-    /** The table model of the register view; reads {@link CpuView} live. */
-    private final class RegisterTableModel extends AbstractTableModel {
+    private Object[][] captureRegisterValues() {
+        Object[][] values = new Object[REGISTERS.length][3];
+        for (int row = 0; row < REGISTERS.length; row++) {
+            RegisterId id = REGISTERS[row];
+            values[row][0] = id.name().toLowerCase(Locale.ROOT);
+            values[row][1] = cpu.getHex(id);
+            values[row][2] = cpu.getDecimal(id);
+        }
+        return values;
+    }
 
+    private static List<String> formatRows(int count,
+            IntFunction<String> formatter) {
+        List<String> rows = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            rows.add(formatter.apply(index));
+        }
+        return List.copyOf(rows);
+    }
+
+    /** A list model that publishes immutable rows only on the EDT. */
+    private static final class RowListModel extends AbstractListModel<String> {
+        private static final long serialVersionUID = 1L;
+
+        private List<String> rows = List.of();
+
+        @Override
+        public int getSize() {
+            return rows.size();
+        }
+
+        @Override
+        public String getElementAt(int index) {
+            return rows.get(index);
+        }
+
+        void setRows(List<String> updated) {
+            if (rows.equals(updated)) {
+                return;
+            }
+            List<String> previous = rows;
+            if (previous.size() == updated.size()) {
+                rows = updated;
+                if (!updated.isEmpty()) {
+                    fireContentsChanged(this, 0, updated.size() - 1);
+                }
+                return;
+            }
+            rows = List.of();
+            if (!previous.isEmpty()) {
+                fireIntervalRemoved(this, 0, previous.size() - 1);
+            }
+            rows = updated;
+            if (!updated.isEmpty()) {
+                fireIntervalAdded(this, 0, updated.size() - 1);
+            }
+        }
+    }
+
+    /** The register table serves values captured by {@link #refresh()}. */
+    private final class RegisterTableModel extends AbstractTableModel {
         private static final long serialVersionUID = 1L;
 
         private String[] headers = {"", "", ""};
+        private Object[][] values = new Object[REGISTERS.length][3];
 
         @Override
         public int getRowCount() {
@@ -285,27 +355,20 @@ public final class MachineViews extends JPanel {
 
         @Override
         public Object getValueAt(int row, int column) {
-            RegisterId id = REGISTERS[row];
-            switch (column) {
-                case 0:
-                    return id.name().toLowerCase(Locale.ROOT);
-                case 1:
-                    return cpu.getHex(id);
-                default:
-                    return cpu.getDecimal(id);
+            return values[row][column];
+        }
+
+        void setValues(Object[][] updated) {
+            if (Arrays.deepEquals(values, updated)) {
+                return;
             }
+            values = updated;
+            fireTableDataChanged();
         }
 
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
         }
-    }
-
-    /** A list model whose size and elements are read live on demand. */
-    private abstract static class LazyListModel
-            extends AbstractListModel<String> {
-
-        private static final long serialVersionUID = 1L;
     }
 }

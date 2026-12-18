@@ -105,6 +105,23 @@ class DisassemblyModelTest {
     }
 
     @Test
+    @DisplayName("breakpoints are marked and combine with the eip marker")
+    void breakpointMarkers() {
+        Loader loader = TestMachines.sampleLoader();
+        DisassemblyModel dis = new DisassemblyModel(loader);
+        dis.setStartAddress(Loader.TEXT_VA);
+        dis.setCount(2);
+        loader.getCpu().addBreakpoint(Loader.TEXT_VA + 16);
+        dis.refresh();
+        assertTrue(dis.getRow(0).startsWith("> "), dis.getRow(0));
+        assertTrue(dis.getRow(1).startsWith("B "), dis.getRow(1));
+
+        loader.getCpu().addBreakpoint(Loader.TEXT_VA);
+        dis.refresh();
+        assertTrue(dis.getRow(0).startsWith("* "), dis.getRow(0));
+    }
+
+    @Test
     @DisplayName("a provided symbol table names branch targets")
     void symbolsNameTargets() {
         DisassemblyModel dis = sample();
