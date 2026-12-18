@@ -1,0 +1,123 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.ui;
+
+import java.text.MessageFormat;
+import java.util.Locale;
+import java.util.MissingResourceException;
+import java.util.ResourceBundle;
+
+/**
+ * Access to the interface texts of task T7.1 (AGENTS.md section 2.2:
+ * every visible string comes from a resource bundle, no hardcoded
+ * text). The class is a thin, immutable wrapper around the
+ * {@code i18n/messages} bundle of one locale.
+ *
+ * <p>The supported interface languages are German and English. Any
+ * other locale is normalised: a German language tag selects German,
+ * everything else selects English, so the interface never falls back
+ * to a missing bundle.</p>
+ *
+ * <p>The class is headless and uses no forbidden API (AGENTS.md
+ * section 3.2): it only reads resource bundles and formats strings.</p>
+ */
+public final class Messages {
+
+    /** Base name of the bundle under {@code src/main/resources}. */
+    static final String BUNDLE_NAME = "i18n.messages";
+
+    private final Locale locale;
+    private final ResourceBundle bundle;
+
+    private Messages(Locale locale, ResourceBundle bundle) {
+        this.locale = locale;
+        this.bundle = bundle;
+    }
+
+    /**
+     * Maps any locale onto the two supported interface languages: a
+     * German language tag ({@code de}) selects {@link Locale#GERMAN},
+     * every other locale selects {@link Locale#ENGLISH}.
+     *
+     * @param requested the locale the user or the system prefers
+     * @return {@link Locale#GERMAN} or {@link Locale#ENGLISH}, never
+     *         {@code null}
+     */
+    public static Locale normalize(Locale requested) {
+        if (requested == null) {
+            return Locale.ENGLISH;
+        }
+        return "de".equals(requested.getLanguage())
+                ? Locale.GERMAN : Locale.ENGLISH;
+    }
+
+    /**
+     * Loads the interface texts of one locale.
+     *
+     * @param requested the preferred locale, normalised as in
+     *        {@link #normalize(Locale)}
+     * @return the messages, never {@code null}
+     */
+    public static Messages forLocale(Locale requested) {
+        Locale locale = normalize(requested);
+        return new Messages(locale,
+                ResourceBundle.getBundle(BUNDLE_NAME, locale));
+    }
+
+    /**
+     * Loads the interface texts of the JVM default locale
+     * (normalised).
+     *
+     * @return the messages, never {@code null}
+     */
+    public static Messages forDefaultLocale() {
+        return forLocale(Locale.getDefault());
+    }
+
+    /**
+     * @return the normalised locale these messages belong to
+     */
+    public Locale getLocale() {
+        return locale;
+    }
+
+    /**
+     * @param key the bundle key
+     * @return {@code true} if the key exists in this bundle
+     */
+    public boolean hasKey(String key) {
+        return bundle.containsKey(key);
+    }
+
+    /**
+     * Returns the text of one key without argument substitution.
+     *
+     * @param key the bundle key
+     * @return the text
+     * @throws MissingResourceException if the key is absent
+     */
+    public String get(String key) {
+        return bundle.getString(key);
+    }
+
+    /**
+     * Returns the text of one key with {@link MessageFormat} argument
+     * substitution ({@code {0}}, {@code {1}}, ...).
+     *
+     * @param key  the bundle key
+     * @param args the substitution arguments
+     * @return the formatted text
+     * @throws MissingResourceException if the key is absent
+     */
+    public String get(String key, Object... args) {
+        return MessageFormat.format(bundle.getString(key), args);
+    }
+}

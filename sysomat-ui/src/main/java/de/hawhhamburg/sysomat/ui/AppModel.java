@@ -1,0 +1,216 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package de.hawhhamburg.sysomat.ui;
+
+import de.hawhhamburg.sysomat.lang.Loader;
+import de.hawhhamburg.sysomat.lang.MachineSnapshot;
+import java.beans.PropertyChangeListener;
+import java.beans.PropertyChangeSupport;
+import java.util.Locale;
+
+/**
+ * The view model of the main window (task T7.1). It holds the current
+ * interface language, colour theme and machine session and is the
+ * single place the Swing layer reads from. All logic here is headless,
+ * so the behaviour is unit-testable without a display (AGENTS.md
+ * section 7: UI logic lives in testable view models).
+ *
+ * <p>A "session" is a machine snapshot (task T5.4) together with the
+ * view settings language and theme; {@link SessionStore} serialises it
+ * to and from bytes.</p>
+ */
+public class AppModel {
+
+    /** Property name of a language change. */
+    public static final String PROP_LOCALE = "locale";
+    /** Property name of a theme change. */
+    public static final String PROP_THEME = "theme";
+    /** Property name of a new or restored machine session. */
+    public static final String PROP_SESSION = "session";
+
+    private final PropertyChangeSupport support =
+            new PropertyChangeSupport(this);
+
+    private Messages messages;
+    private Theme theme;
+    private Loader loader;
+
+    /**
+     * Creates a model with the JVM default language, a light theme and
+     * a fresh machine.
+     */
+    public AppModel() {
+        this(Locale.getDefault(), Theme.LIGHT, null);
+    }
+
+    /**
+     * Creates a model with a preferred language and theme.
+     *
+     * @param locale the preferred interface language, normalised by
+     *        {@link Messages#normalize(Locale)}
+     * @param theme  the initial colour theme, {@code null} selects
+     *        {@link Theme#LIGHT}
+     */
+    public AppModel(Locale locale, Theme theme) {
+        this(locale, theme, null);
+    }
+
+    /**
+     * Creates a model around an existing machine; used by tests and by
+     * callers that bring their own loader.
+     *
+     * @param locale the preferred interface language, normalised
+     * @param theme  the initial colour theme, {@code null} selects
+     *        {@link Theme#LIGHT}
+     * @param loader the machine of the first session, {@code null}
+     *        creates a fresh default loader
+     */
+    public AppModel(Locale locale, Theme theme, Loader loader) {
+        this.messages = Messages.forLocale(locale);
+        this.theme = theme == null ? Theme.LIGHT : theme;
+        this.loader = loader == null ? new Loader() : loader;
+    }
+
+    /**
+     * @return the current interface messages
+     */
+    public Messages getMessages() {
+        return messages;
+    }
+
+    /**
+     * @return the current interface language (normalised)
+     */
+    public Locale getLocale() {
+        return messages.getLocale();
+    }
+
+    /**
+     * Switches the interface language at runtime (task T7.1: language
+     * change without restart). Fires {@link #PROP_LOCALE} when the
+     * normalised language actually changes.
+     *
+     * @param locale the preferred language, normalised
+     */
+    public void setLocale(Locale locale) {
+        Locale previous = getLocale();
+        Messages next = Messages.forLocale(locale);
+        if (next.getLocale().equals(previous)) {
+            return;
+        }
+        this.messages = next;
+        support.firePropertyChange(PROP_LOCALE, previous,
+                next.getLocale());
+    }
+
+    /**
+     * @return the current colour theme
+     */
+    public Theme getTheme() {
+        return theme;
+    }
+
+    /**
+     * Switches the colour theme. Fires {@link #PROP_THEME} when the
+     * theme actually changes.
+     *
+     * @param theme the new theme, {@code null} selects
+     *        {@link Theme#LIGHT}
+     */
+    public void setTheme(Theme theme) {
+        Theme next = theme == null ? Theme.LIGHT : theme;
+        Theme previous = this.theme;
+        if (previous == next) {
+            return;
+        }
+        this.theme = next;
+        support.firePropertyChange(PROP_THEME, previous, next);
+    }
+
+    /**
+     * @return the machine of the current session, never {@code null}
+     */
+    public Loader getLoader() {
+        return loader;
+    }
+
+    /**
+     * Starts a new session with a fresh machine. Fires
+     * {@link #PROP_SESSION}.
+     */
+    public void newSession() {
+        Loader previous = this.loader;
+        this.loader = new Loader();
+        support.firePropertyChange(PROP_SESSION, previous, this.loader);
+    }
+
+    /**
+     * Serialises the current session: machine snapshot plus the view
+     * settings language and theme.
+     *
+     * @return the session bytes
+     */
+    public byte[] saveSession() {
+        return SessionStore.save(getLocale(), getTheme(),
+                MachineSnapshot.save(loader));
+    }
+
+    /**
+     * Restores a session: machine, language and theme. Fires
+     * {@link #PROP_THEME}, {@link #PROP_LOCALE} and
+     * {@link #PROP_SESSION} as appropriate.
+     *
+     * @param data the session bytes from {@link #saveSession()}
+     * @throws IllegalArgumentException if the data is malformed or of
+     *         an unknown version
+     */
+    public void loadSession(byte[] data) {
+        SessionStore.SessionData restored = SessionStore.load(data);
+        Loader previousLoader = this.loader;
+        Theme previousTheme = this.theme;
+        Locale previousLocale = getLocale();
+
+        this.loader = MachineSnapshot.restore(restored.getSnapshot());
+        this.theme = restored.getTheme();
+        this.messages = Messages.forLocale(restored.getLocale());
+
+        if (previousTheme != this.theme) {
+            support.firePropertyChange(PROP_THEME, previousTheme,
+                    this.theme);
+        }
+        if (!previousLocale.equals(getLocale())) {
+            support.firePropertyChange(PROP_LOCALE, previousLocale,
+                    getLocale());
+        }
+        support.firePropertyChange(PROP_SESSION, previousLoader,
+                this.loader);
+    }
+
+    /**
+     * Registers a listener for language, theme and session changes.
+     *
+     * @param listener the listener to add
+     */
+    public void addPropertyChangeListener(
+            PropertyChangeListener listener) {
+        support.addPropertyChangeListener(listener);
+    }
+
+    /**
+     * Removes a previously registered listener.
+     *
+     * @param listener the listener to remove
+     */
+    public void removePropertyChangeListener(
+            PropertyChangeListener listener) {
+        support.removePropertyChangeListener(listener);
+    }
+}

@@ -20,4 +20,38 @@
       <artifactId>sysomat-ui</artifactId>
     </dependency>
   </dependencies>
+
+  <build>
+    <finalName>sysomat</finalName>
+    <plugins>
+      <!-- Fat JAR "sysomat.jar" with the application entry point, so
+           "java -jar sysomat-dist/target/sysomat.jar" starts the UI
+           (AGENTS.md section 7, command from task T7.1 onwards). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <version>3.7.1</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>de.hawhhamburg.sysomat.ui.Main</mainClass>
+            </manifest>
+          </archive>
+          <descriptorRefs>
+            <descriptorRef>jar-with-dependencies</descriptorRef>
+          </descriptorRefs>
+          <appendAssemblyId>false</appendAssemblyId>
+        </configuration>
+        <executions>
+          <execution>
+            <id>build-fat-jar</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>
