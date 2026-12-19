@@ -187,7 +187,8 @@ Die logische Zeit zählt ausgeführte Instruktionen und Leerlauftakte, nie die W
 5. JUnit 5. Jede Kernkomponente hat Unit-Tests, Maschinenabläufe zusätzlich Golden-Tests mit erwarteter Ereignisfolge. UI-Logik liegt in testbaren ViewModels.
 6. Nur notwendige Abhängigkeiten. Im Kern keine UI-Bibliotheken; FlatLaf im UI-Modul ist erlaubt.
 7. Fachliche Fehler als typisierte Exceptions, keine leeren `catch`-Blöcke.
-8. Bei Mehrdeutigkeit oder Widerspruch: nicht eigenmächtig entscheiden. Frage unter „Offene Fragen“ in `TASKS.md` eintragen, kleine konservative Zwischenlösung wählen, keine Architekturexperimente.
+8. Jeder Abschlussbericht enthält eine Schritt-für-Schritt-Anleitung, mit der der Auftraggeber die Änderungen selbst verifizieren kann (Befehle, Tests, manueller GUI-Weg).
+9. Bei Mehrdeutigkeit oder Widerspruch: nicht eigenmächtig entscheiden. Frage unter „Offene Fragen“ in `TASKS.md` eintragen, kleine konservative Zwischenlösung wählen, keine Architekturexperimente.
 
 Befehle:
 
