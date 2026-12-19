@@ -281,7 +281,7 @@ public class MainWindow extends JFrame {
                 });
         machineViews.getEditorPanel().setCheckHandler(this::checkEditorProgram);
         machineViews.getEditorPanel().setModuleHandlers(
-                this::installSchedulerModule, this::resetSchedulerModule);
+                this::installSelectedModule, this::resetSelectedModule);
         controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
@@ -353,6 +353,54 @@ public class MainWindow extends JFrame {
     }
 
     /**
+     * GUI-5/GUI-6a: dispatches the module install button to the
+     * installer of the selected component (scheduler or page
+     * replacement).
+     */
+    private void installSelectedModule() {
+        if (machineViews.getSelectedDocumentKind()
+                == ProjectModel.Kind.PAGE_REPLACEMENT) {
+            installVictimModule();
+        } else {
+            installSchedulerModule();
+        }
+    }
+
+    /** GUI-6a: compiles the selected page-replacement document and
+     * installs the module into the running machine. The build runs
+     * without the machine write lock; only the validated module is
+     * mapped under the lock, so a source error never changes the
+     * machine.
+     */
+    private void installVictimModule() {
+        ProgramEditorModel editor = machineViews.getEditorModel();
+        try {
+            Program module = VictimModuleInstaller.buildModule(
+                    editor.getLanguage(), editor.getSource());
+            controller.mutateSync("install page-replacement module",
+                    loader -> VictimModuleInstaller.install(loader, module));
+            machineViews.getEditorPanel().showModuleInstalled();
+            setStatus(model.getMessages().get("status.pageReplacement.installed"));
+        } catch (ProgramBuildException e) {
+            showBuildError(e);
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
+    /** GUI-6a: restores the Java page-replacement strategy of the machine. */
+    private void resetVictimModule() {
+        try {
+            controller.mutateSync("reset page-replacement module",
+                    VictimModuleInstaller::reset);
+            machineViews.getEditorPanel().clearBuildError();
+            setStatus(model.getMessages().get("status.pageReplacement.reset"));
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
+    /**
      * GUI-5: compiles the selected scheduler document and installs the
      * module into the running machine. The build runs without the
      * machine write lock; only the validated module is mapped under the
@@ -371,6 +419,19 @@ public class MainWindow extends JFrame {
             showBuildError(e);
         } catch (RuntimeException e) {
             installFailed(e);
+        }
+    }
+
+    /**
+     * GUI-5/GUI-6a: dispatches the module reset button to the reset
+     * method of the selected component (scheduler or page replacement).
+     */
+    private void resetSelectedModule() {
+        if (machineViews.getSelectedDocumentKind()
+                == ProjectModel.Kind.PAGE_REPLACEMENT) {
+            resetVictimModule();
+        } else {
+            resetSchedulerModule();
         }
     }
 

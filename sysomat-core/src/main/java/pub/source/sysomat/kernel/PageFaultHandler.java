@@ -214,6 +214,16 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
+     * Returns the active guest victim selector.
+     *
+     * @return the installed selector, or {@code null} while the Java
+     *         replacement strategy is in charge
+     */
+    public VictimSelector getVictimSelector() {
+        return victimSelector;
+    }
+
+    /**
      * Selects FIFO, LRU or Clock for Java eviction. Changing the
      * strategy resets the Clock hand to physical pool frame 0.
      *

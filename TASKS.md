@@ -233,6 +233,17 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 - Review-Nachbesserung: Die redundante Sprach-ComboBox wurde aus Editor und Projektbaum entfernt; die Sprachwahl für neue Dokumente erfolgt im Dialog. Der Editor-Split startet mit fester Baumbreite und ist durch einen Layout-Test abgesichert.
 - Abgrenzung: Seitenersatz und Trap-Handler folgen in GUI-6 auf demselben validierten Weg; Assembler-Scheduler-Dokumente werden in GUI-5 nicht installiert.
 
+### GUI-6: Weitere Betriebssystemkomponenten installieren
+
+Zwei nacheinander abzunehmende Schritte auf dem validierten GUI-5-Weg: GUI-6a Seitenersatz (`page_victim`), GUI-6b Trap-Handler (`__interrupt`).
+
+#### GUI-6a: Seitenersatz-Modul installieren
+
+- [ ] Status: umgesetzt, wartet auf Review.
+- Agent-Umsetzung: `VictimModuleInstaller` (headless Build/Install/Reset über `GuestVictimSelector`/`PageFaultHandler.setVictimSelector`), Modul-Buttons erscheinen jetzt auch auf editierbaren Seitenersatz-Dokumenten, `MainWindow` dispatcht Install/Reset nach Dokumentart, Read-only-Dokument „Seitenersatz (System)“ zeigt den Guest-Selector; i18n DE/EN; neuer Core-Getter `PageFaultHandler.getVictimSelector()`.
+- Testnotiz: `VictimModuleInstallerTest` (Guest-FIFO gleich Java-FIFO inkl. Modul-Zählvariable, Fallback-Nachricht bei ungültigem Index, Reset, Build-Guards); Sichtbarkeit der Modul-Buttons in `MachineViewsTest`; `mvn verify` und Swing-Smoke unter Xvfb grün.
+- Abgrenzung: Trap-Handler folgen als GUI-6b.
+
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
 ## Offene Fragen des Agenten

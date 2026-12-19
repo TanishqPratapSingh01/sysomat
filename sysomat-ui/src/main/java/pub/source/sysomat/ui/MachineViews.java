@@ -299,6 +299,10 @@ public final class MachineViews extends JPanel {
         String strategy = handler == null
                 ? model.getReplacementStrategy().name()
                 : handler.getReplacementStrategy().name();
+        if (handler != null && handler.getVictimSelector() != null) {
+            implementation = messages.get("overview.os.pageFault.guest")
+                    + " [GuestVictimSelector]";
+        }
         return messages.get("project.system.pageReplacement.text",
                 implementation, strategy);
     }
@@ -468,9 +472,11 @@ public final class MachineViews extends JPanel {
     private void selectDocument(ProjectModel.Document document) {
         projectModel.select(document);
         editorPanel.setModel(document.getModel(), document.isEditable());
-        // GUI-5: only scheduler documents get the module buttons.
+        // GUI-5/GUI-6a: scheduler and page-replacement documents get
+        // the module buttons.
         editorPanel.setModuleActionsVisible(
-                document.getKind() == ProjectModel.Kind.SCHEDULER);
+                document.getKind() == ProjectModel.Kind.SCHEDULER
+                        || document.getKind() == ProjectModel.Kind.PAGE_REPLACEMENT);
     }
 
     /** Returns the source model of the currently selected document. */
@@ -481,6 +487,11 @@ public final class MachineViews extends JPanel {
     /** Returns whether Step/Start may load the selected document as a program. */
     boolean isProgramDocumentSelected() {
         return projectModel.getSelected().getKind() == ProjectModel.Kind.PROGRAM;
+    }
+
+    /** Returns the kind of the currently selected project document. */
+    ProjectModel.Kind getSelectedDocumentKind() {
+        return projectModel.getSelected().getKind();
     }
 
     /** Returns the project model for focused GUI-4 tests. */

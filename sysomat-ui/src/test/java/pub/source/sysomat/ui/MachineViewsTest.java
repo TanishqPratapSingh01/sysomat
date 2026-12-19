@@ -237,6 +237,47 @@ class MachineViewsTest {
         }
     }
 
+    @Test
+    @DisplayName("GUI-5/GUI-6a: module buttons appear on scheduler and page-replacement documents")
+    void moduleButtonsAppearOnModuleDocuments() {
+        MachineViews views = germanViews();
+        ProjectModel project = views.getProjectModel();
+        ProjectModel.Document scheduler = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProjectModel.Document replacement = project.addDocument("Seitenersatz",
+                ProjectModel.Kind.PAGE_REPLACEMENT,
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProgramEditorPanel panel = views.getEditorPanel();
+        ProjectTreePanel treePanel = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+        treePanel.rebuild();
+
+        select(treePanel, scheduler);
+        assertTrue(moduleButton(panel, "Modul installieren").isVisible(),
+                "the scheduler document gets the module buttons");
+        select(treePanel, replacement);
+        assertTrue(moduleButton(panel, "Modul installieren").isVisible(),
+                "the page-replacement document gets the module buttons");
+        // Back to the program document: the buttons hide again.
+        select(treePanel, project.getDocuments().get(0));
+        assertFalse(moduleButton(panel, "Modul installieren").isVisible(),
+                "a program document gets no module buttons");
+    }
+
+    private static void select(ProjectTreePanel treePanel,
+            ProjectModel.Document document) {
+        treePanel.getTree().setSelectionPath(new TreePath(
+                documentLeaf(treePanel, document).getPath()));
+    }
+
+    private static JButton moduleButton(ProgramEditorPanel panel, String text) {
+        return SwingTestSupport.find(panel, JButton.class).stream()
+                .filter(button -> text.equals(button.getText()))
+                .findFirst().orElseThrow(
+                        () -> new AssertionError("missing button: " + text));
+    }
+
     private static DefaultMutableTreeNode documentLeaf(
             ProjectTreePanel panel, ProjectModel.Document document) {
         DefaultMutableTreeNode root = (DefaultMutableTreeNode) panel.getTree()
