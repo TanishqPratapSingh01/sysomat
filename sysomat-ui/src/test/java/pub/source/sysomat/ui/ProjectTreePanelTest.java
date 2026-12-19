@@ -118,6 +118,40 @@ class ProjectTreePanelTest {
     }
 
     @Test
+    @DisplayName("New document follows the selected tree node, not a stale dropdown")
+    void newDocumentFollowsTreeSelection() {
+        ProjectModel project = new ProjectModel("Program 1");
+        project.addReadOnlyDocument("Scheduler (System)",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER, "Round Robin");
+        project.addReadOnlyDocument("Trap-Handler (System)",
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.ASSEMBLER, "none");
+        ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
+
+        DefaultMutableTreeNode root = root(panel);
+        DefaultMutableTreeNode trapCategory =
+                (DefaultMutableTreeNode) root.getChildAt(3);
+        panel.getTree().setSelectionPath(
+                new TreePath(trapCategory.getPath()));
+        ProjectModel.Document fromCategory = panel.newDocument();
+        assertEquals(ProjectModel.Kind.TRAP_HANDLER, fromCategory.getKind());
+
+        DefaultMutableTreeNode schedulerCategory =
+                (DefaultMutableTreeNode) root.getChildAt(1);
+        DefaultMutableTreeNode schedulerLeaf =
+                (DefaultMutableTreeNode) schedulerCategory.getChildAt(0);
+        panel.getTree().setSelectionPath(
+                new TreePath(schedulerLeaf.getPath()));
+        ProjectModel.Document fromLeaf = panel.newDocument();
+        assertEquals(ProjectModel.Kind.SCHEDULER, fromLeaf.getKind());
+        assertEquals(ProgramEditorModel.Language.SYSC,
+                fromLeaf.getModel().getLanguage());
+        assertTrue(fromLeaf.isEditable());
+        assertTrue(fromLeaf.getModel().getSource().contains("sched_pick"));
+    }
+
+    @Test
     @DisplayName("every component kind can be created as an editable document")
     void createsEveryComponentKind() {
         for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {

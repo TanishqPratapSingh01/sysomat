@@ -211,12 +211,64 @@ final class ProjectTreePanel extends JPanel {
         if (!(component instanceof DefaultMutableTreeNode)) {
             return;
         }
-        Object value = ((DefaultMutableTreeNode) component).getUserObject();
+        DefaultMutableTreeNode node = (DefaultMutableTreeNode) component;
+        Object value = node.getUserObject();
+        syncBoxesToNode(node);
         if (value instanceof ProjectModel.Document) {
             ProjectModel.Document document = (ProjectModel.Document) value;
             projectModel.select(document);
             selectionHandler.accept(document);
         }
+    }
+
+    /**
+     * Makes the kind and language boxes follow the tree selection so that
+     * "New document" creates a document of the selected component kind.
+     * Read-only system documents only carry a display-language fallback;
+     * for them the recommended SysC language is proposed, because only the
+     * SysC templates contain component skeletons.
+     *
+     * @param node the selected tree node, not {@code null}
+     */
+    private void syncBoxesToNode(DefaultMutableTreeNode node) {
+        adjusting = true;
+        try {
+            ProjectModel.Kind kind = kindOf(node);
+            if (kind != null) {
+                kindBox.setSelectedIndex(kind.ordinal());
+            }
+            Object value = node.getUserObject();
+            if (value instanceof ProjectModel.Document) {
+                ProjectModel.Document document = (ProjectModel.Document) value;
+                if (document.isEditable()) {
+                    ProgramEditorModel.Language language =
+                            document.getModel().getLanguage();
+                    if (language != null) {
+                        languageBox.setSelectedIndex(language.ordinal());
+                    }
+                } else if (kind != null && kind != ProjectModel.Kind.PROGRAM) {
+                    languageBox.setSelectedIndex(
+                            ProgramEditorModel.Language.SYSC.ordinal());
+                }
+            }
+        } finally {
+            adjusting = false;
+        }
+    }
+
+    /** @return the kind of the category node or of the node's category */
+    private ProjectModel.Kind kindOf(DefaultMutableTreeNode node) {
+        DefaultMutableTreeNode current = node;
+        while (current != null) {
+            for (Map.Entry<ProjectModel.Kind, DefaultMutableTreeNode> entry
+                    : categories.entrySet()) {
+                if (entry.getValue() == current) {
+                    return entry.getKey();
+                }
+            }
+            current = (DefaultMutableTreeNode) current.getParent();
+        }
+        return null;
     }
 
     /**
