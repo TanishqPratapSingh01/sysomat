@@ -182,7 +182,7 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 
 ## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2), Phase 3 (GUI-3) und GUI-3a sind abgenommen; GUI-4 ist umgesetzt und wartet auf Abnahme. Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2), Phase 3 (GUI-3), GUI-3a und GUI-4 sind abgenommen. Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
 1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
    - [x] Status: abgenommen; GUI-1 ist erledigt.
@@ -216,7 +216,7 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 
 ### GUI-4: Projektbaum und mehrere editierbare Dokumente
 
-- [ ] Status: umgesetzt; Abnahme ausstehend.
+- [x] Status: abgenommen; GUI-4 ist erledigt.
 - Abnahme: Der Editor-Tab enthält links einen sortierten, lokalisierten Projektbaum für Programme, Scheduler, Seitenersatz und Trap-Handler. Neu/Öffnen, Komponentenauswahl und Assembler/SysC-Auswahl werden unterstützt; der Wechsel zwischen Dokumenten erhält deren eigene Quelltexte und Build-Zustände. Die acht vorhandenen Tabs und die zentrale Steuerung bleiben erhalten.
 - Agent-Umsetzung: Headless `ProjectModel`, `ProjectTreePanel` mit UTF-8-Neu/Öffnen, Komponentenhinweis und Auswahl-Callback, `ProgramEditorPanel.setModel` sowie supplier-basierte Build-Verwaltung. Die drei vorhandenen OS-Komponenten sind als read-only-System-dokumente mit aktiver Implementierung/Konfiguration sichtbar; neue Ersatzdokumente sind editierbar und erhalten SysC-Funktions-Skeletons. Step/Start lädt nur ausgewählte Programme; OS-Komponentendokumente erhalten einen zweisprachigen Inline-Hinweis, bis ihre Installation folgt.
 - Testnotiz: `ProjectModelTest`, `ProjectTreePanelTest`, Editor-/Build- und `MachineViewsTest` ergänzt; vollständiger Build, Javadoc und Swing-Smoke-Tests grün. `PROJECT_SMOKE_OK` öffnet den vorhandenen Scheduler read-only und legt ein neues Scheduler-Modul an.
