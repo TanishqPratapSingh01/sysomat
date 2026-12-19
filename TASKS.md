@@ -182,7 +182,7 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 
 ## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2) und Phase 3 (GUI-3) sind abgenommen; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2), Phase 3 (GUI-3) und GUI-3a sind abgenommen; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
 1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
    - [x] Status: abgenommen; GUI-1 ist erledigt.
@@ -209,7 +209,7 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 
 ### GUI-3a: Inline-Programmprüfung
 
-- [ ] Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
+- [x] Status: abgenommen; GUI-3a ist erledigt.
 - Abnahme: Ein Prüfbutton kompiliert/assembliert ohne Maschinenladen oder -start; Compiler-/Assemblerfehler zeigen Zeile/Spalte direkt im Editor mit Fehlerzeilen-Hervorhebung statt modalen Build-Popups; auch Fehler aus Step/Start nutzen dieselbe Inline-Anzeige und lassen die bisherige Maschine unverändert.
 - Agent-Umsetzung: `ProgramBuilder.check` und `EditorBuildManager.check` ohne Loader-Erzeugung; Editor-Prüfbutton, Inline-Meldungszeile und variant-fähige Fehlerzeilen-Färbung; erfolgreicher Check löscht den Fehler, ohne den Build-Bedarf oder die Maschine zu ändern.
 - Testnotiz: `EditorBuildManagerTest` und `ProgramEditorPanelTest` decken Check ohne Maschinenwechsel und Inline-Darstellung ab; FAT-JAR-Smoke `INLINE_SMOKE_OK` prüft Fehler per Check und Step sowie erfolgreichen Check ohne Popup.
