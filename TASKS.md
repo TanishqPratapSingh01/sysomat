@@ -157,6 +157,28 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - SysC: `struct`, `unsigned`.
 - Tastatureingabe, Web-Auslieferung mit TeaVM, Touch-Bedienung, CI-Pipeline, Disk-Gerät und einfaches Dateisystem.
 
+## Backlog-Priorisierung (Vorschlag, noch nicht beauftragt)
+
+Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Vor jeder Umsetzung sind Umfang und Abnahmekriterien mit dem Auftraggeber zu bestätigen; keine der folgenden Arbeiten ist damit bereits implementiert.
+
+1. **CI-Pipeline** — früh absichern, damit spätere Kern- und UI-Änderungen sofort geprüft werden.
+   - Abnahme: Eine GitHub-Actions-Pipeline baut mit JDK 21 und Maven, führt `mvn -q verify` und `mvn clean javadoc:javadoc` aus und meldet Tests sowie Javadoc-Warnungen als Fehler.
+2. **Weitere Scheduler** — baut auf der vorhandenen Scheduler-Schnittstelle auf und ist vergleichsweise klein.
+   - Abnahme: FCFS, SJF, SRTF, Prioritäten und MLFQ sind auswählbar; deterministische Unit- und Golden-Tests decken Gleichstand, aktuell laufenden Prozess, `-1` und ungültige PIDs ab; Round Robin und seine bestehenden Tests bleiben unverändert.
+3. **SysC: `struct`, `unsigned`** — schafft die Sprachgrundlagen für spätere Synchronisationsbeispiele.
+   - Abnahme: Parser, Analyse, Codegenerator, Listing und Tests unterstützen den vorab festgelegten minimalen Umfang von Struct-Deklarationen/Feldzugriffen und vorzeichenlosen 32-Bit-Werten; Dokumentation benennt ausdrückliche Grenzen, weitere Struct-Funktionen sind nicht stillschweigend enthalten.
+4. **Synchronisation** — in zwei Teilaufgaben aufteilen: erst primitive, dann Beispiele und Beobachtung.
+   - Abnahme (Primitive): Test-and-Set/Compare-and-Swap und SysC-Semaphoren sind deterministisch und mit sichtbaren Interleavings sowie Unit-/Golden-Tests belegt.
+   - Abnahme (Beispiele): Erzeuger-Verbraucher, Leser-Schreiber, speisende Philosophen sowie Deadlock- und Bankier-Ansicht sind als ausführbare, dokumentierte Beispiele mit erwarteten Endzuständen vorhanden.
+5. **Tastatureingabe und Touch-Bedienung** — ergänzt die vorhandene UI ohne Wanduhr-Abhängigkeit.
+   - Abnahme: Tastaturereignisse werden als deterministische Eingaben mit logischem Zeitstempel behandelt; Touch liefert dieselbe Wirkung; Fokus, mehrsprachige Texte und Tests sind abgedeckt.
+6. **Disk-Gerät und einfaches Dateisystem** — nach den Sprach- und Synchronisationsgrundlagen.
+   - Abnahme: Das simulierte Disk-Gerät verwendet deterministische, byte-basierte Gerätezugriffe; das einfache Dateisystem ist über Snapshots und Golden-Tests reproduzierbar; Host-Dateizugriffe bleiben im UI-Modul.
+7. **TeaVM-Web-Auslieferung** — erst nach Prüfung der Core/Lang-Grenzen und ohne CheerpJ.
+   - Abnahme: `sysomat-core` und `sysomat-lang` lassen sich mit TeaVM (Apache 2.0) übersetzen; die verbotenen APIs bleiben unverändert verboten und die Grenzen sind dokumentiert.
+8. **Profil I386** — bewusst zuletzt, weil die korrekte 80386-Implementierung der größte ISA-Eingriff ist.
+   - Abnahme: Eine zweite `Cpu`-Implementierung simuliert die originale 80386-Befehlskodierung, Segmentierung, GDT, TSS, Gate-Format sowie `esi`/`edi`; `docs/ISA.md` dokumentiert Abweichungen und Golden-Tests decken die neuen Abläufe ab.
+
 ## Offene Fragen des Agenten
 
 - (Aufgabe, Frage, gewählte konservative Zwischenlösung)
