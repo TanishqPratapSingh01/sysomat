@@ -1,0 +1,121 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JTextArea;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Swing wiring tests for the read-only system overview. */
+class SystemOverviewPanelTest {
+
+    private static SystemOverviewPanel germanPanel(AppModel model) {
+        return new SystemOverviewPanel(model,
+                new SystemOverviewModel(model.getLoader()));
+    }
+
+    @Test
+    @DisplayName("the overview is read-only and follows the selected language")
+    void rendersReadOnlyTextsInBothLanguages() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                "Systemübersicht".equals(label.getText())));
+        assertTrue(textAreas(panel).stream().allMatch(text ->
+                !text.isEditable()));
+        assertTrue(allText(panel).contains("Prozesse"));
+
+        model.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                "System overview".equals(label.getText())));
+        assertTrue(allText(panel).contains("Processes"));
+        assertFalse(allText(panel).contains("Prozesse:"));
+    }
+
+    @Test
+    @DisplayName("each detail button requests its documented destination")
+    void detailButtonsRequestDestinations() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        List<SystemOverviewPanel.Detail> requested = new ArrayList<>();
+        panel.setDetailHandler(requested::add);
+
+        button(panel, "CPU-Details").doClick();
+        button(panel, "Speicher-Details").doClick();
+        button(panel, "Prozess-Details").doClick();
+        button(panel, "Seitenfehler-Details").doClick();
+        button(panel, "Geräte-Hexdump").doClick();
+
+        assertEquals(List.of(
+                SystemOverviewPanel.Detail.CPU,
+                SystemOverviewPanel.Detail.MEMORY,
+                SystemOverviewPanel.Detail.PROCESSES,
+                SystemOverviewPanel.Detail.OPERATING_SYSTEM,
+                SystemOverviewPanel.Detail.DEVICES), requested);
+    }
+
+    @Test
+    @DisplayName("normal, retro and CRT styling leave the overview usable")
+    void supportsAllVisualVariants() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        VariantSupport support = new VariantSupport();
+
+        for (UiVariant variant : UiVariant.values()) {
+            support.apply(panel, variant);
+            panel.refresh();
+            assertTrue(allText(panel).contains("PID 1"));
+            support.apply(panel, UiVariant.NORMAL);
+        }
+    }
+
+    private static List<JLabel> labels(Container root) {
+        return SwingTestSupport.find(root, JLabel.class);
+    }
+
+    private static List<JTextArea> textAreas(Container root) {
+        return SwingTestSupport.find(root, JTextArea.class);
+    }
+
+    private static String allText(Container root) {
+        StringBuilder result = new StringBuilder();
+        for (JTextArea text : textAreas(root)) {
+            result.append(text.getText()).append('\n');
+        }
+        return result.toString();
+    }
+
+    private static JButton button(Container root, String text) {
+        return SwingTestSupport.find(root, JButton.class).stream()
+                .filter(candidate -> text.equals(candidate.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "missing button: " + text));
+    }
+}

@@ -180,12 +180,15 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 8. **Profil I386** — bewusst zuletzt, weil die korrekte 80386-Implementierung der größte ISA-Eingriff ist.
    - Abnahme: Eine zweite `Cpu`-Implementierung simuliert die originale 80386-Befehlskodierung, Segmentierung, GDT, TSS, Gate-Format sowie `esi`/`edi`; `docs/ISA.md` dokumentiert Abweichungen und Golden-Tests decken die neuen Abläufe ab.
 
-## GUI-Umbau (Vorschlag, noch nicht beauftragt)
+## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Vor jeder Phase werden Umfang und Abnahmekriterien mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1) ist beauftragt und zur Abnahme vorgelegt; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
-1. **Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
+1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
+   - Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
    - Abnahme: Alle Komponenten sind sichtbar und über Detaillinks erreichbar; Schritt, Start, Stop, Pause, Reset und Tempo bleiben zentral und funktionieren; Unit- und Swing-Tests decken Navigation, Sprachen und alle drei Oberflächenvarianten ab.
+   - Agent-Umsetzung: Headless-Snapshots und fünf read-only Karten (CPU, Speicher, Prozesse, Betriebssystem, Geräte); Detaillinks zu Register, Speicher-Labor, Seitenfehler und Hexdump; zentrale Steuerung unverändert.
+   - Testnotiz: `MachineViewsTest` erwartet jetzt sieben statt sechs Tabs, weil die neue Startseite zusätzlich ist; die sechs Detail-Tabs und ihre Reihenfolgen bleiben erhalten.
 2. **Integrierter Programm-Editor für Assembler und SysC** — Neu, Öffnen/Laden und Editieren mit einfachem Syntax-Highlighting; noch keine automatische Ausführung.
    - Abnahme: Assembler- und SysC-Quelltext können erzeugt, geladen und verändert werden; Highlighting und Editorzustand bleiben bei Sprach- und Variantwechsel erhalten; Editor-Model und Swing-Tests sind grün.
 3. **Automatisches Bauen und Starten** — SysC wird über Assembler zum Programm, Assembler direkt zum Programm; Step/Start baut und lädt kontrolliert in eine frische Maschine.

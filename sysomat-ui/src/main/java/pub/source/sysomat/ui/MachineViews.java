@@ -40,11 +40,11 @@ import pub.source.sysomat.machine.cpu.Decoder;
 import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
- * The machine views of tasks T7.2, T7.3, T8.1, T8.2 and T8.3: a tabbed
- * panel with the register and flags table, a virtualised hexdump, the
- * disassembly with the running instruction and breakpoints marked, the
- * stack, the page-table/TLB memory laboratory, and live page-fault
- * statistics.
+ * The machine views of tasks T7.2, T7.3, T8.1, T8.2, T8.3 and GUI
+ * phase 1: a tabbed panel with a read-only system overview, the register
+ * and flags table, a virtualised hexdump, the disassembly with the running
+ * instruction and breakpoints marked, the stack, the page-table/TLB memory
+ * laboratory, and live page-fault statistics.
  *
  * <p>Machine reads are confined to {@link #refresh()}, which the main
  * window calls under the controller's read lock after construction and
@@ -102,6 +102,10 @@ public final class MachineViews extends JPanel {
     private PageFaultStatsModel pageFaultModel;
     /** Panel of the page-fault statistics tab. */
     private PageFaultPanel pageFaultPanel;
+    /** Headless model of the read-only system overview. */
+    private SystemOverviewModel overviewModel;
+    /** Panel of the read-only system overview start page. */
+    private SystemOverviewPanel overviewPanel;
 
     /** Tabbed pane holding all machine view tabs. */
     private JTabbedPane tabs;
@@ -182,6 +186,11 @@ public final class MachineViews extends JPanel {
     }
 
     private void createModels(Loader loader) {
+        if (overviewModel == null) {
+            overviewModel = new SystemOverviewModel(loader);
+        } else {
+            overviewModel.setLoader(loader);
+        }
         cpu = new CpuView(loader);
         hexdump = new HexdumpModel(loader);
         hexdump.setBaseAddress(Loader.TEXT_VA);
@@ -204,6 +213,9 @@ public final class MachineViews extends JPanel {
 
     private void buildTabs() {
         tabs = new JTabbedPane();
+        overviewPanel = new SystemOverviewPanel(model, overviewModel);
+        overviewPanel.setDetailHandler(this::openDetail);
+        tabs.addTab(null, overviewPanel);
         tabs.addTab(null, buildRegisterTab());
         tabs.addTab(null, buildHexdumpTab());
         tabs.addTab(null, buildDisassemblyTab());
@@ -215,6 +227,16 @@ public final class MachineViews extends JPanel {
         pageFaultPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, pageFaultPanel);
         add(tabs, BorderLayout.CENTER);
+    }
+
+    /** Opens the existing detail view requested by an overview card. */
+    private void openDetail(SystemOverviewPanel.Detail detail) {
+        switch (detail) {
+            case CPU -> tabs.setSelectedIndex(1);
+            case MEMORY, PROCESSES -> tabs.setSelectedIndex(5);
+            case OPERATING_SYSTEM -> tabs.setSelectedIndex(6);
+            case DEVICES -> tabs.setSelectedIndex(2);
+        }
     }
 
     private JPanel buildRegisterTab() {
@@ -313,12 +335,14 @@ public final class MachineViews extends JPanel {
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
-        tabs.setTitleAt(0, messages.get("view.tab.register"));
-        tabs.setTitleAt(1, messages.get("view.tab.hexdump"));
-        tabs.setTitleAt(2, messages.get("view.tab.disassembly"));
-        tabs.setTitleAt(3, messages.get("view.tab.stack"));
-        tabs.setTitleAt(4, messages.get("view.tab.memory"));
-        tabs.setTitleAt(5, messages.get("view.tab.pagefault"));
+        tabs.setTitleAt(0, messages.get("view.tab.overview"));
+        tabs.setTitleAt(1, messages.get("view.tab.register"));
+        tabs.setTitleAt(2, messages.get("view.tab.hexdump"));
+        tabs.setTitleAt(3, messages.get("view.tab.disassembly"));
+        tabs.setTitleAt(4, messages.get("view.tab.stack"));
+        tabs.setTitleAt(5, messages.get("view.tab.memory"));
+        tabs.setTitleAt(6, messages.get("view.tab.pagefault"));
+        overviewPanel.applyTexts();
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
@@ -334,6 +358,8 @@ public final class MachineViews extends JPanel {
      * afterwards uses only the published rows and values.
      */
     public void refresh() {
+        overviewModel.refresh();
+        overviewPanel.refresh();
         cpu.refresh();
         hexdump.refresh();
         disasm.refresh();

@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Locale;
 
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
@@ -35,8 +36,8 @@ import pub.source.sysomat.lang.Loader;
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
  * builds and refreshes without a display; these tests guard the Swing
- * wiring — the six tabs, the bundle-driven titles and the
- * refresh/rebind lifecycle — on any machine, with or without a screen.
+ * wiring — the overview plus six detail tabs, the bundle-driven titles and
+ * the refresh/rebind lifecycle — on any machine, with or without a screen.
  * The full window needs a display and is covered by the manual smoke
  * test instead.
  */
@@ -55,9 +56,9 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the views build six tabs")
-    void buildsSixTabs() {
-        assertEquals(6, tabsOf(germanViews()).getTabCount());
+    @DisplayName("the views build an overview and six detail tabs")
+    void buildsSevenTabs() {
+        assertEquals(7, tabsOf(germanViews()).getTabCount());
     }
 
     @Test
@@ -67,12 +68,42 @@ class MachineViewsTest {
         views.applyTexts();
         JTabbedPane tabs = tabsOf(views);
         assertAll(
-                () -> assertEquals("Register", tabs.getTitleAt(0)),
-                () -> assertEquals("Hexdump", tabs.getTitleAt(1)),
-                () -> assertEquals("Disassembly", tabs.getTitleAt(2)),
-                () -> assertEquals("Stack", tabs.getTitleAt(3)),
-                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(4)),
-                () -> assertEquals("Seitenfehler", tabs.getTitleAt(5)));
+                () -> assertEquals("Systemübersicht", tabs.getTitleAt(0)),
+                () -> assertEquals("Register", tabs.getTitleAt(1)),
+                () -> assertEquals("Hexdump", tabs.getTitleAt(2)),
+                () -> assertEquals("Disassembly", tabs.getTitleAt(3)),
+                () -> assertEquals("Stack", tabs.getTitleAt(4)),
+                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(5)),
+                () -> assertEquals("Seitenfehler", tabs.getTitleAt(6)));
+    }
+
+    @Test
+    @DisplayName("overview detail links select the existing detail tabs")
+    void overviewDetailLinksSelectTabs() {
+        MachineViews views = germanViews();
+        JTabbedPane tabs = tabsOf(views);
+        SystemOverviewPanel overview = SwingTestSupport.find(views,
+                SystemOverviewPanel.class).get(0);
+
+        overviewButton(overview, "CPU-Details").doClick();
+        assertEquals(1, tabs.getSelectedIndex());
+        overviewButton(overview, "Speicher-Details").doClick();
+        assertEquals(5, tabs.getSelectedIndex());
+        overviewButton(overview, "Prozess-Details").doClick();
+        assertEquals(5, tabs.getSelectedIndex());
+        overviewButton(overview, "Seitenfehler-Details").doClick();
+        assertEquals(6, tabs.getSelectedIndex());
+        overviewButton(overview, "Geräte-Hexdump").doClick();
+        assertEquals(2, tabs.getSelectedIndex());
+    }
+
+    private static JButton overviewButton(SystemOverviewPanel panel,
+            String text) {
+        return SwingTestSupport.find(panel, JButton.class).stream()
+                .filter(button -> text.equals(button.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "missing overview button: " + text));
     }
 
     @Test
