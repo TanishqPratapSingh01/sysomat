@@ -58,10 +58,8 @@ final class ProjectTreePanel extends JPanel {
     private final Map<ProjectModel.Kind, DefaultMutableTreeNode> categories =
             new EnumMap<>(ProjectModel.Kind.class);
     private final JLabel kindLabel = new JLabel();
-    private final JLabel languageLabel = new JLabel();
     private final JLabel hintLabel = new JLabel();
     private final JComboBox<String> kindBox = new JComboBox<>();
-    private final JComboBox<String> languageBox = new JComboBox<>();
     private final JButton newButton = new JButton();
     private final JButton openButton = new JButton();
     private Consumer<ProjectModel.Document> selectionHandler = document -> { };
@@ -101,8 +99,6 @@ final class ProjectTreePanel extends JPanel {
         controls.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
         controls.add(kindLabel);
         controls.add(kindBox);
-        controls.add(languageLabel);
-        controls.add(languageBox);
         controls.add(newButton);
         controls.add(openButton);
         add(controls, BorderLayout.NORTH);
@@ -110,8 +106,7 @@ final class ProjectTreePanel extends JPanel {
         add(hintLabel, BorderLayout.SOUTH);
 
         kindLabel.setLabelFor(kindBox);
-        languageLabel.setLabelFor(languageBox);
-        newButton.addActionListener(event -> newDocument());
+        newButton.addActionListener(event -> showNewDocumentDialog());
         openButton.addActionListener(event -> chooseDocument());
     }
 
@@ -130,12 +125,10 @@ final class ProjectTreePanel extends JPanel {
     /** Re-reads all visible strings and rebuilds the localized tree. */
     void applyTexts() {
         ProjectModel.Kind selectedKind = selectedKind();
-        ProgramEditorModel.Language selectedLanguage = selectedLanguage();
         adjusting = true;
         try {
             root.setUserObject(messages().get("project.root"));
             kindLabel.setText(messages().get("project.kind"));
-            languageLabel.setText(messages().get("project.language"));
             hintLabel.setText(messages().get("project.hint"));
             newButton.setText(messages().get("project.new"));
             openButton.setText(messages().get("project.open"));
@@ -143,11 +136,7 @@ final class ProjectTreePanel extends JPanel {
             for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
                 kindBox.addItem(messages().get(kindKey(kind)));
             }
-            languageBox.removeAllItems();
-            languageBox.addItem(messages().get("editor.language.assembler"));
-            languageBox.addItem(messages().get("editor.language.sysc"));
             kindBox.setSelectedIndex(selectedKind.ordinal());
-            languageBox.setSelectedIndex(selectedLanguage.ordinal());
         } finally {
             adjusting = false;
         }
@@ -222,11 +211,9 @@ final class ProjectTreePanel extends JPanel {
     }
 
     /**
-     * Makes the kind and language boxes follow the tree selection so that
-     * "New document" creates a document of the selected component kind.
-     * Read-only system documents only carry a display-language fallback;
-     * for them the recommended SysC language is proposed, because only the
-     * SysC templates contain component skeletons.
+     * Makes the kind box follow the tree selection so that "New document"
+     * creates a document of the selected component kind. The source
+     * language is requested only when the new-document dialog is opened.
      *
      * @param node the selected tree node, not {@code null}
      */
@@ -236,20 +223,6 @@ final class ProjectTreePanel extends JPanel {
             ProjectModel.Kind kind = kindOf(node);
             if (kind != null) {
                 kindBox.setSelectedIndex(kind.ordinal());
-            }
-            Object value = node.getUserObject();
-            if (value instanceof ProjectModel.Document) {
-                ProjectModel.Document document = (ProjectModel.Document) value;
-                if (document.isEditable()) {
-                    ProgramEditorModel.Language language =
-                            document.getModel().getLanguage();
-                    if (language != null) {
-                        languageBox.setSelectedIndex(language.ordinal());
-                    }
-                } else if (kind != null && kind != ProjectModel.Kind.PROGRAM) {
-                    languageBox.setSelectedIndex(
-                            ProgramEditorModel.Language.SYSC.ordinal());
-                }
             }
         } finally {
             adjusting = false;
@@ -271,20 +244,64 @@ final class ProjectTreePanel extends JPanel {
         return null;
     }
 
+    /** Opens the language choice for a new document. */
+    private void showNewDocumentDialog() {
+        String assembler = messages().get("editor.language.assembler");
+        String sysc = messages().get("editor.language.sysc");
+        ProgramEditorModel.Language initial = defaultLanguage();
+        Object choice = JOptionPane.showInputDialog(this,
+                messages().get("project.new.language.message"),
+                messages().get("project.new.language.title"),
+                JOptionPane.QUESTION_MESSAGE, null,
+                new String[] {assembler, sysc},
+                initial == ProgramEditorModel.Language.SYSC ? sysc : assembler);
+        if (assembler.equals(choice)) {
+            newDocument(ProgramEditorModel.Language.ASSEMBLER);
+        } else if (sysc.equals(choice)) {
+            newDocument(ProgramEditorModel.Language.SYSC);
+        }
+    }
+
     /**
-     * Creates and selects a new document of the chosen component kind.
+     * Creates and selects a new document with the default language of the
+     * current selection. This headless entry point is used by model tests;
+     * the button uses {@link #showNewDocumentDialog()} instead.
      *
      * @return the new document
      */
     ProjectModel.Document newDocument() {
+        return newDocument(defaultLanguage());
+    }
+
+    /**
+     * Creates and selects a new document of the chosen component kind and
+     * source language.
+     *
+     * @param language source language, not {@code null}
+     * @return the new document
+     */
+    ProjectModel.Document newDocument(
+            ProgramEditorModel.Language language) {
+        if (language == null) {
+            throw new IllegalArgumentException("language must not be null");
+        }
         ProjectModel.Kind kind = selectedKind();
-        ProgramEditorModel.Language language = selectedLanguage();
         ProjectModel.Document document = projectModel.addDocument(
                 uniqueName(kind), kind, language, template(kind, language));
         projectModel.select(document);
         rebuild();
         selectionHandler.accept(document);
         return document;
+    }
+
+    private ProgramEditorModel.Language defaultLanguage() {
+        ProjectModel.Document selected = projectModel.getSelected();
+        if (selected != null && selected.isEditable()) {
+            return selected.getModel().getLanguage();
+        }
+        return selectedKind() == ProjectModel.Kind.PROGRAM
+                ? ProgramEditorModel.Language.ASSEMBLER
+                : ProgramEditorModel.Language.SYSC;
     }
 
     private static String template(ProjectModel.Kind kind,
@@ -387,7 +404,7 @@ final class ProjectTreePanel extends JPanel {
         if (name.endsWith(".asm")) {
             return ProgramEditorModel.Language.ASSEMBLER;
         }
-        return selectedLanguage();
+        return defaultLanguage();
     }
 
     private ProjectModel.Kind selectedKind() {
@@ -395,14 +412,6 @@ final class ProjectTreePanel extends JPanel {
         ProjectModel.Kind[] kinds = ProjectModel.Kind.values();
         return index < 0 || index >= kinds.length ? ProjectModel.Kind.PROGRAM
                 : kinds[index];
-    }
-
-    private ProgramEditorModel.Language selectedLanguage() {
-        int index = languageBox.getSelectedIndex();
-        ProgramEditorModel.Language[] languages =
-                ProgramEditorModel.Language.values();
-        return index < 0 || index >= languages.length
-                ? ProgramEditorModel.Language.ASSEMBLER : languages[index];
     }
 
     private static String kindKey(ProjectModel.Kind kind) {

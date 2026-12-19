@@ -230,6 +230,7 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 - Abnahme: Ein gültiger SysC-Scheduler wird als Kernelmodul in die laufende Maschine geladen und bestimmt die Scheduling-Entscheidungen; ungültiges Ergebnis, Exception oder Budgetüberschreitung fallen sichtbar (Ereignisanzeige) auf die Java-Standardstrategie zurück; „Zurücksetzen“ deaktiviert das Modul; ohne Modul bleibt das bisherige Verhalten erhalten.
 - Agent-Umsetzung: `SchedulerModuleInstaller` (headless Build/Install/Reset), Modul-Buttons im Editor-Toolbar (nur SysC-Scheduler-Dokumente), `MachineController.mutateSync`, i18n DE/EN; Fallback-Ereignisse laufen über den Kernel-EventLog.
 - Testnotiz: `SchedulerModuleInstallerTest` (Steuerung, Fallback-Nachricht, Reset, Build-Guards); `mvn verify` und Javadoc grün; Swing-Smoke-Test unter Xvfb: Installation -> GuestScheduler, Reset -> RoundRobinScheduler.
+- Review-Nachbesserung: Die redundante Sprach-ComboBox wurde aus Editor und Projektbaum entfernt; die Sprachwahl für neue Dokumente erfolgt im Dialog. Der Editor-Split startet mit fester Baumbreite und ist durch einen Layout-Test abgesichert.
 - Abgrenzung: Seitenersatz und Trap-Handler folgen in GUI-6 auf demselben validierten Weg; Assembler-Scheduler-Dokumente werden in GUI-5 nicht installiert.
 
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.

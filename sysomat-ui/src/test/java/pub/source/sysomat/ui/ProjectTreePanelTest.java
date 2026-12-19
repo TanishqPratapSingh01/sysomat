@@ -95,11 +95,12 @@ class ProjectTreePanelTest {
         ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
         java.util.List<JComboBox> boxes =
                 SwingTestSupport.find(panel, JComboBox.class);
+        assertEquals(1, boxes.size(),
+                "only the component selector remains in the tree");
         boxes.get(0).setSelectedIndex(ProjectModel.Kind.SCHEDULER.ordinal());
-        boxes.get(1).setSelectedIndex(
-                ProgramEditorModel.Language.SYSC.ordinal());
 
-        ProjectModel.Document created = panel.newDocument();
+        ProjectModel.Document created = panel.newDocument(
+                ProgramEditorModel.Language.SYSC);
         assertEquals(ProjectModel.Kind.SCHEDULER, created.getKind());
         assertEquals(ProgramEditorModel.Language.SYSC,
                 created.getModel().getLanguage());
@@ -115,6 +116,23 @@ class ProjectTreePanelTest {
         assertEquals(ProgramEditorModel.Language.SYSC,
                 opened.getModel().getLanguage());
         assertSame(opened, project.getSelected());
+    }
+
+    @Test
+    @DisplayName("new documents support both source languages")
+    void newDocumentSupportsBothLanguages() {
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
+
+        ProjectModel.Document assembler = panel.newDocument(
+                ProgramEditorModel.Language.ASSEMBLER);
+        ProjectModel.Document sysc = panel.newDocument(
+                ProgramEditorModel.Language.SYSC);
+
+        assertEquals(ProgramEditorModel.Language.ASSEMBLER,
+                assembler.getModel().getLanguage());
+        assertEquals(ProgramEditorModel.Language.SYSC,
+                sysc.getModel().getLanguage());
     }
 
     @Test
@@ -159,11 +177,11 @@ class ProjectTreePanelTest {
             ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
             java.util.List<JComboBox> boxes =
                     SwingTestSupport.find(panel, JComboBox.class);
+            assertEquals(1, boxes.size());
             boxes.get(0).setSelectedIndex(kind.ordinal());
-            boxes.get(1).setSelectedIndex(
-                    ProgramEditorModel.Language.SYSC.ordinal());
 
-            ProjectModel.Document document = panel.newDocument();
+            ProjectModel.Document document = panel.newDocument(
+                    ProgramEditorModel.Language.SYSC);
 
             assertEquals(kind, document.getKind());
             assertTrue(document.isEditable());

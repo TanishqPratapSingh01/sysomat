@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
@@ -66,6 +67,8 @@ public final class MachineViews extends JPanel {
     static final int DEFAULT_DISASM_COUNT = 24;
     /** Dwords of the stack shown by default. */
     static final int DEFAULT_STACK_ENTRIES = 16;
+    /** Initial width of the project tree beside the source editor. */
+    private static final int EDITOR_TREE_WIDTH = 240;
 
     private static final RegisterId[] REGISTERS = {
             RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,
@@ -344,9 +347,12 @@ public final class MachineViews extends JPanel {
         editorPanel.setModuleActionsVisible(false);
         projectTreePanel = new ProjectTreePanel(model, projectModel);
         projectTreePanel.setSelectionHandler(this::selectDocument);
+        projectTreePanel.setMinimumSize(new Dimension(180, 200));
+        editorPanel.setMinimumSize(new Dimension(320, 200));
         JSplitPane editorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
                 projectTreePanel, editorPanel);
-        editorSplit.setResizeWeight(0.25);
+        editorSplit.setResizeWeight(0.0);
+        editorSplit.setDividerLocation(EDITOR_TREE_WIDTH);
         editorSplit.setContinuousLayout(true);
         JPanel editorTab = new JPanel(new BorderLayout());
         editorTab.add(editorSplit, BorderLayout.CENTER);

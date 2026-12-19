@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.util.List;
 import java.util.Locale;
 
@@ -27,6 +29,7 @@ import javax.swing.JList;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
+import javax.swing.JSplitPane;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 
@@ -250,6 +253,34 @@ class MachineViewsTest {
             }
         }
         throw new AssertionError("missing project document: " + document);
+    }
+
+    @Test
+    @DisplayName("the editor split starts with a narrow tree and a wide editor")
+    void editorSplitHasStableInitialWidth() {
+        MachineViews views = germanViews();
+        views.setSize(1200, 800);
+        layout(views);
+        JSplitPane editorSplit = SwingTestSupport.find(views, JSplitPane.class)
+                .stream()
+                .filter(split -> split.getOrientation()
+                        == JSplitPane.HORIZONTAL_SPLIT
+                        && split.getLeftComponent() instanceof ProjectTreePanel)
+                .findFirst().orElseThrow();
+
+        assertTrue(editorSplit.getLeftComponent().getWidth() <= 260,
+                "the project tree must not consume most of the editor tab");
+        assertTrue(editorSplit.getRightComponent().getWidth() >= 700,
+                "the source editor must receive the remaining width");
+    }
+
+    private static void layout(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container) {
+                layout((Container) child);
+            }
+        }
     }
 
     @Test
