@@ -36,8 +36,9 @@ import pub.source.sysomat.lang.Loader;
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
  * builds and refreshes without a display; these tests guard the Swing
- * wiring — the overview plus six detail tabs, the bundle-driven titles and
- * the refresh/rebind lifecycle — on any machine, with or without a screen.
+ * wiring — the overview, six detail tabs and the source editor, the
+ * bundle-driven titles and the refresh/rebind lifecycle — on any machine,
+ * with or without a screen.
  * The full window needs a display and is covered by the manual smoke
  * test instead.
  */
@@ -56,9 +57,9 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the views build an overview and six detail tabs")
-    void buildsSevenTabs() {
-        assertEquals(7, tabsOf(germanViews()).getTabCount());
+    @DisplayName("the views build an overview, six detail tabs and an editor")
+    void buildsEightTabs() {
+        assertEquals(8, tabsOf(germanViews()).getTabCount());
     }
 
     @Test
@@ -74,7 +75,8 @@ class MachineViewsTest {
                 () -> assertEquals("Disassembly", tabs.getTitleAt(3)),
                 () -> assertEquals("Stack", tabs.getTitleAt(4)),
                 () -> assertEquals("Speicher-Labor", tabs.getTitleAt(5)),
-                () -> assertEquals("Seitenfehler", tabs.getTitleAt(6)));
+                () -> assertEquals("Seitenfehler", tabs.getTitleAt(6)),
+                () -> assertEquals("Editor", tabs.getTitleAt(7)));
     }
 
     @Test

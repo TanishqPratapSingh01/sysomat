@@ -353,6 +353,9 @@ public class MainWindow extends JFrame {
             }
         }
         variantSupport.apply(this, model.getVariant());
+        if (machineViews != null) {
+            machineViews.applyVariant();
+        }
         if (getJMenuBar() != null) {
             variantSupport.apply(getJMenuBar(), model.getVariant());
         }

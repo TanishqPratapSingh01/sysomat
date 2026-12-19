@@ -41,10 +41,10 @@ import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
  * The machine views of tasks T7.2, T7.3, T8.1, T8.2, T8.3 and GUI
- * phase 1: a tabbed panel with a read-only system overview, the register
- * and flags table, a virtualised hexdump, the disassembly with the running
- * instruction and breakpoints marked, the stack, the page-table/TLB memory
- * laboratory, and live page-fault statistics.
+ * phases 1 and 2: a tabbed panel with a read-only system overview, the
+ * register and flags table, a virtualised hexdump, the disassembly with the
+ * running instruction and breakpoints marked, the stack, the page-table/TLB
+ * memory laboratory, live page-fault statistics, and the source editor.
  *
  * <p>Machine reads are confined to {@link #refresh()}, which the main
  * window calls under the controller's read lock after construction and
@@ -106,6 +106,10 @@ public final class MachineViews extends JPanel {
     private SystemOverviewModel overviewModel;
     /** Panel of the read-only system overview start page. */
     private SystemOverviewPanel overviewPanel;
+    /** Headless model of the GUI-2 source editor. */
+    private final ProgramEditorModel editorModel = new ProgramEditorModel();
+    /** Panel of the GUI-2 Assembler/SysC source editor. */
+    private ProgramEditorPanel editorPanel;
 
     /** Tabbed pane holding all machine view tabs. */
     private JTabbedPane tabs;
@@ -226,6 +230,8 @@ public final class MachineViews extends JPanel {
         pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
         pageFaultPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, pageFaultPanel);
+        editorPanel = new ProgramEditorPanel(model, editorModel);
+        tabs.addTab(null, editorPanel);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -332,6 +338,13 @@ public final class MachineViews extends JPanel {
         refresh();
     }
 
+    /** Reapplies editor syntax colours after a visual-variant change. */
+    public void applyVariant() {
+        if (editorPanel != null) {
+            editorPanel.applyVariant();
+        }
+    }
+
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
@@ -342,7 +355,9 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(4, messages.get("view.tab.stack"));
         tabs.setTitleAt(5, messages.get("view.tab.memory"));
         tabs.setTitleAt(6, messages.get("view.tab.pagefault"));
+        tabs.setTitleAt(7, messages.get("view.tab.editor"));
         overviewPanel.applyTexts();
+        editorPanel.applyTexts();
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));

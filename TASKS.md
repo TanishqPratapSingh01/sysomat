@@ -189,9 +189,12 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
    - Abnahme: Alle Komponenten sind sichtbar und über Detaillinks erreichbar; Schritt, Start, Stop, Pause, Reset und Tempo bleiben zentral und funktionieren; Unit- und Swing-Tests decken Navigation, Sprachen und alle drei Oberflächenvarianten ab.
    - Agent-Umsetzung: Headless-Snapshots und fünf read-only Karten (CPU, Speicher, Prozesse, Betriebssystem, Geräte); Detaillinks zu Register, Speicher-Labor, Seitenfehler und Hexdump; zentrale Steuerung unverändert.
    - Review-Nachbesserung: CPU als gezeichneter Chip mit vollständigem Registerraster, Speicher als RAM-/TLB-Boards mit Chips und Kontakten; alle Registerwerte aus demselben Snapshot, Paint- und Variant-Tests ergänzt.
-   - Testnotiz: `MachineViewsTest` erwartet jetzt sieben statt sechs Tabs, weil die neue Startseite zusätzlich ist; die sechs Detail-Tabs und ihre Reihenfolgen bleiben erhalten.
+   - Testnotiz: `MachineViewsTest` erwartet nach GUI-2 acht Tabs (Übersicht, sechs Detail-Tabs, Editor); die Detail-Tab-Reihenfolgen bleiben erhalten.
 2. **Integrierter Programm-Editor für Assembler und SysC** — Neu, Öffnen/Laden und Editieren mit einfachem Syntax-Highlighting; noch keine automatische Ausführung.
+   - [ ] Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
    - Abnahme: Assembler- und SysC-Quelltext können erzeugt, geladen und verändert werden; Highlighting und Editorzustand bleiben bei Sprach- und Variantwechsel erhalten; Editor-Model und Swing-Tests sind grün.
+   - Agent-Umsetzung: Editor-Tab mit Assembler-/SysC-Auswahl, Neu und UTF-8-Öffnen, editierbarem `JTextPane` sowie tolerantem Token-Highlighting; kein Build, Laden in die Maschine oder Start in GUI-2. Text, Caret und Selection bleiben bei Sprach-/Variantwechseln erhalten.
+   - Testnotiz: `MachineViewsTest` enthält den achten Editor-Tab; Model-, Scanner-, Dateilade-, Highlighting- und Variant-Tests sind ergänzt.
 3. **Automatisches Bauen und Starten** — SysC wird über Assembler zum Programm, Assembler direkt zum Programm; Step/Start baut und lädt kontrolliert in eine frische Maschine.
    - Abnahme: Geänderte Programme beider Sprachen werden automatisch gebaut und ausgeführt; Compiler-/Assemblerfehler zeigen Zeile/Spalte und lassen die bisherige Maschine unverändert; Controller-Wechsel sind race-frei und getestet.
 4. **Scheduler austauschen** — Erweiterung des Editors um Gast-Kernelmodule mit dem vorhandenen `sched_pick`-Upcall.
