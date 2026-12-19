@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
@@ -183,12 +184,7 @@ class MachineViewsTest {
         ProjectTreePanel treePanel = SwingTestSupport.find(views,
                 ProjectTreePanel.class).get(0);
         treePanel.rebuild();
-        DefaultMutableTreeNode root = (DefaultMutableTreeNode) treePanel
-                .getTree().getModel().getRoot();
-        DefaultMutableTreeNode category =
-                (DefaultMutableTreeNode) root.getChildAt(1);
-        DefaultMutableTreeNode leaf =
-                (DefaultMutableTreeNode) category.getChildAt(0);
+        DefaultMutableTreeNode leaf = documentLeaf(treePanel, scheduler);
 
         treePanel.getTree().setSelectionPath(new TreePath(leaf.getPath()));
 
@@ -196,6 +192,65 @@ class MachineViewsTest {
         assertFalse(views.isProgramDocumentSelected());
         JTextPane editor = SwingTestSupport.find(views, JTextPane.class).get(0);
         assertEquals(scheduler.getModel().getSource(), editor.getText());
+        assertTrue(editor.isEditable());
+    }
+
+    @Test
+    @DisplayName("installed OS components are visible as read-only documents")
+    void systemDocumentsAreVisibleAndReadOnly() {
+        MachineViews views = germanViews();
+        ProjectModel project = views.getProjectModel();
+        assertEquals(4, project.getDocuments().size());
+        ProjectModel.Document scheduler = project.getDocuments().stream()
+                .filter(document -> document.getKind()
+                        == ProjectModel.Kind.SCHEDULER && !document.isEditable())
+                .findFirst().orElseThrow();
+        ProjectTreePanel treePanel = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+
+        treePanel.getTree().setSelectionPath(new TreePath(
+                documentLeaf(treePanel, scheduler).getPath()));
+
+        ProgramEditorPanel editorPanel = views.getEditorPanel();
+        JTextPane editor = SwingTestSupport.find(editorPanel, JTextPane.class)
+                .get(0);
+        JComboBox<?> language = SwingTestSupport.find(editorPanel,
+                JComboBox.class).get(0);
+        assertFalse(editor.isEditable());
+        assertTrue(editor.getText().contains("Aktiver Scheduler"));
+        assertEquals("Text", language.getItemAt(0));
+        assertFalse(language.isEnabled());
+
+        for (ProjectModel.Kind kind : new ProjectModel.Kind[] {
+                ProjectModel.Kind.PAGE_REPLACEMENT,
+                ProjectModel.Kind.TRAP_HANDLER }) {
+            ProjectModel.Document document = project.getDocuments().stream()
+                    .filter(candidate -> candidate.getKind() == kind
+                            && !candidate.isEditable())
+                    .findFirst().orElseThrow();
+            treePanel.getTree().setSelectionPath(new TreePath(
+                    documentLeaf(treePanel, document).getPath()));
+            assertFalse(editor.isEditable());
+            assertTrue(editor.getText().length() > 0);
+        }
+    }
+
+    private static DefaultMutableTreeNode documentLeaf(
+            ProjectTreePanel panel, ProjectModel.Document document) {
+        DefaultMutableTreeNode root = (DefaultMutableTreeNode) panel.getTree()
+                .getModel().getRoot();
+        for (int category = 0; category < root.getChildCount(); category++) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) root
+                    .getChildAt(category);
+            for (int child = 0; child < node.getChildCount(); child++) {
+                DefaultMutableTreeNode leaf = (DefaultMutableTreeNode) node
+                        .getChildAt(child);
+                if (leaf.getUserObject() == document) {
+                    return leaf;
+                }
+            }
+        }
+        throw new AssertionError("missing project document: " + document);
     }
 
     @Test

@@ -59,6 +59,7 @@ final class ProjectTreePanel extends JPanel {
             new EnumMap<>(ProjectModel.Kind.class);
     private final JLabel kindLabel = new JLabel();
     private final JLabel languageLabel = new JLabel();
+    private final JLabel hintLabel = new JLabel();
     private final JComboBox<String> kindBox = new JComboBox<>();
     private final JComboBox<String> languageBox = new JComboBox<>();
     private final JButton newButton = new JButton();
@@ -105,6 +106,8 @@ final class ProjectTreePanel extends JPanel {
         controls.add(newButton);
         controls.add(openButton);
         add(controls, BorderLayout.NORTH);
+        hintLabel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        add(hintLabel, BorderLayout.SOUTH);
 
         kindLabel.setLabelFor(kindBox);
         languageLabel.setLabelFor(languageBox);
@@ -133,6 +136,7 @@ final class ProjectTreePanel extends JPanel {
             root.setUserObject(messages().get("project.root"));
             kindLabel.setText(messages().get("project.kind"));
             languageLabel.setText(messages().get("project.language"));
+            hintLabel.setText(messages().get("project.hint"));
             newButton.setText(messages().get("project.new"));
             openButton.setText(messages().get("project.open"));
             kindBox.removeAllItems();
@@ -223,14 +227,36 @@ final class ProjectTreePanel extends JPanel {
     ProjectModel.Document newDocument() {
         ProjectModel.Kind kind = selectedKind();
         ProgramEditorModel.Language language = selectedLanguage();
-        ProgramEditorModel template = new ProgramEditorModel();
-        template.newProgram(language);
         ProjectModel.Document document = projectModel.addDocument(
-                uniqueName(kind), kind, language, template.getSource());
+                uniqueName(kind), kind, language, template(kind, language));
         projectModel.select(document);
         rebuild();
         selectionHandler.accept(document);
         return document;
+    }
+
+    private static String template(ProjectModel.Kind kind,
+            ProgramEditorModel.Language language) {
+        if (language == ProgramEditorModel.Language.SYSC) {
+            switch (kind) {
+                case SCHEDULER:
+                    return "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                            + "    return current;\n}\n";
+                case PAGE_REPLACEMENT:
+                    return "__kernel int page_victim(int n, int* page, "
+                            + "int* loaded_at, int* last_access, int* accessed) {\n"
+                            + "    return 0;\n}\n";
+                case TRAP_HANDLER:
+                    return "__interrupt(14) void onFault() {\n}\n";
+                case PROGRAM:
+                    break;
+                default:
+                    throw new IllegalArgumentException("unknown kind: " + kind);
+            }
+        }
+        ProgramEditorModel template = new ProgramEditorModel();
+        template.newProgram(language);
+        return template.getSource();
     }
 
     private String uniqueName(ProjectModel.Kind kind) {

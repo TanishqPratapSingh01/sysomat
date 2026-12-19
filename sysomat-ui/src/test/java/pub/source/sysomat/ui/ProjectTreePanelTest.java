@@ -103,7 +103,7 @@ class ProjectTreePanelTest {
         assertEquals(ProjectModel.Kind.SCHEDULER, created.getKind());
         assertEquals(ProgramEditorModel.Language.SYSC,
                 created.getModel().getLanguage());
-        assertTrue(created.getModel().getSource().contains("int main()"));
+        assertTrue(created.getModel().getSource().contains("sched_pick"));
         assertSame(created, project.getSelected());
 
         Path source = tempDir.resolve("trap.sysc");
@@ -115,6 +115,32 @@ class ProjectTreePanelTest {
         assertEquals(ProgramEditorModel.Language.SYSC,
                 opened.getModel().getLanguage());
         assertSame(opened, project.getSelected());
+    }
+
+    @Test
+    @DisplayName("every component kind can be created as an editable document")
+    void createsEveryComponentKind() {
+        for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
+            ProjectModel project = new ProjectModel("Program 1");
+            ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
+            java.util.List<JComboBox> boxes =
+                    SwingTestSupport.find(panel, JComboBox.class);
+            boxes.get(0).setSelectedIndex(kind.ordinal());
+            boxes.get(1).setSelectedIndex(
+                    ProgramEditorModel.Language.SYSC.ordinal());
+
+            ProjectModel.Document document = panel.newDocument();
+
+            assertEquals(kind, document.getKind());
+            assertTrue(document.isEditable());
+            if (kind == ProjectModel.Kind.SCHEDULER) {
+                assertTrue(document.getModel().getSource().contains("sched_pick"));
+            } else if (kind == ProjectModel.Kind.PAGE_REPLACEMENT) {
+                assertTrue(document.getModel().getSource().contains("page_victim"));
+            } else if (kind == ProjectModel.Kind.TRAP_HANDLER) {
+                assertTrue(document.getModel().getSource().contains("__interrupt(14)"));
+            }
+        }
     }
 
     private static AppModel germanModel() {

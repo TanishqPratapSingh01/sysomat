@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -58,5 +59,24 @@ class ProjectModelTest {
                 () -> project.select(other.getSelected()));
         assertThrows(IllegalArgumentException.class,
                 () -> project.select(null));
+    }
+
+    @Test
+    @DisplayName("read-only system documents update without build demand")
+    void readOnlyDocumentsCanBeUpdated() {
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectModel.Document system = project.addReadOnlyDocument(
+                "Scheduler (System)", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER, "old");
+
+        assertFalse(system.isEditable());
+        assertFalse(system.getModel().isBuildRequired());
+        project.updateReadOnlyDocument(system, "Scheduler (System)", "new");
+        assertEquals("new", system.getModel().getSource());
+        assertFalse(system.getModel().isBuildRequired());
+
+        ProjectModel.Document program = project.getSelected();
+        assertThrows(IllegalArgumentException.class,
+                () -> project.updateReadOnlyDocument(program, "name", "text"));
     }
 }

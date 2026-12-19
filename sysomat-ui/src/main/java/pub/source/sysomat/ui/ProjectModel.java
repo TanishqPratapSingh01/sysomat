@@ -17,8 +17,9 @@ import java.util.List;
  * Headless project model of GUI-4. A project contains multiple independently
  * editable documents. Each document has a component kind, a display name and
  * its own {@link ProgramEditorModel}; selecting a document never changes the
- * source of another document. Installing a component into the simulated OS is
- * deliberately a later phase.
+ * source of another document. Read-only system documents describe the
+ * currently installed operating-system components; they are not Java source
+ * editors. Installing a component into the simulated OS is a later phase.
  */
 final class ProjectModel {
 
@@ -30,18 +31,20 @@ final class ProjectModel {
         TRAP_HANDLER
     }
 
-    /** One named, independently editable project document. */
+    /** One named project document with its own editor model. */
     static final class Document {
 
-        private final String name;
+        private String name;
         private final Kind kind;
         private final ProgramEditorModel model;
+        private final boolean editable;
 
         private Document(String name, Kind kind,
-                ProgramEditorModel model) {
+                ProgramEditorModel model, boolean editable) {
             this.name = name;
             this.kind = kind;
             this.model = model;
+            this.editable = editable;
         }
 
         String getName() {
@@ -54,6 +57,10 @@ final class ProjectModel {
 
         ProgramEditorModel getModel() {
             return model;
+        }
+
+        boolean isEditable() {
+            return editable;
         }
 
         @Override
@@ -75,7 +82,7 @@ final class ProjectModel {
             throw new IllegalArgumentException("initialName must not be empty");
         }
         selected = new Document(initialName, Kind.PROGRAM,
-                new ProgramEditorModel());
+                new ProgramEditorModel(), true);
         documents.add(selected);
     }
 
@@ -90,15 +97,58 @@ final class ProjectModel {
      */
     Document addDocument(String name, Kind kind,
             ProgramEditorModel.Language language, String source) {
+        validateDocumentArguments(name, kind, language, source);
+        ProgramEditorModel model = new ProgramEditorModel(language, source);
+        model.requestBuild();
+        Document document = new Document(name, kind, model, true);
+        documents.add(document);
+        return document;
+    }
+
+    /**
+     * Adds a read-only document describing an installed system component.
+     * Read-only documents never request a program build.
+     *
+     * @param name display name, not {@code null}
+     * @param kind component kind, not {@code null}
+     * @param language display-language fallback, not {@code null}
+     * @param source informational text, not {@code null}
+     * @return the new read-only document
+     */
+    Document addReadOnlyDocument(String name, Kind kind,
+            ProgramEditorModel.Language language, String source) {
+        validateDocumentArguments(name, kind, language, source);
+        Document document = new Document(name, kind,
+                new ProgramEditorModel(language, source), false);
+        documents.add(document);
+        return document;
+    }
+
+    private static void validateDocumentArguments(String name, Kind kind,
+            ProgramEditorModel.Language language, String source) {
         if (name == null || name.isEmpty() || kind == null || language == null
                 || source == null) {
             throw new IllegalArgumentException("invalid document arguments");
         }
-        ProgramEditorModel model = new ProgramEditorModel(language, source);
-        model.requestBuild();
-        Document document = new Document(name, kind, model);
-        documents.add(document);
-        return document;
+    }
+
+    /**
+     * Updates the localized name and informational text of a read-only
+     * document without marking it for a build.
+     *
+     * @param document document from this project, not {@code null}
+     * @param name localized display name, not {@code null}
+     * @param source informational text, not {@code null}
+     */
+    void updateReadOnlyDocument(Document document, String name, String source) {
+        if (document == null || document.editable
+                || !documents.contains(document) || name == null || name.isEmpty()
+                || source == null) {
+            throw new IllegalArgumentException("invalid read-only document update");
+        }
+        document.name = name;
+        document.model.setSource(source);
+        document.model.markBuilt();
     }
 
     /**

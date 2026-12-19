@@ -218,9 +218,9 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 
 - [ ] Status: umgesetzt; Abnahme ausstehend.
 - Abnahme: Der Editor-Tab enthält links einen sortierten, lokalisierten Projektbaum für Programme, Scheduler, Seitenersatz und Trap-Handler. Neu/Öffnen, Komponentenauswahl und Assembler/SysC-Auswahl werden unterstützt; der Wechsel zwischen Dokumenten erhält deren eigene Quelltexte und Build-Zustände. Die acht vorhandenen Tabs und die zentrale Steuerung bleiben erhalten.
-- Agent-Umsetzung: Headless `ProjectModel`, `ProjectTreePanel` mit UTF-8-Neu/Öffnen und Auswahl-Callback, `ProgramEditorPanel.setModel` sowie supplier-basierte Build-Verwaltung. Step/Start lädt nur ausgewählte Programme; OS-Komponentendokumente erhalten einen zweisprachigen Inline-Hinweis, bis ihre Installation folgt.
-- Testnotiz: `ProjectModelTest`, `ProjectTreePanelTest`, Editor-/Build- und `MachineViewsTest` ergänzt; vollständiger Build, Javadoc und Swing-Smoke-Tests grün.
-- Abgrenzung: Das Installieren von Scheduler-, Seitenersatz- und Trap-Modulen in das simulierte OS ist eine spätere Phase. Ein Disassembler zur Rückübersetzung von Assembler nach SysC ist nicht Bestandteil von GUI-4.
+- Agent-Umsetzung: Headless `ProjectModel`, `ProjectTreePanel` mit UTF-8-Neu/Öffnen, Komponentenhinweis und Auswahl-Callback, `ProgramEditorPanel.setModel` sowie supplier-basierte Build-Verwaltung. Die drei vorhandenen OS-Komponenten sind als read-only-System-dokumente mit aktiver Implementierung/Konfiguration sichtbar; neue Ersatzdokumente sind editierbar und erhalten SysC-Funktions-Skeletons. Step/Start lädt nur ausgewählte Programme; OS-Komponentendokumente erhalten einen zweisprachigen Inline-Hinweis, bis ihre Installation folgt.
+- Testnotiz: `ProjectModelTest`, `ProjectTreePanelTest`, Editor-/Build- und `MachineViewsTest` ergänzt; vollständiger Build, Javadoc und Swing-Smoke-Tests grün. `PROJECT_SMOKE_OK` öffnet den vorhandenen Scheduler read-only und legt ein neues Scheduler-Modul an.
+- Abgrenzung: Das Installieren von Scheduler-, Seitenersatz- und Trap-Modulen in das simulierte OS ist eine spätere Phase. Die System-dokumente zeigen keine Java-Quelltexte. Ein Disassembler zur Rückübersetzung von Assembler nach SysC ist nicht Bestandteil von GUI-4.
 
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
@@ -272,6 +272,7 @@ Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test
 - (T9.2, Assembler-Syntax für Basisregister und Kernel-`org` ist nicht in ISA.md beschrieben?, Zwischenlösung: Handbuch nennt Basisregister zuerst und Kerneladressen als einzelnes `org`-Literal; ISA.md später ergänzen.)
 - (T9.2, SysC-Lexer akzeptiert Backslash als normales Zeichen, EBNF schließt es aus; Escapes existieren nicht?, Zwischenlösung: Handbuch dokumentiert bewusst keine Escape-Sequenzen und keine Kommentare.)
 - (GUI-3, Build auslösen bei reinem Sprachwechsel ohne Textänderung?, Zwischenlösung: ja, weil sich die Build-Sprache ändert; weiterhin erst auf Step/Start, nicht automatisch beim Umschalten.)
+- (GUI-4, Soll zusätzlich der Java-Quelltext der vorhandenen Standardkomponenten read-only angezeigt werden?, Zwischenlösung: Die System-dokumente zeigen aktive Implementierung und Konfiguration, aber keinen Java-Quelltext; eine separate Java-Source-Ansicht bleibt offen.)
 
 ## Vorschläge
 

@@ -53,6 +53,8 @@ public final class ProgramEditorPanel extends JPanel {
     private final AppModel appModel;
     /** Headless source-language and source-text model of the selected document. */
     private ProgramEditorModel editorModel;
+    /** Whether the selected document is read-only system information. */
+    private boolean readOnly;
     /** Editable source document with syntax attributes. */
     private final JTextPane editor = new JTextPane();
     /** Button for the explicit editor actions. */
@@ -120,15 +122,35 @@ public final class ProgramEditorPanel extends JPanel {
      * @param model selected document model, not {@code null}
      */
     void setModel(ProgramEditorModel model) {
+        setModel(model, true);
+    }
+
+    /**
+     * Shows another project document and selects its editability.
+     *
+     * @param model selected document model, not {@code null}
+     * @param editable whether the document may be changed
+     */
+    void setModel(ProgramEditorModel model, boolean editable) {
         if (model == null) {
             throw new IllegalArgumentException("model must not be null");
         }
-        if (editorModel == model) {
+        if (editorModel == model && readOnly == !editable) {
             return;
         }
         editorModel = model;
+        readOnly = !editable;
+        editor.setEditable(editable);
         replaceDocument(model.getSource());
         applyTexts();
+    }
+
+    /** Reloads a read-only system document after its information changes. */
+    void refreshReadOnlyModel() {
+        if (readOnly) {
+            replaceDocument(editorModel.getSource());
+            applyTexts();
+        }
     }
 
     /** Re-reads all visible strings without replacing the source document. */
@@ -137,12 +159,21 @@ public final class ProgramEditorPanel extends JPanel {
         openButton.setText(messages().get("editor.open"));
         checkButton.setText(messages().get("editor.check"));
         languageLabel.setText(messages().get("editor.language"));
+        newButton.setEnabled(!readOnly);
+        openButton.setEnabled(!readOnly);
+        checkButton.setEnabled(!readOnly);
+        languageBox.setEnabled(!readOnly);
         adjusting = true;
         try {
             languageBox.removeAllItems();
-            languageBox.addItem(messages().get("editor.language.assembler"));
-            languageBox.addItem(messages().get("editor.language.sysc"));
-            languageBox.setSelectedIndex(editorModel.getLanguage().ordinal());
+            if (readOnly) {
+                languageBox.addItem(messages().get("editor.language.text"));
+                languageBox.setSelectedIndex(0);
+            } else {
+                languageBox.addItem(messages().get("editor.language.assembler"));
+                languageBox.addItem(messages().get("editor.language.sysc"));
+                languageBox.setSelectedIndex(editorModel.getLanguage().ordinal());
+            }
         } finally {
             adjusting = false;
         }
@@ -198,6 +229,9 @@ public final class ProgramEditorPanel extends JPanel {
 
     /** Starts a new template program in the selected source language. */
     void newProgram() {
+        if (readOnly) {
+            return;
+        }
         adjusting = true;
         try {
             ProgramEditorModel.Language language = selectedLanguage();
@@ -221,6 +255,9 @@ public final class ProgramEditorPanel extends JPanel {
     void load(File file) throws IOException {
         if (file == null) {
             throw new IllegalArgumentException("file must not be null");
+        }
+        if (readOnly) {
+            return;
         }
         String source = Files.readString(file.toPath(), StandardCharsets.UTF_8);
         ProgramEditorModel.Language language = languageFor(file);
@@ -303,7 +340,7 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private void languageChanged() {
-        if (adjusting) {
+        if (readOnly || adjusting) {
             return;
         }
         ProgramEditorModel.Language language = selectedLanguage();
@@ -317,7 +354,7 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private void sourceChanged() {
-        if (adjusting) {
+        if (readOnly || adjusting) {
             return;
         }
         resetError();
@@ -371,6 +408,9 @@ public final class ProgramEditorPanel extends JPanel {
         StyleConstants.setForeground(base, editor.getForeground());
         StyleConstants.setBackground(base, editor.getBackground());
         document.setCharacterAttributes(0, length, base, true);
+        if (readOnly) {
+            return;
+        }
         List<SyntaxHighlighter.Token> tokens = SyntaxHighlighter.highlight(
                 editor.getText(), editorModel.getLanguage());
         for (SyntaxHighlighter.Token token : tokens) {
@@ -465,6 +505,10 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private void updateStatus() {
+        if (readOnly) {
+            statusLabel.setText(messages().get("editor.readOnly"));
+            return;
+        }
         String language = messages().get(editorModel.getLanguage()
                 == ProgramEditorModel.Language.SYSC
                 ? "editor.language.sysc" : "editor.language.assembler");

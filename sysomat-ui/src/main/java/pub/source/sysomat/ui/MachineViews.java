@@ -36,6 +36,7 @@ import javax.swing.ListModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.table.AbstractTableModel;
 
+import pub.source.sysomat.kernel.PageFaultHandler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.Decoder;
 import pub.source.sysomat.machine.cpu.RegisterId;
@@ -109,6 +110,12 @@ public final class MachineViews extends JPanel {
     private SystemOverviewPanel overviewPanel;
     /** Headless project model of the GUI-4 editor documents. */
     private final ProjectModel projectModel;
+    /** Read-only document of the currently installed scheduler. */
+    private ProjectModel.Document systemScheduler;
+    /** Read-only document of the currently installed page replacement. */
+    private ProjectModel.Document systemPageReplacement;
+    /** Read-only document of the currently installed trap handlers. */
+    private ProjectModel.Document systemTrapHandlers;
     /** Panel of the GUI-4 project tree. */
     private ProjectTreePanel projectTreePanel;
     /** Panel of the Assembler/SysC source editor. */
@@ -160,6 +167,7 @@ public final class MachineViews extends JPanel {
         this.model = model;
         projectModel = new ProjectModel(
                 model.getMessages().get("project.initialProgram"));
+        createSystemDocuments(model.getLoader());
         setLayout(new BorderLayout());
         createModels(model.getLoader());
         buildTabs();
@@ -218,6 +226,102 @@ public final class MachineViews extends JPanel {
         } else {
             pageFaultModel.setLoader(loader);
         }
+    }
+
+    private void createSystemDocuments(Loader loader) {
+        Messages messages = model.getMessages();
+        systemScheduler = projectModel.addReadOnlyDocument(
+                messages.get("project.system.scheduler"),
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER,
+                schedulerText(loader));
+        systemPageReplacement = projectModel.addReadOnlyDocument(
+                messages.get("project.system.pageReplacement"),
+                ProjectModel.Kind.PAGE_REPLACEMENT,
+                ProgramEditorModel.Language.ASSEMBLER,
+                pageReplacementText(loader));
+        systemTrapHandlers = projectModel.addReadOnlyDocument(
+                messages.get("project.system.trapHandlers"),
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.ASSEMBLER,
+                trapHandlersText(loader));
+    }
+
+    /** Refreshes the read-only system documents after a machine or locale change. */
+    private void updateSystemDocuments(Loader loader) {
+        if (systemScheduler == null) {
+            createSystemDocuments(loader);
+            return;
+        }
+        Messages messages = model.getMessages();
+        updateSystemDocument(systemScheduler,
+                messages.get("project.system.scheduler"), schedulerText(loader));
+        updateSystemDocument(systemPageReplacement,
+                messages.get("project.system.pageReplacement"),
+                pageReplacementText(loader));
+        updateSystemDocument(systemTrapHandlers,
+                messages.get("project.system.trapHandlers"),
+                trapHandlersText(loader));
+    }
+
+    private void updateSystemDocument(ProjectModel.Document document,
+            String name, String text) {
+        if (name.equals(document.getName())
+                && text.equals(document.getModel().getSource())) {
+            return;
+        }
+        projectModel.updateReadOnlyDocument(document, name, text);
+        if (projectModel.getSelected() == document && editorPanel != null) {
+            editorPanel.refreshReadOnlyModel();
+        }
+    }
+
+    private String schedulerText(Loader loader) {
+        Object scheduler = loader.getKernel().getScheduler();
+        String technicalName = typeName(scheduler);
+        String description = technicalName;
+        if ("RoundRobinScheduler".equals(technicalName)) {
+            description = model.getMessages().get("overview.scheduler.roundRobin");
+        } else if ("GuestScheduler".equals(technicalName)) {
+            description = model.getMessages().get("overview.scheduler.guest");
+        }
+        return model.getMessages().get("project.system.scheduler.text",
+                description + " [" + technicalName + "]");
+    }
+
+    private String pageReplacementText(Loader loader) {
+        PageFaultHandler handler = loader.getPageFaultHandler();
+        Messages messages = model.getMessages();
+        String implementation = pageFaultImplementation(handler);
+        String strategy = handler == null
+                ? model.getReplacementStrategy().name()
+                : handler.getReplacementStrategy().name();
+        return messages.get("project.system.pageReplacement.text",
+                implementation, strategy);
+    }
+
+    private String trapHandlersText(Loader loader) {
+        PageFaultHandler handler = loader.getPageFaultHandler();
+        String implementation = pageFaultImplementation(handler);
+        return model.getMessages().get("project.system.trapHandlers.text",
+                implementation);
+    }
+
+    private String pageFaultImplementation(PageFaultHandler handler) {
+        if (handler == null) {
+            return model.getMessages().get("project.system.notInstalled");
+        }
+        String technicalName = typeName(handler);
+        if ("PageFaultHandler".equals(technicalName)) {
+            return model.getMessages().get("overview.os.pageFault.java")
+                    + " [" + technicalName + "]";
+        }
+        return technicalName;
+    }
+
+    private static String typeName(Object value) {
+        String name = value.getClass().getSimpleName();
+        return name.isEmpty() ? value.getClass().getName() : name;
     }
 
     private void buildTabs() {
@@ -349,13 +453,14 @@ public final class MachineViews extends JPanel {
      */
     public void setLoader(Loader loader) {
         createModels(loader);
+        updateSystemDocuments(loader);
         refresh();
     }
 
     /** Selects a project document and shows it in the existing editor. */
     private void selectDocument(ProjectModel.Document document) {
         projectModel.select(document);
-        editorPanel.setModel(document.getModel());
+        editorPanel.setModel(document.getModel(), document.isEditable());
     }
 
     /** Returns the source model of the currently selected document. */
@@ -388,6 +493,7 @@ public final class MachineViews extends JPanel {
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
+        updateSystemDocuments(model.getLoader());
         tabs.setTitleAt(0, messages.get("view.tab.overview"));
         tabs.setTitleAt(1, messages.get("view.tab.register"));
         tabs.setTitleAt(2, messages.get("view.tab.hexdump"));
@@ -414,6 +520,7 @@ public final class MachineViews extends JPanel {
      * afterwards uses only the published rows and values.
      */
     public void refresh() {
+        updateSystemDocuments(model.getLoader());
         overviewModel.refresh();
         overviewPanel.refresh();
         cpu.refresh();

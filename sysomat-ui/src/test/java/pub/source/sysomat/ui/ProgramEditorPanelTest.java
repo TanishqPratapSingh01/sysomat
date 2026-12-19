@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -177,6 +178,24 @@ class ProgramEditorPanelTest {
 
         panel.setModel(first);
         assertEquals("first edited", editor.getText());
+    }
+
+    @Test
+    @DisplayName("read-only system documents disable editing and source actions")
+    void readOnlyDocumentDisablesSourceActions() {
+        ProgramEditorModel editable = new ProgramEditorModel();
+        ProgramEditorModel system = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, "system information");
+        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), editable);
+
+        panel.setModel(system, false);
+
+        assertFalse(editor(panel).isEditable());
+        assertFalse(combo(panel).isEnabled());
+        assertEquals("Text", combo(panel).getItemAt(0));
+        panel.setModel(editable, true);
+        assertTrue(editor(panel).isEditable());
+        assertTrue(combo(panel).isEnabled());
     }
 
     private static AppModel germanModel() {
