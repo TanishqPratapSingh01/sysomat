@@ -182,10 +182,10 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 
 ## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1) ist beauftragt und zur Abnahme vorgelegt; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1) ist abgenommen; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
 1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
-   - Status: Review-Nachbesserung umgesetzt und erneut zur Abnahme vorgelegt; noch nicht abgenommen.
+   - [x] Status: abgenommen; GUI-1 ist erledigt.
    - Abnahme: Alle Komponenten sind sichtbar und über Detaillinks erreichbar; Schritt, Start, Stop, Pause, Reset und Tempo bleiben zentral und funktionieren; Unit- und Swing-Tests decken Navigation, Sprachen und alle drei Oberflächenvarianten ab.
    - Agent-Umsetzung: Headless-Snapshots und fünf read-only Karten (CPU, Speicher, Prozesse, Betriebssystem, Geräte); Detaillinks zu Register, Speicher-Labor, Seitenfehler und Hexdump; zentrale Steuerung unverändert.
    - Review-Nachbesserung: CPU als gezeichneter Chip mit vollständigem Registerraster, Speicher als RAM-/TLB-Boards mit Chips und Kontakten; alle Registerwerte aus demselben Snapshot, Paint- und Variant-Tests ergänzt.
