@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Container;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -91,8 +93,53 @@ class SystemOverviewPanelTest {
             support.apply(panel, variant);
             panel.refresh();
             assertTrue(allText(panel).contains("PID 1"));
+            for (JLabel label : labels(panel)) {
+                assertEquals(panel.getForeground(), label.getForeground());
+            }
+            for (HardwarePanel diagram : SwingTestSupport.find(panel,
+                    HardwarePanel.class)) {
+                assertPaints(diagram);
+            }
             support.apply(panel, UiVariant.NORMAL);
         }
+    }
+
+    @Test
+    @DisplayName("CPU and memory hardware diagrams paint without a display")
+    void hardwareDiagramsPaintWithoutDisplay() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        List<HardwarePanel> diagrams = SwingTestSupport.find(panel,
+                HardwarePanel.class);
+
+        assertEquals(2, diagrams.size());
+        for (HardwarePanel diagram : diagrams) {
+            assertPaints(diagram);
+        }
+    }
+
+    private static void assertPaints(HardwarePanel diagram) {
+        diagram.setSize(420, 290);
+        BufferedImage image = new BufferedImage(420, 290,
+                BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            diagram.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        int background = diagram.getBackground().getRGB();
+        int differentPixels = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (image.getRGB(x, y) != background) {
+                    differentPixels++;
+                }
+            }
+        }
+        assertTrue(differentPixels > 100,
+                "the hardware illustration must contain visible drawing");
     }
 
     private static List<JLabel> labels(Container root) {

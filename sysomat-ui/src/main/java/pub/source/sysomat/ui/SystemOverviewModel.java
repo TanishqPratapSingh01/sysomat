@@ -11,7 +11,10 @@
 package pub.source.sysomat.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import pub.source.sysomat.kernel.FramePool;
 import pub.source.sysomat.kernel.Kernel;
@@ -20,6 +23,7 @@ import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessContext;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.cpu.RegisterId;
 import pub.source.sysomat.machine.cpu.Registers;
 import pub.source.sysomat.machine.mmu.Tlb;
 import pub.source.sysomat.lang.Loader;
@@ -97,6 +101,11 @@ public final class SystemOverviewModel {
         for (Process process : kernel.getTable().getAll()) {
             processes.add(new ProcessSnapshot(process));
         }
+        Map<RegisterId, Integer> registerValues =
+                new EnumMap<>(RegisterId.class);
+        for (RegisterId id : RegisterId.values()) {
+            registerValues.put(id, registers.get(id));
+        }
         return new Snapshot(
                 loader.getCpu().getState(),
                 loader.getCpu().getLogicalTime(),
@@ -120,7 +129,7 @@ public final class SystemOverviewModel {
                 loader.getTimer().getReload(),
                 loader.getConsole().getOutput().size(),
                 loader.getSwap().getStatus(),
-                processes);
+                processes, registerValues);
     }
 
     private static String typeName(Object value) {
@@ -240,6 +249,7 @@ public final class SystemOverviewModel {
         private final int consoleOutputCount;
         private final int swapStatus;
         private final List<ProcessSnapshot> processes;
+        private final Map<RegisterId, Integer> registers;
 
         private Snapshot(CpuState cpuState, long logicalTime, int cpl,
                 int eip, int cr3, boolean pagingEnabled, int runningPid,
@@ -249,7 +259,8 @@ public final class SystemOverviewModel {
                 String pageFaultHandlerName, long pageFaultCount,
                 boolean timerEnabled, int timerReload,
                 int consoleOutputCount, int swapStatus,
-                List<ProcessSnapshot> processes) {
+                List<ProcessSnapshot> processes,
+                Map<RegisterId, Integer> registers) {
             this.cpuState = cpuState;
             this.logicalTime = logicalTime;
             this.cpl = cpl;
@@ -273,6 +284,8 @@ public final class SystemOverviewModel {
             this.consoleOutputCount = consoleOutputCount;
             this.swapStatus = swapStatus;
             this.processes = List.copyOf(processes);
+            this.registers = Collections.unmodifiableMap(
+                    new EnumMap<>(registers));
         }
 
         /**
@@ -480,6 +493,20 @@ public final class SystemOverviewModel {
          */
         public List<ProcessSnapshot> getProcesses() {
             return processes;
+        }
+
+        /**
+         * Returns the captured value of one EDU32 register.
+         *
+         * @param id the register identifier, not {@code null}
+         * @return the register value from this snapshot
+         * @throws IllegalArgumentException if the identifier is unknown
+         */
+        public int getRegister(RegisterId id) {
+            if (id == null || !registers.containsKey(id)) {
+                throw new IllegalArgumentException("unknown register: " + id);
+            }
+            return registers.get(id);
         }
     }
 }

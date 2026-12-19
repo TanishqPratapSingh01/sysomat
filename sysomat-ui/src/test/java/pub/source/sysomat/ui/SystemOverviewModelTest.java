@@ -25,6 +25,7 @@ import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.cpu.RegisterId;
 
 /** Headless tests for the immutable system-overview snapshots. */
 class SystemOverviewModelTest {
@@ -47,6 +48,10 @@ class SystemOverviewModelTest {
                         snapshot.getSchedulerName()),
                 () -> assertEquals("", snapshot.getPageFaultHandlerName()),
                 () -> assertEquals(0, snapshot.getFramePoolCapacity()));
+        for (RegisterId id : RegisterId.values()) {
+            assertEquals(loader.getRegisters().get(id), snapshot.getRegister(id),
+                    id.name());
+        }
     }
 
     @Test

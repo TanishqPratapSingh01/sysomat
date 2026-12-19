@@ -1,0 +1,101 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.util.Locale;
+
+import pub.source.sysomat.machine.cpu.RegisterId;
+
+/** Draws the EDU32 CPU as a chip with its register file inside. */
+final class CpuHardwarePanel extends HardwarePanel {
+
+    private static final long serialVersionUID = 1L;
+    private static final RegisterId[] REGISTERS = RegisterId.values();
+
+    @Override
+    protected void paintHardware(Graphics2D g) {
+        int width = getWidth();
+        int height = getHeight();
+        if (width < 240 || height < 200) {
+            return;
+        }
+        int pin = 7;
+        int x = 28;
+        int y = 34;
+        int chipWidth = width - 56;
+        int chipHeight = height - 68;
+        if (chipWidth < 180 || chipHeight < 150) {
+            return;
+        }
+        drawPins(g, x, y, chipWidth, chipHeight, pin);
+        drawChip(g, x, y, chipWidth, chipHeight);
+
+        Font titleFont = font(Font.BOLD, 14);
+        Font smallFont = font(Font.PLAIN, 10);
+        Font registerFont = font(Font.PLAIN, 11);
+        drawText(g, messages().get("overview.hardware.cpu.title"),
+                x + 14, y + 23, titleFont, foreground());
+        drawRightAligned(g, cpuState(snapshot().getCpuState()),
+                x + chipWidth - 14, y + 23, smallFont, accent());
+        drawText(g, messages().get("overview.cpu.time",
+                        snapshot().getLogicalTime()),
+                x + 14, y + 42, smallFont, muted());
+
+        int gridY = y + 54;
+        int gridBottom = y + chipHeight - 12;
+        int rows = (REGISTERS.length + 1) / 2;
+        int rowHeight = (gridBottom - gridY) / rows;
+        int cellWidth = (chipWidth - 28) / 2;
+        if (rowHeight < 16) {
+            return;
+        }
+        for (int index = 0; index < REGISTERS.length; index++) {
+            RegisterId id = REGISTERS[index];
+            int column = index % 2;
+            int row = index / 2;
+            int cellX = x + 14 + column * cellWidth;
+            int cellY = gridY + row * rowHeight;
+            if (id == RegisterId.EIP) {
+                g.setColor(translucent(35));
+                g.fillRoundRect(cellX + 2, cellY + 2,
+                        cellWidth - 4, rowHeight - 4, 5, 5);
+            }
+            int baseline = cellY + rowHeight / 2 + 4;
+            Color nameColor = id == RegisterId.EIP ? accent() : muted();
+            drawText(g, id.name().toLowerCase(Locale.ROOT),
+                    cellX + 6, baseline, registerFont, nameColor);
+            String value = id == RegisterId.CPL
+                    ? Integer.toString(snapshot().getRegister(id))
+                    : hex(snapshot().getRegister(id));
+            drawRightAligned(g, value, cellX + cellWidth - 6, baseline,
+                    registerFont, foreground());
+        }
+    }
+
+    /** Draws the contact pins around the CPU package. */
+    private void drawPins(Graphics2D g, int x, int y, int width, int height,
+            int pin) {
+        g.setColor(muted());
+        for (int index = 0; index < 8; index++) {
+            int pinY = y + 18 + index * (height - 36) / 7;
+            g.fillRect(x - pin, pinY, pin, 4);
+            g.fillRect(x + width, pinY, pin, 4);
+        }
+        for (int index = 0; index < 12; index++) {
+            int pinX = x + 18 + index * (width - 36) / 11;
+            g.fillRect(pinX, y - pin, 4, pin);
+            g.fillRect(pinX, y + height, 4, pin);
+        }
+    }
+}

@@ -1,0 +1,208 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.util.Locale;
+
+import javax.swing.JComponent;
+
+import pub.source.sysomat.machine.cpu.CpuState;
+
+/**
+ * Base class for the small hardware illustrations of the system overview.
+ * All machine values come from an immutable snapshot; painting never reads
+ * the live machine. Colours and fonts are derived from the current Swing
+ * component so the normal, retro and CRT variants remain usable.
+ */
+abstract class HardwarePanel extends JComponent {
+
+    private static final long serialVersionUID = 1L;
+
+    private Messages messages;
+    private SystemOverviewModel.Snapshot snapshot;
+
+    /** Creates a hardware illustration with a useful initial size. */
+    HardwarePanel() {
+        setOpaque(true);
+        setPreferredSize(new Dimension(420, 290));
+        setMinimumSize(new Dimension(240, 240));
+        setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+    }
+
+    /**
+     * Sets the messages used for subsequently painted labels.
+     *
+     * @param messages the current message bundle, not {@code null}
+     */
+    final void setMessages(Messages messages) {
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
+        this.messages = messages;
+        repaint();
+    }
+
+    /**
+     * Sets the immutable values used for subsequently painted labels.
+     *
+     * @param snapshot the snapshot to paint, not {@code null}
+     */
+    final void setSnapshot(SystemOverviewModel.Snapshot snapshot) {
+        if (snapshot == null) {
+            throw new IllegalArgumentException("snapshot must not be null");
+        }
+        this.snapshot = snapshot;
+        repaint();
+    }
+
+    /** @return the current messages, or {@code null} before the first set */
+    final Messages messages() {
+        return messages;
+    }
+
+    /** @return the current snapshot, or {@code null} before the first set */
+    final SystemOverviewModel.Snapshot snapshot() {
+        return snapshot;
+    }
+
+    @Override
+    protected final void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        if (messages == null || snapshot == null) {
+            return;
+        }
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            paintHardware(g);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    /**
+     * Paints one hardware illustration using the captured snapshot.
+     *
+     * @param g prepared graphics context
+     */
+    protected abstract void paintHardware(Graphics2D g);
+
+    /** @return a font derived from the current variant's component font */
+    final Font font(int style, float size) {
+        Font current = getFont();
+        if (current == null) {
+            current = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+        }
+        return current.deriveFont(style, size);
+    }
+
+    /** @return the normal text colour of the current variant */
+    final Color foreground() {
+        Color color = getForeground();
+        return color == null ? Color.BLACK : color;
+    }
+
+    /** @return a subdued text colour suitable for secondary values */
+    final Color muted() {
+        return dark() ? new Color(165, 180, 190) : new Color(75, 88, 98);
+    }
+
+    /** @return the fill colour of a CPU or memory chip */
+    final Color chipFill() {
+        return dark() ? new Color(40, 55, 68) : new Color(222, 231, 238);
+    }
+
+    /** @return the fill colour of a memory board */
+    final Color boardFill() {
+        return dark() ? new Color(20, 50, 48) : new Color(205, 226, 214);
+    }
+
+    /** @return the accent colour used for outlines and highlights */
+    final Color accent() {
+        return foreground();
+    }
+
+    /** @return whether the current background is dark */
+    final boolean dark() {
+        Color color = getBackground();
+        if (color == null) {
+            return false;
+        }
+        return (color.getRed() * 299 + color.getGreen() * 587
+                + color.getBlue() * 114) / 1000 < 128;
+    }
+
+    /** @return a colour with the given alpha, based on the foreground */
+    final Color translucent(int alpha) {
+        Color color = foreground();
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+    }
+
+    /** Draws a rounded hardware board with a subtle shadow. */
+    final void drawBoard(Graphics2D g, int x, int y, int width, int height) {
+        g.setColor(translucent(35));
+        g.fillRoundRect(x + 4, y + 5, width, height, 14, 14);
+        g.setColor(boardFill());
+        g.fillRoundRect(x, y, width, height, 14, 14);
+        g.setColor(accent());
+        g.setStroke(new java.awt.BasicStroke(1.4f));
+        g.drawRoundRect(x, y, width, height, 14, 14);
+    }
+
+    /** Draws a rounded chip with a subtle shadow. */
+    final void drawChip(Graphics2D g, int x, int y, int width, int height) {
+        g.setColor(translucent(30));
+        g.fillRoundRect(x + 2, y + 3, width, height, 7, 7);
+        g.setColor(chipFill());
+        g.fillRoundRect(x, y, width, height, 7, 7);
+        g.setColor(accent());
+        g.setStroke(new java.awt.BasicStroke(1.0f));
+        g.drawRoundRect(x, y, width, height, 7, 7);
+    }
+
+    /** Draws left-aligned text. */
+    final void drawText(Graphics2D g, String text, int x, int baseline,
+            Font font, Color color) {
+        g.setFont(font);
+        g.setColor(color);
+        g.drawString(text, x, baseline);
+    }
+
+    /** Draws right-aligned text. */
+    final void drawRightAligned(Graphics2D g, String text, int right,
+            int baseline, Font font, Color color) {
+        g.setFont(font);
+        g.setColor(color);
+        int width = g.getFontMetrics().stringWidth(text);
+        g.drawString(text, right - width, baseline);
+    }
+
+    /** Formats a 32-bit value as an eight-digit hexadecimal word. */
+    final String hex(int value) {
+        return String.format(Locale.ROOT, "0x%08X", value);
+    }
+
+    /** Formats a CPU state through the current message bundle. */
+    final String cpuState(CpuState state) {
+        return messages.get("overview.state."
+                + state.name().toLowerCase(Locale.ROOT));
+    }
+
+}

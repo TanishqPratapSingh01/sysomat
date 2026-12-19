@@ -23,20 +23,21 @@ import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.border.TitledBorder;
 
 import pub.source.sysomat.kernel.ProcessState;
-import pub.source.sysomat.machine.cpu.CpuState;
 
 /**
  * Read-only start page of GUI phase 1. The panel displays consistent
  * snapshots from {@link SystemOverviewModel}; it never changes the machine.
- * Its buttons only ask the containing {@link MachineViews} to select an
- * existing detail tab, leaving the central execution controls untouched.
+ * CPU and memory are drawn as hardware illustrations, with the register file
+ * inside the CPU package and RAM/TLB boards for the memory subsystem. Its
+ * buttons only ask the containing {@link MachineViews} to select an existing
+ * detail tab, leaving the central execution controls untouched.
  */
 public final class SystemOverviewPanel extends JPanel {
 
@@ -70,8 +71,12 @@ public final class SystemOverviewPanel extends JPanel {
     private final JLabel hint = new JLabel();
     /** Card showing CPU state and registers. */
     private Card cpuCard;
+    /** Chip drawing inside the CPU card. */
+    private CpuHardwarePanel cpuDiagram;
     /** Card showing RAM, TLB, frame pool and swap geometry. */
     private Card memoryCard;
+    /** Board drawing inside the memory card. */
+    private MemoryHardwarePanel memoryDiagram;
     /** Card showing the process table. */
     private Card processesCard;
     /** Card showing kernel, scheduler and page-fault components. */
@@ -117,8 +122,7 @@ public final class SystemOverviewPanel extends JPanel {
         heading.setText(messages().get("overview.heading"));
         hint.setText(messages().get("overview.readOnlyHint"));
         for (Card card : cards) {
-            ((TitledBorder) card.panel.getBorder()).setTitle(
-                    messages().get(card.titleKey));
+            card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
         }
         render();
@@ -139,10 +143,12 @@ public final class SystemOverviewPanel extends JPanel {
         header.add(hint);
         add(header, BorderLayout.NORTH);
 
+        cpuDiagram = new CpuHardwarePanel();
         cpuCard = new Card("overview.card.cpu",
-                "overview.detail.cpu", Detail.CPU, 6);
+                "overview.detail.cpu", Detail.CPU, cpuDiagram);
+        memoryDiagram = new MemoryHardwarePanel();
         memoryCard = new Card("overview.card.memory",
-                "overview.detail.memory", Detail.MEMORY, 5);
+                "overview.detail.memory", Detail.MEMORY, memoryDiagram);
         processesCard = new Card("overview.card.processes",
                 "overview.detail.processes", Detail.PROCESSES, 8);
         operatingSystemCard = new Card("overview.card.os",
@@ -185,33 +191,13 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void renderCpu(SystemOverviewModel.Snapshot snapshot) {
-        cpuCard.text.setText(String.join("\n",
-                messages().get("overview.cpu.state",
-                        cpuState(snapshot.getCpuState())),
-                messages().get("overview.cpu.time",
-                        snapshot.getLogicalTime()),
-                messages().get("overview.cpu.cpl", snapshot.getCpl()),
-                messages().get("overview.cpu.eip", hex(snapshot.getEip())),
-                messages().get("overview.cpu.cr3", hex(snapshot.getCr3())),
-                messages().get("overview.cpu.paging",
-                        enabled(snapshot.isPagingEnabled()))));
+        cpuDiagram.setMessages(messages());
+        cpuDiagram.setSnapshot(snapshot);
     }
 
     private void renderMemory(SystemOverviewModel.Snapshot snapshot) {
-        String pool = snapshot.getFramePoolCapacity() == 0
-                ? messages().get("overview.memory.pool.unavailable")
-                : messages().get("overview.memory.pool",
-                        snapshot.getFramePoolFree(),
-                        snapshot.getFramePoolCapacity());
-        memoryCard.text.setText(String.join("\n",
-                messages().get("overview.memory.ram", snapshot.getRamSize(),
-                        snapshot.getRamSize() / (1024 * 1024)),
-                messages().get("overview.memory.tlb",
-                        snapshot.getTlbCapacity(), snapshot.getTlbHits(),
-                        snapshot.getTlbMisses()),
-                pool,
-                messages().get("overview.memory.swap",
-                        snapshot.getSwapSlots())));
+        memoryDiagram.setMessages(messages());
+        memoryDiagram.setSnapshot(snapshot);
     }
 
     private void renderProcesses(SystemOverviewModel.Snapshot snapshot) {
@@ -268,11 +254,6 @@ public final class SystemOverviewPanel extends JPanel {
                         snapshot.getSwapStatus())));
     }
 
-    private String cpuState(CpuState state) {
-        return messages().get("overview.state."
-                + state.name().toLowerCase(Locale.ROOT));
-    }
-
     private String processState(ProcessState state) {
         return messages().get("memory.process.state."
                 + state.name().toLowerCase(Locale.ROOT));
@@ -311,6 +292,9 @@ public final class SystemOverviewPanel extends JPanel {
     private final class Card {
 
         private final JPanel panel;
+        /** Card heading, styled together with the rest of the variant. */
+        private final JLabel title;
+        /** Text content, or {@code null} for a graphics card. */
         private final JTextArea text;
         private final JButton button;
         private final String titleKey;
@@ -318,18 +302,35 @@ public final class SystemOverviewPanel extends JPanel {
 
         private Card(String titleKey, String buttonKey, Detail detail,
                 int rows) {
+            this(titleKey, buttonKey, detail, null, rows);
+        }
+
+        private Card(String titleKey, String buttonKey, Detail detail,
+                JComponent content) {
+            this(titleKey, buttonKey, detail, content, 0);
+        }
+
+        private Card(String titleKey, String buttonKey, Detail detail,
+                JComponent content, int rows) {
             this.titleKey = titleKey;
             this.buttonKey = buttonKey;
             panel = new JPanel(new BorderLayout(4, 4));
-            panel.setBorder(BorderFactory.createTitledBorder(""));
-            text = new JTextArea(rows, 36);
-            text.setEditable(false);
-            text.setFocusable(false);
-            text.setLineWrap(false);
-            text.setFont(MONO);
-            JScrollPane scroll = new JScrollPane(text);
-            scroll.setBorder(BorderFactory.createEmptyBorder());
-            panel.add(scroll, BorderLayout.CENTER);
+            panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+            title = new JLabel();
+            panel.add(title, BorderLayout.NORTH);
+            if (content == null) {
+                text = new JTextArea(rows, 36);
+                text.setEditable(false);
+                text.setFocusable(false);
+                text.setLineWrap(false);
+                text.setFont(MONO);
+                JScrollPane scroll = new JScrollPane(text);
+                scroll.setBorder(BorderFactory.createEmptyBorder());
+                panel.add(scroll, BorderLayout.CENTER);
+            } else {
+                text = null;
+                panel.add(content, BorderLayout.CENTER);
+            }
             button = new JButton();
             button.addActionListener(event -> detailHandler.accept(detail));
             panel.add(button, BorderLayout.SOUTH);
