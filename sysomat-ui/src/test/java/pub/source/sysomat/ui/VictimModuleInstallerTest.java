@@ -261,6 +261,37 @@ class VictimModuleInstallerTest {
         VictimModuleInstaller.reset(loader);
     }
 
+    // --- no-pool machines (GUI-6a bug fix) ---
+
+    @Test
+    void installOnAMachineWithoutFramePoolFailsWithAFriendlyError()
+            throws ProgramBuildException {
+        // A fresh GUI session creates its machine without a frame pool;
+        // the default Loader has no page-fault handler (regression:
+        // install used to throw a NullPointerException).
+        pub.source.sysomat.lang.Loader loader =
+                new pub.source.sysomat.lang.Loader(RAM, 1024,
+                        pub.source.sysomat.kernel.BootInfo
+                                .DEFAULT_MAX_PROCESSES);
+        assertNull(loader.getPageFaultHandler(),
+                "the no-pool loader has no page-fault handler");
+        pub.source.sysomat.lang.Program module =
+                VictimModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.SYSC,
+                        victimModule(FIFO_BODY));
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> VictimModuleInstaller.install(loader, module),
+                "installing without a frame pool fails early");
+        assertTrue(failure.getMessage().contains("frame pool"),
+                "the error names the missing frame pool");
+        // The machine stays untouched: no module was mapped.
+        assertNull(loader.getPageFaultHandler(),
+                "the machine keeps its handler-free state");
+        // Reset stays safe on a pool-less machine.
+        VictimModuleInstaller.reset(loader);
+    }
+
     // --- build guards ---
 
     @Test

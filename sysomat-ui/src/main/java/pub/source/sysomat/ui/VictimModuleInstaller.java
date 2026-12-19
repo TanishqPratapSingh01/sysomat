@@ -100,14 +100,23 @@ final class VictimModuleInstaller {
      * @param module the assembled module from {@link #buildModule},
      *        not {@code null}
      * @throws IllegalArgumentException if an argument is {@code null}
+     * @throws IllegalStateException if the machine was built without a
+     *         frame pool (GUI-6a fix: the default machine of a fresh
+     *         session has no page-fault handler; configure a frame pool
+     *         in the memory lab before installing)
      */
     static void install(Loader loader, Program module) {
         if (loader == null || module == null) {
             throw new IllegalArgumentException("loader and module must not be null");
         }
+        PageFaultHandler handler = loader.getPageFaultHandler();
+        if (handler == null) {
+            throw new IllegalStateException("the machine has no frame pool, "
+                    + "so it cannot replace pages: configure a frame pool "
+                    + "for the machine first");
+        }
         int address = module.getSymbols().get(VICTIM_FUNCTION);
         loader.loadKernelModule(module);
-        PageFaultHandler handler = loader.getPageFaultHandler();
         GuestVictimSelector selector;
         if (handler.getVictimSelector() instanceof GuestVictimSelector existing) {
             selector = existing;
