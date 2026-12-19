@@ -66,6 +66,18 @@ public class GuestScheduler implements Scheduler {
     }
 
     /**
+     * Returns the Java scheduler that decides while no guest function
+     * is installed or whenever the guest answer is rejected. The UI
+     * uses this to restore the plain Java strategy when the user
+     * removes an installed guest scheduler module (GUI-5).
+     *
+     * @return the fallback scheduler, never {@code null}
+     */
+    public Scheduler getFallback() {
+        return fallback;
+    }
+
+    /**
      * {@inheritDoc}
      *
      * <p>When a guest function is installed, its answer is validated;

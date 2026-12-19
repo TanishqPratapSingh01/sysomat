@@ -341,6 +341,7 @@ public final class MachineViews extends JPanel {
         tabs.addTab(null, pageFaultPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
+        editorPanel.setModuleActionsVisible(false);
         projectTreePanel = new ProjectTreePanel(model, projectModel);
         projectTreePanel.setSelectionHandler(this::selectDocument);
         JSplitPane editorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
@@ -461,6 +462,9 @@ public final class MachineViews extends JPanel {
     private void selectDocument(ProjectModel.Document document) {
         projectModel.select(document);
         editorPanel.setModel(document.getModel(), document.isEditable());
+        // GUI-5: only scheduler documents get the module buttons.
+        editorPanel.setModuleActionsVisible(
+                document.getKind() == ProjectModel.Kind.SCHEDULER);
     }
 
     /** Returns the source model of the currently selected document. */

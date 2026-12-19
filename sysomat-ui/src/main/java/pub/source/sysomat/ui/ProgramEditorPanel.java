@@ -63,6 +63,10 @@ public final class ProgramEditorPanel extends JPanel {
     private final JButton openButton = new JButton();
     /** Button for checking source correctness without loading a machine. */
     private final JButton checkButton = new JButton();
+    /** Button installing the selected scheduler module (GUI-5). */
+    private final JButton installButton = new JButton();
+    /** Button removing the installed scheduler module (GUI-5). */
+    private final JButton resetButton = new JButton();
     /** Source-language selector; its items are retexted on locale changes. */
     private final JComboBox<String> languageBox = new JComboBox<>();
     /** Label describing the source-language selector. */
@@ -79,6 +83,12 @@ public final class ProgramEditorPanel extends JPanel {
     private String errorDetail;
     /** Callback for the explicit check action. */
     private Runnable checkHandler = () -> { };
+    /** Callback installing the scheduler module of this document. */
+    private Runnable installHandler = () -> { };
+    /** Callback removing the installed scheduler module. */
+    private Runnable resetHandler = () -> { };
+    /** Whether the scheduler-module buttons are shown (GUI-5). */
+    private boolean moduleActionsVisible;
     /** Guards document/combo events while the panel applies a new state. */
     private boolean adjusting;
     /** Coalesces highlight requests emitted during document notifications. */
@@ -113,6 +123,54 @@ public final class ProgramEditorPanel extends JPanel {
             throw new IllegalArgumentException("handler must not be null");
         }
         checkHandler = handler;
+    }
+
+    /**
+     * Sets the callbacks of the GUI-5 scheduler-module buttons. The
+     * install action compiles the document and loads the module into
+     * the running machine; the reset action restores the Java
+     * standard scheduler.
+     *
+     * @param installHandler install action, not {@code null}
+     * @param resetHandler   reset action, not {@code null}
+     */
+    void setModuleHandlers(Runnable installHandler, Runnable resetHandler) {
+        if (installHandler == null || resetHandler == null) {
+            throw new IllegalArgumentException("handlers must not be null");
+        }
+        this.installHandler = installHandler;
+        this.resetHandler = resetHandler;
+    }
+
+    /**
+     * Shows or hides the scheduler-module buttons. The main window
+     * calls this with the kind of the selected project document; only
+     * scheduler documents get the buttons (GUI-5).
+     *
+     * @param visible whether the buttons are shown
+     */
+    void setModuleActionsVisible(boolean visible) {
+        moduleActionsVisible = visible;
+        installButton.setVisible(visible);
+        resetButton.setVisible(visible);
+        updateModuleButtons();
+    }
+
+    /**
+     * Enables the install button only for an editable SysC scheduler
+     * document; the reset button follows the visibility alone because
+     * it acts on the machine, not on the document text.
+     */
+    private void updateModuleButtons() {
+        installButton.setEnabled(moduleActionsVisible && !readOnly
+                && editorModel.getLanguage()
+                        == ProgramEditorModel.Language.SYSC);
+        resetButton.setEnabled(moduleActionsVisible);
+        installButton.setToolTipText(messages().get(
+                installButton.isEnabled()
+                        ? "editor.module.install.tip"
+                        : "editor.module.install.disabled"));
+        resetButton.setToolTipText(messages().get("editor.module.reset.tip"));
     }
 
     /**
@@ -158,6 +216,8 @@ public final class ProgramEditorPanel extends JPanel {
         newButton.setText(messages().get("editor.new"));
         openButton.setText(messages().get("editor.open"));
         checkButton.setText(messages().get("editor.check"));
+        installButton.setText(messages().get("editor.module.install"));
+        resetButton.setText(messages().get("editor.module.reset"));
         languageLabel.setText(messages().get("editor.language"));
         newButton.setEnabled(!readOnly);
         openButton.setEnabled(!readOnly);
@@ -177,6 +237,7 @@ public final class ProgramEditorPanel extends JPanel {
         } finally {
             adjusting = false;
         }
+        updateModuleButtons();
         if (errorDetail != null) {
             messageLabel.setText(messages().get("editor.error", errorLine,
                     errorColumn, errorDetail));
@@ -201,6 +262,12 @@ public final class ProgramEditorPanel extends JPanel {
     void showBuildSuccess() {
         clearBuildError();
         statusLabel.setText(messages().get("editor.check.success"));
+    }
+
+    /** Shows the GUI-5 status line after a successful module install. */
+    void showModuleInstalled() {
+        clearBuildError();
+        statusLabel.setText(messages().get("editor.module.installed"));
     }
 
     /** Shows a positioned build error directly in the editor. */
@@ -270,6 +337,7 @@ public final class ProgramEditorPanel extends JPanel {
         } finally {
             adjusting = false;
         }
+        updateModuleButtons();
         highlight();
         updateStatus();
     }
@@ -279,6 +347,8 @@ public final class ProgramEditorPanel extends JPanel {
         actions.add(newButton);
         actions.add(openButton);
         actions.add(checkButton);
+        actions.add(installButton);
+        actions.add(resetButton);
         actions.add(languageLabel);
         actions.add(languageBox);
         languageLabel.setLabelFor(languageBox);
@@ -300,6 +370,8 @@ public final class ProgramEditorPanel extends JPanel {
         newButton.addActionListener(event -> newProgram());
         openButton.addActionListener(event -> openProgram());
         checkButton.addActionListener(event -> checkHandler.run());
+        installButton.addActionListener(event -> installHandler.run());
+        resetButton.addActionListener(event -> resetHandler.run());
         languageBox.addActionListener(event -> languageChanged());
         editor.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -349,6 +421,7 @@ public final class ProgramEditorPanel extends JPanel {
         }
         resetError();
         editorModel.setLanguage(language);
+        updateModuleButtons();
         highlight();
         updateStatus();
     }

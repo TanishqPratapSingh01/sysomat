@@ -583,6 +583,29 @@ public final class MachineController implements AutoCloseable {
         });
     }
 
+    /**
+     * Applies an external machine edit synchronously under the write
+     * lock and records it in the deterministic run protocol, like
+     * {@link #mutate(String, Consumer)} but blocking until the edit is
+     * done. Failures propagate to the caller as runtime exceptions so
+     * the UI can present them inline; GUI-5 uses this for installing
+     * and resetting the scheduler kernel module.
+     *
+     * @param description the external protocol description
+     * @param action      the mutation, receiving the current machine
+     */
+    public void mutateSync(String description, Consumer<Loader> action) {
+        if (description == null || action == null) {
+            throw new IllegalArgumentException(
+                    "description and action must not be null");
+        }
+        callLocked(() -> {
+            action.accept(loader);
+            log.recordExternal(description);
+            drainLocked();
+        });
+    }
+
     private void executeLocked(Runnable action) {
         checkOpen();
         executor.execute(() -> {
@@ -613,6 +636,11 @@ public final class MachineController implements AutoCloseable {
             throw new IllegalStateException("interrupted while waiting "
                     + "for the machine executor", e);
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                // Keep positioned failures such as ProgramBuildException
+                // intact so the UI can show line and column (GUI-5).
+                throw runtime;
+            }
             throw new IllegalStateException("machine action failed",
                     e.getCause());
         }

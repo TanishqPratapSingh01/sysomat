@@ -39,6 +39,8 @@ import javax.swing.WindowConstants;
 import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
+import pub.source.sysomat.lang.Program;
+
 /**
  * The main window (tasks T7.1 to T9.4 and GUI-3): menu bar, execution
  * controls, machine views including the memory laboratory and live
@@ -278,6 +280,8 @@ public class MainWindow extends JFrame {
                     setStatus(model.getMessages().get("status.built"));
                 });
         machineViews.getEditorPanel().setCheckHandler(this::checkEditorProgram);
+        machineViews.getEditorPanel().setModuleHandlers(
+                this::installSchedulerModule, this::resetSchedulerModule);
         controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
@@ -346,6 +350,47 @@ public class MainWindow extends JFrame {
         setStatus(model.getMessages().get("build.failed", error.getLine(),
                 error.getColumn()));
         machineViews.getEditorPanel().showBuildError(error);
+    }
+
+    /**
+     * GUI-5: compiles the selected scheduler document and installs the
+     * module into the running machine. The build runs without the
+     * machine write lock; only the validated module is mapped under the
+     * lock, so a source error never changes the machine.
+     */
+    private void installSchedulerModule() {
+        ProgramEditorModel editor = machineViews.getEditorModel();
+        try {
+            Program module = SchedulerModuleInstaller.buildModule(
+                    editor.getLanguage(), editor.getSource());
+            controller.mutateSync("install scheduler module",
+                    loader -> SchedulerModuleInstaller.install(loader, module));
+            machineViews.getEditorPanel().showModuleInstalled();
+            setStatus(model.getMessages().get("status.scheduler.installed"));
+        } catch (ProgramBuildException e) {
+            showBuildError(e);
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
+    /** GUI-5: restores the Java standard scheduler of the machine. */
+    private void resetSchedulerModule() {
+        try {
+            controller.mutateSync("reset scheduler module",
+                    SchedulerModuleInstaller::reset);
+            machineViews.getEditorPanel().clearBuildError();
+            setStatus(model.getMessages().get("status.scheduler.reset"));
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
+    private void installFailed(RuntimeException failure) {
+        setStatus(model.getMessages().get("build.failed.generic"));
+        String detail = failure.getMessage() == null
+                ? failure.toString() : failure.getMessage();
+        machineViews.getEditorPanel().showBuildError(1, 1, detail);
     }
 
     /** Re-reads every visible string from the current messages. */

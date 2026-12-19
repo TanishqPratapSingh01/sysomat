@@ -12,6 +12,7 @@ package pub.source.sysomat.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.scheduler.Scheduler;
@@ -91,6 +92,16 @@ class GuestSchedulerTest {
         assertEquals(2, scheduler.pick(1, new int[] {1, 2, 3}));
         assertEquals(0, fallback.picks, "the guest decided");
         assertTrue(gateway.reported.isEmpty());
+    }
+
+    @Test
+    void theFallbackIsExposedForRemoval() {
+        FakeGateway gateway = new FakeGateway();
+        FakeScheduler fallback = new FakeScheduler();
+        GuestScheduler scheduler = new GuestScheduler(gateway, fallback, FUNC);
+
+        assertSame(fallback, scheduler.getFallback(),
+                "the UI restores the fallback when removing the module");
     }
 
     @Test

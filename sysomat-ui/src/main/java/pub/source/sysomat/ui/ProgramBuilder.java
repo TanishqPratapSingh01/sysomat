@@ -150,8 +150,12 @@ final class ProgramBuilder {
         }
     }
 
-    /** Maps a generated assembler line back to its SysC source line. */
-    private static int sourceLine(String assembly, int generatedLine) {
+    /**
+     * Maps a generated assembler line back to its SysC source line.
+     * Package-private so the GUI-5 kernel-module builder reports the
+     * same positioned errors as the program build.
+     */
+    static int sourceLine(String assembly, int generatedLine) {
         if (generatedLine < 1) {
             return 1;
         }

@@ -223,6 +223,15 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 - Review-Nachbesserung: Komponente-/Sprachauswahl folgen jetzt der Baumauswahl; „Neues Dokument…“ erzeugt das Dokument der gewählten Komponente statt immer eines Programms. Read-only-Systemknoten schlagen SysC vor, weil nur die SysC-Templates Komponenten-Skeletons enthalten.
 - Abgrenzung: Das Installieren von Scheduler-, Seitenersatz- und Trap-Modulen in das simulierte OS ist eine spätere Phase. Die System-dokumente zeigen keine Java-Quelltexte. Ein Disassembler zur Rückübersetzung von Assembler nach SysC ist nicht Bestandteil von GUI-4.
 
+### GUI-5: Scheduler-Modul installieren
+
+- [ ] Status: in Umsetzung.
+- Bestätigung des Auftraggebers: Installation über einen expliziten Button im Editor; das Modul wird in die **laufende** Maschine geladen (kein Reset), damit der Wechsel beobachtbar ist.
+- Abnahme: Ein gültiger SysC-Scheduler wird als Kernelmodul in die laufende Maschine geladen und bestimmt die Scheduling-Entscheidungen; ungültiges Ergebnis, Exception oder Budgetüberschreitung fallen sichtbar (Ereignisanzeige) auf die Java-Standardstrategie zurück; „Zurücksetzen“ deaktiviert das Modul; ohne Modul bleibt das bisherige Verhalten erhalten.
+- Agent-Umsetzung: `SchedulerModuleInstaller` (headless Build/Install/Reset), Modul-Buttons im Editor-Toolbar (nur SysC-Scheduler-Dokumente), `MachineController.mutateSync`, i18n DE/EN; Fallback-Ereignisse laufen über den Kernel-EventLog.
+- Testnotiz: `SchedulerModuleInstallerTest` (Steuerung, Fallback-Nachricht, Reset, Build-Guards); `mvn verify` und Javadoc grün; Swing-Smoke-Test unter Xvfb: Installation -> GuestScheduler, Reset -> RoundRobinScheduler.
+- Abgrenzung: Seitenersatz und Trap-Handler folgen in GUI-6 auf demselben validierten Weg; Assembler-Scheduler-Dokumente werden in GUI-5 nicht installiert.
+
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
 ## Offene Fragen des Agenten
