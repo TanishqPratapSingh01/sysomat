@@ -182,7 +182,7 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 
 ## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2), Phase 3 (GUI-3), GUI-3a und GUI-4 sind abgenommen. Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2), Phase 3 (GUI-3), GUI-3a, GUI-4 und GUI-5 sind abgenommen. Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
 1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
    - [x] Status: abgenommen; GUI-1 ist erledigt.
@@ -225,7 +225,7 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 
 ### GUI-5: Scheduler-Modul installieren
 
-- [ ] Status: in Umsetzung.
+- [x] Status: abgenommen; GUI-5 ist erledigt.
 - Bestätigung des Auftraggebers: Installation über einen expliziten Button im Editor; das Modul wird in die **laufende** Maschine geladen (kein Reset), damit der Wechsel beobachtbar ist.
 - Abnahme: Ein gültiger SysC-Scheduler wird als Kernelmodul in die laufende Maschine geladen und bestimmt die Scheduling-Entscheidungen; ungültiges Ergebnis, Exception oder Budgetüberschreitung fallen sichtbar (Ereignisanzeige) auf die Java-Standardstrategie zurück; „Zurücksetzen“ deaktiviert das Modul; ohne Modul bleibt das bisherige Verhalten erhalten.
 - Agent-Umsetzung: `SchedulerModuleInstaller` (headless Build/Install/Reset), Modul-Buttons im Editor-Toolbar (nur SysC-Scheduler-Dokumente), `MachineController.mutateSync`, i18n DE/EN; Fallback-Ereignisse laufen über den Kernel-EventLog.
