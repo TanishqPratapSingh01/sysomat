@@ -180,6 +180,25 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 8. **Profil I386** — bewusst zuletzt, weil die korrekte 80386-Implementierung der größte ISA-Eingriff ist.
    - Abnahme: Eine zweite `Cpu`-Implementierung simuliert die originale 80386-Befehlskodierung, Segmentierung, GDT, TSS, Gate-Format sowie `esi`/`edi`; `docs/ISA.md` dokumentiert Abweichungen und Golden-Tests decken die neuen Abläufe ab.
 
+## GUI-Umbau (Vorschlag, noch nicht beauftragt)
+
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Vor jeder Phase werden Umfang und Abnahmekriterien mit dem Auftraggeber bestätigt.
+
+1. **Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
+   - Abnahme: Alle Komponenten sind sichtbar und über Detaillinks erreichbar; Schritt, Start, Stop, Pause, Reset und Tempo bleiben zentral und funktionieren; Unit- und Swing-Tests decken Navigation, Sprachen und alle drei Oberflächenvarianten ab.
+2. **Integrierter Programm-Editor für Assembler und SysC** — Neu, Öffnen/Laden und Editieren mit einfachem Syntax-Highlighting; noch keine automatische Ausführung.
+   - Abnahme: Assembler- und SysC-Quelltext können erzeugt, geladen und verändert werden; Highlighting und Editorzustand bleiben bei Sprach- und Variantwechsel erhalten; Editor-Model und Swing-Tests sind grün.
+3. **Automatisches Bauen und Starten** — SysC wird über Assembler zum Programm, Assembler direkt zum Programm; Step/Start baut und lädt kontrolliert in eine frische Maschine.
+   - Abnahme: Geänderte Programme beider Sprachen werden automatisch gebaut und ausgeführt; Compiler-/Assemblerfehler zeigen Zeile/Spalte und lassen die bisherige Maschine unverändert; Controller-Wechsel sind race-frei und getestet.
+4. **Scheduler austauschen** — Erweiterung des Editors um Gast-Kernelmodule mit dem vorhandenen `sched_pick`-Upcall.
+   - Abnahme: Ein gültiger SysC-Scheduler wird geladen und bestimmt die scheduling-Entscheidungen; ungültiges Ergebnis, Exception oder Budgetüberschreitung fallen sichtbar auf die Java-Standardstrategie zurück; ohne Modul bleibt das bisherige Verhalten erhalten.
+5. **Weitere Betriebssystemkomponenten** — separate, nacheinander abzunehmende Schritte für Seitenersatz und Trap-Handler auf demselben validierten Modulweg.
+   - Abnahme: Jede Komponente ist einzeln austauschbar und wieder auf die Java-Standardstrategie zurücksetzbar; Fehler und Fallbacks sind sichtbar und durch Tests belegt.
+6. **Sessions, Handbuch und Gesamtabnahme** — Quellen und OS-Module persistent machen, Reset-Verhalten festlegen und Dokumentation ergänzen.
+   - Abnahme: Gespeicherte Sessions stellen Programme und Module reproduzierbar wieder her; Reset-Verhalten ist dokumentiert; Handbuch und vollständige Build-/Swing-Tests sind grün.
+
+Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
+
 ## Offene Fragen des Agenten
 
 - (Aufgabe, Frage, gewählte konservative Zwischenlösung)
