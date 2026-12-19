@@ -46,7 +46,11 @@ final class CRTContentPanel extends JPanel {
         }
     }
 
-    /** @return whether the CRT overlay is currently enabled */
+    /**
+     * Returns whether the CRT overlay is currently enabled.
+     *
+     * @return whether the CRT overlay is currently enabled
+     */
     boolean isCrtEnabled() {
         return crtEnabled;
     }

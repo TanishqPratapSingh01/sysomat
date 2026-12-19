@@ -83,6 +83,8 @@ public final class Messages {
     }
 
     /**
+     * Returns the normalised locale of these messages.
+     *
      * @return the normalised locale these messages belong to
      */
     public Locale getLocale() {
@@ -90,6 +92,8 @@ public final class Messages {
     }
 
     /**
+     * Checks whether a key exists in this bundle.
+     *
      * @param key the bundle key
      * @return {@code true} if the key exists in this bundle
      */

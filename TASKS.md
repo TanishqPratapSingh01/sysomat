@@ -144,6 +144,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Umschaltung ohne Neustart über das Ansichtsmenü; Normal-UI bleibt unverändert, Retro ändert das Farbschema, CRT ergänzt Pixel-Schrift, Scanlines und Phosphor-Optik; alle Ansichten, mehrsprachigen Texte und Funktionen bleiben in allen drei Modi vollständig bedienbar.
   - Agent-Umsetzung: `UiVariant` NORMAL/RETRO/CRT mit Property-Events und Ansichtsmenü; reversible Retro-/CRT-Farben und Schriften, CRT-Scanlines auch im Handbuch; Sessions Version 2 mit Variante, Version 1 bleibt NORMAL und byte-kompatibel.
   - Verifiziert: `mvn -q verify`, Modell-/Session-/Style-Tests und Xvfb-Smoke-Test mit allen sechs Tabs, Sprachwechsel, Step-Bedienung, CRT-Handbuch und Rückstellung auf NORMAL grün.
+- [x] T9.5 (T9.4) UI-Javadoc für das Swing-Modul vollständig bereinigen, damit der Root-Aufruf ohne Warnungen und Fehler läuft.
+  - Abnahme: `mvn javadoc:javadoc` ohne Warnungen oder Fehler für alle Module; `mvn -q verify` grün.
+  - Agent-Umsetzung: Fehlende Hauptbeschreibungen, Feld- und Konstruktor-JavaDoc in den Swing-Klassen ergänzt; den unaufgelösten `MachineSnapshot`-Link durch den nötigen Import behoben, ohne Verhalten zu ändern.
+  - Verifiziert: `mvn clean javadoc:javadoc` mit 0 Warnungen und 0 Fehlern in allen Modulen sowie `mvn -q verify` grün.
 
 ## Backlog (nicht in dieser Ausbaustufe; bei Erreichen von M9 mit dem Auftraggeber abstimmen)
 
@@ -200,7 +204,6 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - (T9.2, Einstiegsadresse ist die Basis des ersten Segments, nicht automatisch `start`/`_start`?, Zwischenlösung: Handbuch dokumentiert das tatsächliche Loader-Verhalten und platziert Entry-Code zuerst.)
 - (T9.2, Assembler-Syntax für Basisregister und Kernel-`org` ist nicht in ISA.md beschrieben?, Zwischenlösung: Handbuch nennt Basisregister zuerst und Kerneladressen als einzelnes `org`-Literal; ISA.md später ergänzen.)
 - (T9.2, SysC-Lexer akzeptiert Backslash als normales Zeichen, EBNF schließt es aus; Escapes existieren nicht?, Zwischenlösung: Handbuch dokumentiert bewusst keine Escape-Sequenzen und keine Kommentare.)
-- (T9.3, Der Root-Aufruf `mvn javadoc:javadoc` prüft auch `sysomat-ui` und scheitert an dessen bereits vorhandenen Warnungen; soll UI-Javadoc in einem separaten Auftrag bereinigt werden?, Zwischenlösung: Core/Lang-Abnahme mit `mvn -pl sysomat-core,sysomat-lang -am clean javadoc:javadoc` verifiziert; UI unverändert.)
 
 ## Vorschläge
 

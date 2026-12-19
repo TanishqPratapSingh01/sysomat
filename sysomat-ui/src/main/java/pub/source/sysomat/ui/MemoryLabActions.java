@@ -27,6 +27,8 @@ final class MemoryLabActions implements MemoryLabPanel.ActionHandler {
     private final AppModel app;
 
     /**
+     * Creates the actions for the memory laboratory.
+     *
      * @param controller the execution controller, not {@code null}
      * @param app        the application model, not {@code null}
      */

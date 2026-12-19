@@ -38,6 +38,8 @@ public final class MemoryReader {
     private final Loader loader;
 
     /**
+     * Creates a read-only memory accessor for the given machine.
+     *
      * @param loader the machine to read, not {@code null}
      */
     public MemoryReader(Loader loader) {

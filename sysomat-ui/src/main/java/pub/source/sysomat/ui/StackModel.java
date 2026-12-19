@@ -29,6 +29,8 @@ public final class StackModel {
     private int entryCount;
 
     /**
+     * Creates a new stack view model observing the given machine.
+     *
      * @param loader the machine to observe, not {@code null}
      */
     public StackModel(Loader loader) {
@@ -45,12 +47,19 @@ public final class StackModel {
         this.entryCount = Math.max(0, entryCount);
     }
 
-    /** @return the number of dwords shown */
+    /**
+     * Returns the number of dwords shown.
+     *
+     * @return the number of dwords shown
+     */
     public int getEntryCount() {
         return entryCount;
     }
 
     /**
+     * Returns the current stack pointer, aligned down to a dword
+     * boundary. This is the address of row 0.
+     *
      * @return the current stack pointer, aligned down to a dword
      *         boundary; this is the address of row 0
      */

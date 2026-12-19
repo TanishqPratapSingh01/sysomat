@@ -27,6 +27,8 @@ public final class CpuView {
     private final Loader loader;
 
     /**
+     * Creates a new live CPU view observing the given machine.
+     *
      * @param loader the machine to observe, not {@code null}
      */
     public CpuView(Loader loader) {
@@ -41,6 +43,8 @@ public final class CpuView {
     }
 
     /**
+     * Returns the current 32-bit value of the given register.
+     *
      * @param id the register
      * @return its current 32-bit value
      */
@@ -49,6 +53,8 @@ public final class CpuView {
     }
 
     /**
+     * Returns the value of the given register as a hexadecimal string.
+     *
      * @param id the register
      * @return its value as {@code 0x} followed by eight hex digits
      */
@@ -57,6 +63,8 @@ public final class CpuView {
     }
 
     /**
+     * Returns the value of the given register as a decimal string.
+     *
      * @param id the register
      * @return its value in decimal
      */
@@ -64,52 +72,92 @@ public final class CpuView {
         return Integer.toString(getValue(id));
     }
 
-    /** @return the carry flag (CF, bit 0) */
+    /**
+     * Returns whether the carry flag is set.
+     *
+     * @return the carry flag (CF, bit 0)
+     */
     public boolean isCf() {
         return registers().getFlag(Registers.FLAG_CF);
     }
 
-    /** @return the zero flag (ZF, bit 6) */
+    /**
+     * Returns whether the zero flag is set.
+     *
+     * @return the zero flag (ZF, bit 6)
+     */
     public boolean isZf() {
         return registers().getFlag(Registers.FLAG_ZF);
     }
 
-    /** @return the sign flag (SF, bit 7) */
+    /**
+     * Returns whether the sign flag is set.
+     *
+     * @return the sign flag (SF, bit 7)
+     */
     public boolean isSf() {
         return registers().getFlag(Registers.FLAG_SF);
     }
 
-    /** @return the interrupt-enable flag (IF, bit 9) */
+    /**
+     * Returns whether the interrupt-enable flag is set.
+     *
+     * @return the interrupt-enable flag (IF, bit 9)
+     */
     public boolean isIf() {
         return registers().getFlag(Registers.FLAG_IF);
     }
 
-    /** @return the overflow flag (OF, bit 11) */
+    /**
+     * Returns whether the overflow flag is set.
+     *
+     * @return the overflow flag (OF, bit 11)
+     */
     public boolean isOf() {
         return registers().getFlag(Registers.FLAG_OF);
     }
 
-    /** @return whether paging is enabled ({@code cr0.PG}) */
+    /**
+     * Returns whether paging is enabled in control register 0.
+     *
+     * @return whether paging is enabled ({@code cr0.PG})
+     */
     public boolean isPagingEnabled() {
         return (registers().getCr0() & Registers.CR0_PG) != 0;
     }
 
-    /** @return the current privilege level (0 or 3) */
+    /**
+     * Returns the current privilege level of the CPU.
+     *
+     * @return the current privilege level (0 or 3)
+     */
     public int getCpl() {
         return registers().getCpl();
     }
 
-    /** @return the instruction pointer */
+    /**
+     * Returns the current instruction pointer.
+     *
+     * @return the instruction pointer
+     */
     public int getEip() {
         return registers().getEip();
     }
 
-    /** @return the machine state */
+    /**
+     * Returns the current machine state.
+     *
+     * @return the machine state
+     */
     public CpuState getState() {
         return loader.getCpu().getState();
     }
 
-    /** @return the logical time in executed instructions and idle ticks */
+    /**
+     * Returns the logical time of the machine.
+     *
+     * @return the logical time in executed instructions and idle ticks
+     */
     public long getLogicalTime() {
         return loader.getCpu().getLogicalTime();
     }

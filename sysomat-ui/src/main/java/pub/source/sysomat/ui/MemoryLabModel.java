@@ -56,6 +56,9 @@ public final class MemoryLabModel {
     private long refreshCount;
 
     /**
+     * Creates a model bound to the given machine and captures the
+     * initial snapshot.
+     *
      * @param loader the machine to inspect, not {@code null}
      */
     public MemoryLabModel(Loader loader) {
@@ -157,12 +160,20 @@ public final class MemoryLabModel {
         refreshCount++;
     }
 
-    /** @return the last published immutable snapshot */
+    /**
+     * Returns the snapshot published by the last {@link #refresh()}.
+     *
+     * @return the last published immutable snapshot
+     */
     public Snapshot getSnapshot() {
         return snapshot;
     }
 
-    /** @return how often this model has captured a snapshot */
+    /**
+     * Counts every snapshot capture, including the initial one.
+     *
+     * @return how often this model has captured a snapshot
+     */
     public long getRefreshCount() {
         return refreshCount;
     }
@@ -241,6 +252,8 @@ public final class MemoryLabModel {
     }
 
     /**
+     * Tests whether the memory laboratory offers a checkbox for a bit.
+     *
      * @param mask the bit mask
      * @return whether the memory laboratory exposes this bit as a checkbox
      */
@@ -272,32 +285,57 @@ public final class MemoryLabModel {
             this.pageFaults = pageFaults;
         }
 
-        /** @return the process identifier */
+        /**
+         * Identifies the process this row belongs to.
+         *
+         * @return the process identifier
+         */
         public int getPid() {
             return pid;
         }
 
-        /** @return the lifecycle state */
+        /**
+         * Reports the lifecycle state at capture time.
+         *
+         * @return the lifecycle state
+         */
         public ProcessState getState() {
             return state;
         }
 
-        /** @return the exit code or fault-specific cause code */
+        /**
+         * Holds the code the process ended with.
+         *
+         * @return the exit code or fault-specific cause code
+         */
         public int getExitCode() {
             return exitCode;
         }
 
-        /** @return the fault vector that ended the process, 0 for exit */
+        /**
+         * Identifies the exception that terminated the process.
+         *
+         * @return the fault vector that ended the process, 0 for exit
+         */
         public int getFaultVector() {
             return faultVector;
         }
 
-        /** @return the process's page-directory base */
+        /**
+         * Holds the base address of the process's page directory.
+         *
+         * @return the process's page-directory base
+         */
         public int getCr3() {
             return cr3;
         }
 
-        /** @return this address space's Java-handler vector-14 faults */
+        /**
+         * Counts the vector-14 faults the Java handler served for this
+         * address space.
+         *
+         * @return this address space's Java-handler vector-14 faults
+         */
         public long getPageFaults() {
             return pageFaults;
         }
@@ -345,42 +383,74 @@ public final class MemoryLabModel {
             this.tableIndex = tableIndex;
         }
 
-        /** @return the stable tree-node id */
+        /**
+         * Provides the id used to look this node up in a snapshot.
+         *
+         * @return the stable tree-node id
+         */
         public String getId() {
             return id;
         }
 
-        /** @return the parent node id */
+        /**
+         * References the parent node of the page-tree representation.
+         *
+         * @return the parent node id
+         */
         public String getParentId() {
             return parentId;
         }
 
-        /** @return the physical address of this entry */
+        /**
+         * Gives the physical address of this entry in RAM.
+         *
+         * @return the physical address of this entry
+         */
         public int getPhysicalAddress() {
             return physicalAddress;
         }
 
-        /** @return the virtual page base represented by this entry */
+        /**
+         * Gives the virtual page base this entry represents.
+         *
+         * @return the virtual page base represented by this entry
+         */
         public int getVirtualAddress() {
             return virtualAddress;
         }
 
-        /** @return the raw 32-bit entry */
+        /**
+         * Exposes the raw 32-bit entry as read from memory.
+         *
+         * @return the raw 32-bit entry
+         */
         public int getValue() {
             return value;
         }
 
-        /** @return true for a leaf PTE, false for a directory PDE */
+        /**
+         * Distinguishes leaf PTEs from directory PDEs.
+         *
+         * @return true for a leaf PTE, false for a directory PDE
+         */
         public boolean isLeaf() {
             return leaf;
         }
 
-        /** @return the directory index */
+        /**
+         * Reports the index within the page directory.
+         *
+         * @return the directory index
+         */
         public int getDirectoryIndex() {
             return directoryIndex;
         }
 
-        /** @return the table index, -1 for a directory entry */
+        /**
+         * Reports the index within the page table.
+         *
+         * @return the table index, -1 for a directory entry
+         */
         public int getTableIndex() {
             return tableIndex;
         }
@@ -425,32 +495,56 @@ public final class MemoryLabModel {
             this.leafAddress = leafAddress;
         }
 
-        /** @return the physical TLB slot */
+        /**
+         * Identifies the physical TLB slot this row was read from.
+         *
+         * @return the physical TLB slot
+         */
         public int getSlot() {
             return slot;
         }
 
-        /** @return the virtual page number */
+        /**
+         * Holds the virtual page number of the cached translation.
+         *
+         * @return the virtual page number
+         */
         public int getVirtualPage() {
             return virtualPage;
         }
 
-        /** @return the virtual page base address */
+        /**
+         * Derives the virtual page base address.
+         *
+         * @return the virtual page base address
+         */
         public int getVirtualAddress() {
             return virtualAddress;
         }
 
-        /** @return the cached physical frame base */
+        /**
+         * Holds the cached physical frame base.
+         *
+         * @return the cached physical frame base
+         */
         public int getFrame() {
             return frame;
         }
 
-        /** @return the cached leaf entry */
+        /**
+         * Exposes the cached leaf page-table entry.
+         *
+         * @return the cached leaf entry
+         */
         public int getLeafEntry() {
             return leafEntry;
         }
 
-        /** @return the physical address of the source leaf entry */
+        /**
+         * Points to the source leaf entry in memory.
+         *
+         * @return the physical address of the source leaf entry
+         */
         public int getLeafAddress() {
             return leafAddress;
         }
@@ -518,32 +612,56 @@ public final class MemoryLabModel {
             this.totalPageFaults = totalPageFaults;
         }
 
-        /** @return all process rows, oldest first */
+        /**
+         * Lists every process known at capture time.
+         *
+         * @return all process rows, oldest first
+         */
         public List<ProcessRow> getProcesses() {
             return processes;
         }
 
-        /** @return the selected process identifier, 0 for none */
+        /**
+         * Identifies the process whose page tree is shown.
+         *
+         * @return the selected process identifier, 0 for none
+         */
         public int getSelectedPid() {
             return selectedPid;
         }
 
-        /** @return the running process identifier, 0 for none */
+        /**
+         * Identifies the process running at capture time.
+         *
+         * @return the running process identifier, 0 for none
+         */
         public int getRunningPid() {
             return runningPid;
         }
 
-        /** @return the selected process's page-directory base */
+        /**
+         * Holds the page-directory base of the selected process.
+         *
+         * @return the selected process's page-directory base
+         */
         public int getRootCr3() {
             return rootCr3;
         }
 
-        /** @return the entries of the selected page tree */
+        /**
+         * Lists the page-tree rows of the selected process.
+         *
+         * @return the entries of the selected page tree
+         */
         public List<EntryRow> getEntries() {
             return entries;
         }
 
-        /** @return the selected process row, or {@code null} */
+        /**
+         * Finds the process row matching the selected pid.
+         *
+         * @return the selected process row, or {@code null}
+         */
         public ProcessRow getSelectedProcess() {
             for (ProcessRow process : processes) {
                 if (process.pid == selectedPid) {
@@ -554,6 +672,8 @@ public final class MemoryLabModel {
         }
 
         /**
+         * Looks up an entry by its stable tree-node id.
+         *
          * @param id the entry node id
          * @return the entry, or {@code null} if it is not in this snapshot
          */
@@ -566,63 +686,111 @@ public final class MemoryLabModel {
             return null;
         }
 
-        /** @return the valid TLB rows in slot order */
+        /**
+         * Lists the valid TLB rows captured at refresh time.
+         *
+         * @return the valid TLB rows in slot order
+         */
         public List<TlbRow> getTlbEntries() {
             return tlbEntries;
         }
 
-        /** @return the CR3 the current TLB belongs to */
+        /**
+         * Identifies the address space the TLB contents belong to.
+         *
+         * @return the CR3 the current TLB belongs to
+         */
         public int getTlbCr3() {
             return tlbCr3;
         }
 
-        /** @return whether the TLB has seen a CR3 yet */
+        /**
+         * Reports whether any CR3 has been loaded into the TLB yet.
+         *
+         * @return whether the TLB has seen a CR3 yet
+         */
         public boolean isTlbCr3Loaded() {
             return tlbCr3Loaded;
         }
 
-        /** @return the TLB capacity */
+        /**
+         * Reports the configured number of TLB slots.
+         *
+         * @return the TLB capacity
+         */
         public int getTlbCapacity() {
             return tlbCapacity;
         }
 
-        /** @return the number of cache hits */
+        /**
+         * Counts the TLB cache hits since the last reset.
+         *
+         * @return the number of cache hits
+         */
         public long getHits() {
             return hits;
         }
 
-        /** @return the number of cache misses */
+        /**
+         * Counts the TLB cache misses since the last reset.
+         *
+         * @return the number of cache misses
+         */
         public long getMisses() {
             return misses;
         }
 
-        /** @return the hit rate from 0.0 to 1.0, 0 without lookups */
+        /**
+         * Computes the hit rate from the captured counters.
+         *
+         * @return the hit rate from 0.0 to 1.0, 0 without lookups
+         */
         public double getHitRate() {
             long lookups = hits + misses;
             return lookups == 0 ? 0.0 : (double) hits / lookups;
         }
 
-        /** @return the number of flushes */
+        /**
+         * Counts the TLB flushes since the last reset.
+         *
+         * @return the number of flushes
+         */
         public long getFlushes() {
             return flushes;
         }
 
-        /** @return the number of TLB evictions */
+        /**
+         * Counts the TLB evictions since the last reset.
+         *
+         * @return the number of TLB evictions
+         */
         public long getEvictions() {
             return evictions;
         }
 
-        /** @return the physical frame-pool capacity, 0 when disabled */
+        /**
+         * Reports the configured frame-pool capacity.
+         *
+         * @return the physical frame-pool capacity, 0 when disabled
+         */
         public int getFrameCount() {
             return frameCount;
         }
 
-        /** @return the active Java replacement strategy */
+        /**
+         * Names the active Java page-replacement strategy.
+         *
+         * @return the active Java replacement strategy
+         */
         public ReplacementStrategy getReplacementStrategy() {
             return replacementStrategy;
         }
 
-        /** @return the global total of Java-handler vector-14 faults */
+        /**
+         * Totals the Java-handler vector-14 faults of all address spaces.
+         *
+         * @return the global total of Java-handler vector-14 faults
+         */
         public long getTotalPageFaults() {
             return totalPageFaults;
         }

@@ -42,6 +42,8 @@ final class ManualPanel extends JPanel implements AutoCloseable {
     private Path currentPage;
 
     /**
+     * Creates a read-only manual view with the initially selected language.
+     *
      * @param messages messages for the initially selected language
      * @throws IOException if the manual resources cannot be prepared
      */

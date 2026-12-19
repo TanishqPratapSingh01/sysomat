@@ -194,7 +194,12 @@ public final class MachineController implements AutoCloseable {
         });
     }
 
-    /** @return whether another micro-step event is available */
+    /**
+     * Checks whether the last manual step produced another event that
+     * the micro-step selection can advance to.
+     *
+     * @return whether another micro-step event is available
+     */
     public boolean canMicroStep() {
         lock.readLock().lock();
         try {
@@ -204,7 +209,12 @@ public final class MachineController implements AutoCloseable {
         }
     }
 
-    /** @return the zero-based micro-step index, -1 before the first */
+    /**
+     * Returns the current micro-step selection index within the events
+     * of the last manually executed instruction.
+     *
+     * @return the zero-based micro-step index, -1 before the first
+     */
     public int getMicroStepIndex() {
         lock.readLock().lock();
         try {
@@ -404,7 +414,11 @@ public final class MachineController implements AutoCloseable {
         });
     }
 
-    /** @return the sorted breakpoint addresses */
+    /**
+     * Returns all currently set breakpoint addresses.
+     *
+     * @return the sorted breakpoint addresses
+     */
     public List<Integer> getBreakpoints() {
         lock.readLock().lock();
         try {
@@ -417,6 +431,8 @@ public final class MachineController implements AutoCloseable {
     }
 
     /**
+     * Checks whether a breakpoint is set at the given address.
+     *
      * @param address the instruction address
      * @return whether a breakpoint is set there
      */
@@ -444,27 +460,47 @@ public final class MachineController implements AutoCloseable {
         instructionsPerSecond = value;
     }
 
-    /** @return the selected instructions per second */
+    /**
+     * Returns the currently selected run tempo.
+     *
+     * @return the selected instructions per second
+     */
     public int getInstructionsPerSecond() {
         return instructionsPerSecond;
     }
 
-    /** @return whether the automatic run loop is active */
+    /**
+     * Checks whether the automatic run loop is currently executing.
+     *
+     * @return whether the automatic run loop is active
+     */
     public boolean isRunning() {
         return running;
     }
 
-    /** @return why the run loop stopped */
+    /**
+     * Returns the reason why the run loop last stopped.
+     *
+     * @return why the run loop stopped
+     */
     public StopReason getStopReason() {
         return stopReason;
     }
 
-    /** @return the last asynchronous machine failure, or {@code null} */
+    /**
+     * Returns the most recent asynchronous machine failure, if any.
+     *
+     * @return the last asynchronous machine failure, or {@code null}
+     */
     public RuntimeException getLastError() {
         return lastError;
     }
 
-    /** @return the shared bounded, filterable event list */
+    /**
+     * Returns the shared event list model that views can observe.
+     *
+     * @return the shared bounded, filterable event list
+     */
     public EventListModel getEventModel() {
         return events;
     }

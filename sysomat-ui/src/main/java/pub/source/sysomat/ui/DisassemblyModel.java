@@ -43,6 +43,8 @@ public final class DisassemblyModel {
     private Set<Integer> breakpoints = Collections.emptySet();
 
     /**
+     * Creates a new disassembly model observing the given machine.
+     *
      * @param loader the machine to observe, not {@code null}
      */
     public DisassemblyModel(Loader loader) {
@@ -59,7 +61,11 @@ public final class DisassemblyModel {
         this.startAddress = startAddress;
     }
 
-    /** @return the virtual address of the first instruction */
+    /**
+     * Returns the virtual address of the first instruction slot.
+     *
+     * @return the virtual address of the first instruction
+     */
     public int getStartAddress() {
         return startAddress;
     }
@@ -73,7 +79,11 @@ public final class DisassemblyModel {
         this.count = Math.max(0, count);
     }
 
-    /** @return the number of instruction slots shown */
+    /**
+     * Returns the number of instruction slots shown.
+     *
+     * @return the number of instruction slots shown
+     */
     public int getCount() {
         return count;
     }

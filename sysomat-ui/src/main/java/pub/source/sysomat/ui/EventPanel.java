@@ -51,23 +51,40 @@ public final class EventPanel extends JPanel {
             "event.filter.state",
             "event.filter.external"};
 
+    /** The application model supplying messages and shared state. */
     private final AppModel model;
+    /** The shared event list model holding records, filter and selection. */
     private final EventListModel events;
+    /** Combo box selecting the event kind filter; index 0 means all kinds. */
     private final JComboBox<String> kindFilter = new JComboBox<>();
+    /** Text field for free-text filtering of the event rows. */
     private final JTextField textFilter = new JTextField(18);
+    /** Label captions the kind filter combo box. */
     private final JLabel kindCaption = new JLabel();
+    /** Label captions the text filter field. */
     private final JLabel textCaption = new JLabel();
+    /** Label showing the visible and total event counts. */
     private final JLabel countLabel = new JLabel();
+    /** Label showing the selected event or a no-selection hint. */
     private final JLabel selectionLabel = new JLabel();
+    /** Virtualized list rendering the visible event rows. */
     private final JList<String> eventList;
+    /** List model backing the event list with one stable snapshot per refresh. */
     private final SwingEventListModel listModel;
 
+    /** Sequence of the last selection handled by the list; -1 if none. */
     private long lastSelectedSequence = -1;
+    /** Guard flag suppressing selection events during programmatic refresh. */
     private boolean updatingSelection;
 
     /**
+     * Creates the event list panel with its filter controls and the
+     * virtualized list, and applies the current texts and filter.
+     *
      * @param model the application model supplying messages
      * @param events the shared event model, not {@code null}
+     * @throws IllegalArgumentException if {@code model} or
+     *         {@code events} is {@code null}
      */
     public EventPanel(AppModel model, EventListModel events) {
         if (model == null || events == null) {

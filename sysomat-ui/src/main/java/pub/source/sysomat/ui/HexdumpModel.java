@@ -37,6 +37,8 @@ public final class HexdumpModel {
     private int rowCount;
 
     /**
+     * Creates a new hexdump model observing the given machine.
+     *
      * @param loader the machine to observe, not {@code null}
      */
     public HexdumpModel(Loader loader) {
@@ -52,7 +54,11 @@ public final class HexdumpModel {
         this.baseAddress = baseAddress;
     }
 
-    /** @return the virtual address of the first row */
+    /**
+     * Returns the virtual address of the first row.
+     *
+     * @return the virtual address of the first row
+     */
     public int getBaseAddress() {
         return baseAddress;
     }
@@ -67,6 +73,9 @@ public final class HexdumpModel {
     }
 
     /**
+     * Returns the total number of rows, computed in constant time
+     * without touching memory.
+     *
      * @return the total number of rows, computed without touching
      *         memory (constant time)
      */

@@ -75,37 +75,73 @@ public final class MachineViews extends JPanel {
     private static final Font MONO =
             new Font(Font.MONOSPACED, Font.PLAIN, 12);
 
+    /** The application model supplying the machine, loader and messages. */
     private final AppModel model;
+
+    /** Action invoked with the instruction address when a disassembly
+     *  row is clicked; defaults to a no-op. */
     private IntConsumer breakpointHandler = address -> { };
 
+    /** Register and flag snapshot model behind the register tab. */
     private CpuView cpu;
+    /** Model behind the virtualised hexdump tab. */
     private HexdumpModel hexdump;
+    /** Model behind the disassembly tab with breakpoints and the
+     *  running instruction marked. */
     private DisassemblyModel disasm;
+    /** Model behind the stack tab. */
     private StackModel stack;
+    /** Model of the page-table/TLB memory laboratory tab. */
     private MemoryLabModel memoryLab;
+    /** Panel of the memory laboratory tab. */
     private MemoryLabPanel memoryPanel;
+    /** Locked edit/flush handler forwarded to the memory laboratory and
+     *  page-fault panels; {@code null} for read-only access. */
     private MemoryLabPanel.ActionHandler memoryLabActionHandler;
+    /** Model of the live page-fault statistics tab. */
     private PageFaultStatsModel pageFaultModel;
+    /** Panel of the page-fault statistics tab. */
     private PageFaultPanel pageFaultPanel;
 
+    /** Tabbed pane holding all machine view tabs. */
     private JTabbedPane tabs;
+    /** Table showing the registers in hex and decimal. */
     private JTable registerTable;
+    /** Table model serving the register values captured by
+     *  {@link #refresh()}. */
     private RegisterTableModel registerModel;
+    /** List model publishing the hexdump rows. */
     private RowListModel hexModel;
+    /** List model publishing the disassembly rows. */
     private RowListModel disasmModel;
+    /** List model publishing the stack rows. */
     private RowListModel stackModel;
+    /** List component of the hexdump tab. */
     private JList<String> hexList;
+    /** List component of the disassembly tab; row clicks toggle
+     *  breakpoints through the registered handler. */
     private JList<String> disasmList;
+    /** List component of the stack tab. */
     private JList<String> stackList;
+    /** Label naming the flag check boxes below the register table. */
     private JLabel flagsLabel;
+    /** Read-only check box mirroring the carry flag (CF). */
     private final JCheckBox cfBox = new JCheckBox("CF");
+    /** Read-only check box mirroring the zero flag (ZF). */
     private final JCheckBox zfBox = new JCheckBox("ZF");
+    /** Read-only check box mirroring the sign flag (SF). */
     private final JCheckBox sfBox = new JCheckBox("SF");
+    /** Read-only check box mirroring the interrupt-enable flag (IF). */
     private final JCheckBox ifBox = new JCheckBox("IF");
+    /** Read-only check box mirroring the overflow flag (OF). */
     private final JCheckBox ofBox = new JCheckBox("OF");
+    /** Read-only check box mirroring the paging-enabled flag (CR0.PG). */
     private final JCheckBox pgBox = new JCheckBox("PG");
 
     /**
+     * Creates the tabbed machine views and builds all tab models and
+     * components for the machine of the given application model.
+     *
      * @param model the application model supplying the machine and the
      *        messages, not {@code null}
      */

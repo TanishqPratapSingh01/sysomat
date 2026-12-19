@@ -274,6 +274,8 @@ public final class PageFaultStatsModel
     }
 
     /**
+     * Returns the current sliding window size.
+     *
      * @return the current sliding window in logical ticks, positive
      */
     public synchronized long getWindowTicks() {
@@ -307,6 +309,8 @@ public final class PageFaultStatsModel
     }
 
     /**
+     * Returns the currently selected process identifier.
+     *
      * @return the selected process identifier, 0 for none
      */
     public synchronized int getSelectedPid() {
@@ -314,6 +318,8 @@ public final class PageFaultStatsModel
     }
 
     /**
+     * Returns all retained samples as an immutable list.
+     *
      * @return the retained samples, oldest first, as an immutable list
      */
     public synchronized List<Sample> getSamples() {
@@ -321,6 +327,8 @@ public final class PageFaultStatsModel
     }
 
     /**
+     * Returns the most recently published sample.
+     *
      * @return the latest sample, or {@code null} if {@link #refresh()}
      *         has not run yet
      */
@@ -329,6 +337,8 @@ public final class PageFaultStatsModel
     }
 
     /**
+     * Returns the count of raw events dropped at the capacity bound.
+     *
      * @return how many raw events were dropped at the {@link
      *         #MAX_EVENTS} bound
      */
@@ -418,17 +428,27 @@ public final class PageFaultStatsModel
             this.processes = List.copyOf(processes);
         }
 
-        /** @return the logical time of this sample */
+        /**
+         * Returns the logical time at which this sample was taken.
+         *
+         * @return the logical time of this sample
+         */
         public long getLogicalTime() {
             return logicalTime;
         }
 
-        /** @return the window in ticks this sample was computed with */
+        /**
+         * Returns the sliding window size used for this sample.
+         *
+         * @return the window in ticks this sample was computed with
+         */
         public long getWindowTicks() {
             return windowTicks;
         }
 
         /**
+         * Returns the total page-fault count across all address spaces.
+         *
          * @return the faults of <em>all</em> address spaces in the
          *         window, including ones that map to no process
          */
@@ -436,17 +456,27 @@ public final class PageFaultStatsModel
             return globalFaults;
         }
 
-        /** @return the global fault rate per 1000 ticks */
+        /**
+         * Returns the global page-fault rate per 1000 ticks.
+         *
+         * @return the global fault rate per 1000 ticks
+         */
         public double getGlobalRatePer1000Ticks() {
             return globalRate;
         }
 
-        /** @return the dropped-event counter at sample time */
+        /**
+         * Returns the dropped-event counter value at sample time.
+         *
+         * @return the dropped-event counter at sample time
+         */
         public long getDroppedEvents() {
             return droppedEvents;
         }
 
         /**
+         * Returns the per-process statistics known at sample time.
+         *
          * @return the per-process statistics, one entry per process
          *         context known at sample time, oldest process first
          */
@@ -455,6 +485,8 @@ public final class PageFaultStatsModel
         }
 
         /**
+         * Looks up the statistics of a single process by identifier.
+         *
          * @param pid the process identifier
          * @return the statistics of that process, or {@code null} if
          *         no process context with this pid existed at sample
@@ -519,27 +551,47 @@ public final class PageFaultStatsModel
             this.ratePer1000Ticks = ratePer1000Ticks;
         }
 
-        /** @return the process identifier */
+        /**
+         * Returns the process identifier.
+         *
+         * @return the process identifier
+         */
         public int getPid() {
             return pid;
         }
 
-        /** @return the page-directory base ({@code cr3}) of the process */
+        /**
+         * Returns the page-directory base register of the process.
+         *
+         * @return the page-directory base ({@code cr3}) of the process
+         */
         public int getCr3() {
             return cr3;
         }
 
-        /** @return the distinct virtual pages accessed in the window */
+        /**
+         * Returns the count of distinct virtual pages accessed.
+         *
+         * @return the distinct virtual pages accessed in the window
+         */
         public int getWorkingSetSize() {
             return workingSetSize;
         }
 
-        /** @return the page faults of this address space in the window */
+        /**
+         * Returns the page-fault count of this address space.
+         *
+         * @return the page faults of this address space in the window
+         */
         public long getFaultsInWindow() {
             return faultsInWindow;
         }
 
-        /** @return the fault rate per 1000 ticks */
+        /**
+         * Returns the page-fault rate per 1000 ticks.
+         *
+         * @return the fault rate per 1000 ticks
+         */
         public double getRatePer1000Ticks() {
             return ratePer1000Ticks;
         }

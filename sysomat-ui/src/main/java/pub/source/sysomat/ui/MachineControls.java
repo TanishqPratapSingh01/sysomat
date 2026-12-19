@@ -26,24 +26,39 @@ public final class MachineControls extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
+    /** The application model used for messages and full machine reset. */
     private final AppModel model;
+    /** The execution controller invoked by the buttons and tempo slider. */
     private final MachineController controller;
 
+    /** Button single-stepping one instruction. */
     private final JButton stepButton = new JButton();
+    /** Button stepping through the events of one instruction in the display. */
     private final JButton microStepButton = new JButton();
+    /** Button starting continuous execution. */
     private final JButton runButton = new JButton();
+    /** Button pausing continuous execution. */
     private final JButton pauseButton = new JButton();
+    /** Button resetting the machine to its initial state. */
     private final JButton resetButton = new JButton();
+    /** Slider selecting the execution speed in instructions per second. */
     private final JSlider tempoSlider = new JSlider(
             MachineController.MIN_INSTRUCTIONS_PER_SECOND,
             MachineController.MAX_INSTRUCTIONS_PER_SECOND,
             MachineController.DEFAULT_INSTRUCTIONS_PER_SECOND);
+    /** Label showing the current tempo value. */
     private final JLabel tempoLabel = new JLabel();
+    /** Label captions the tempo slider. */
     private final JLabel tempoCaption = new JLabel();
+    /** Label showing the current controller stop state. */
     private final JLabel stateLabel = new JLabel();
+    /** Label hinting at breakpoint handling. */
     private final JLabel breakpointHint = new JLabel();
 
     /**
+     * Creates the control bar and wires all buttons, the tempo slider
+     * and the state labels to the given model and controller.
+     *
      * @param model the application model used for full machine reset
      * @param controller the execution controller
      */

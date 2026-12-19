@@ -56,45 +56,85 @@ public class MainWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
 
+    /** The view model this window displays and controls. */
     private final AppModel model;
+    /** The controller running and pausing the simulated machine. */
     private final MachineController controller;
 
+    /** The File menu holding the session items. */
     private JMenu fileMenu;
+    /** The View menu holding the language, variant and theme submenus. */
     private JMenu viewMenu;
+    /** The Help menu holding the manual and about items. */
     private JMenu helpMenu;
+    /** Submenu of the View menu selecting the interface language. */
     private JMenu languageMenu;
+    /** Submenu of the View menu selecting the colour theme. */
     private JMenu themeMenu;
+    /** Submenu of the View menu selecting the visual variant. */
     private JMenu variantMenu;
+    /** File item creating a new session (accelerator Ctrl+N). */
     private JMenuItem newItem;
+    /** File item loading a session from disk (accelerator Ctrl+O). */
     private JMenuItem openItem;
+    /** File item saving the session to disk (accelerator Ctrl+S). */
     private JMenuItem saveItem;
+    /** File item closing the window (accelerator Ctrl+Q). */
     private JMenuItem exitItem;
+    /** Language radio button selecting German texts. */
     private JRadioButtonMenuItem germanItem;
+    /** Language radio button selecting English texts. */
     private JRadioButtonMenuItem englishItem;
+    /** Theme radio button selecting the light colour theme. */
     private JRadioButtonMenuItem lightItem;
+    /** Theme radio button selecting the dark colour theme. */
     private JRadioButtonMenuItem darkItem;
+    /** Variant radio button selecting the normal visual variant. */
     private JRadioButtonMenuItem normalVariantItem;
+    /** Variant radio button selecting the retro visual variant. */
     private JRadioButtonMenuItem retroVariantItem;
+    /** Variant radio button selecting the CRT visual variant. */
     private JRadioButtonMenuItem crtVariantItem;
+    /** Help item showing the about dialog. */
     private JMenuItem aboutItem;
+    /** Help item opening the manual dialog (accelerator F1). */
     private JMenuItem manualItem;
+    /** Dialog showing the manual, or {@code null} while closed. */
     private JDialog manualDialog;
+    /** Panel rendering the manual inside the manual dialog. */
     private ManualPanel manualPanel;
+    /** CRT-aware content pane of the manual dialog. */
     private CRTContentPanel manualContentPanel;
+    /** CRT-aware content pane of the main window. */
     private CRTContentPanel contentPanel;
+    /** Helper applying and restoring the visual variants. */
     private final VariantSupport variantSupport = new VariantSupport();
+    /** Label showing the status bar text at the window bottom. */
     private JLabel statusLabel;
+    /** Views displaying the current machine state. */
     private MachineViews machineViews;
+    /** Control bar with the execution buttons and tempo slider. */
     private MachineControls controls;
+    /** Filterable list of the machine events. */
     private EventPanel eventPanel;
+    /** Swing timer periodically refreshing the machine views. */
     private Timer refreshTimer;
+    /** Guard flag making {@link #dispose()} clean up exactly once. */
     private boolean closed;
 
+    /** Button group pairing the language radio buttons. */
     private final ButtonGroup languageGroup = new ButtonGroup();
+    /** Button group pairing the theme radio buttons. */
     private final ButtonGroup themeGroup = new ButtonGroup();
+    /** Button group pairing the variant radio buttons. */
     private final ButtonGroup variantGroup = new ButtonGroup();
 
     /**
+     * Creates the main window around the given view model: builds the
+     * menu bar and content, applies all texts and the current visual
+     * variant, and registers the model listener that rebinds the views
+     * on session changes.
+     *
      * @param model the view model this window displays and controls
      */
     public MainWindow(AppModel model) {

@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Locale;
 
+import pub.source.sysomat.lang.MachineSnapshot;
+
 /**
  * Serialises a session (task T7.1): a machine snapshot (task T5.4,
  * {@link MachineSnapshot}) together with the view settings language,
@@ -197,6 +199,8 @@ public final class SessionStore {
         }
 
         /**
+         * Returns the interface language stored in this session.
+         *
          * @return the stored interface language
          */
         public Locale getLocale() {
@@ -204,6 +208,8 @@ public final class SessionStore {
         }
 
         /**
+         * Returns the colour theme stored in this session.
+         *
          * @return the stored colour theme
          */
         public Theme getTheme() {
@@ -211,6 +217,8 @@ public final class SessionStore {
         }
 
         /**
+         * Returns the visual variant stored in this session.
+         *
          * @return the stored visual variant; version 1 returns NORMAL
          */
         public UiVariant getVariant() {
@@ -218,6 +226,8 @@ public final class SessionStore {
         }
 
         /**
+         * Returns the machine snapshot stored in this session.
+         *
          * @return the machine snapshot bytes
          */
         public byte[] getSnapshot() {

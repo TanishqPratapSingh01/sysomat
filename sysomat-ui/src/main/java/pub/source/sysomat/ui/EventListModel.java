@@ -52,27 +52,50 @@ public final class EventListModel {
             this.normalizedText = text.toLowerCase(Locale.ROOT);
         }
 
-        /** @return the stable, one-based sequence number */
+        /**
+         * Returns the stable sequence number of this event. Numbering
+         * is one-based and restarts when the list is cleared.
+         *
+         * @return the stable, one-based sequence number
+         */
         public long getSequence() {
             return sequence;
         }
 
-        /** @return the machine's logical time */
+        /**
+         * Returns the logical time of the machine at which this event
+         * was recorded.
+         *
+         * @return the machine's logical time
+         */
         public long getLogicalTime() {
             return logicalTime;
         }
 
-        /** @return the filter category */
+        /**
+         * Returns the category of this event, used by the list filter.
+         *
+         * @return the filter category
+         */
         public EventLog.Entry.Kind getKind() {
             return kind;
         }
 
-        /** @return the stable event description */
+        /**
+         * Returns the stable, unformatted description of this event.
+         *
+         * @return the stable event description
+         */
         public String getText() {
             return text;
         }
 
-        /** @return the one-line representation shown in the event list */
+        /**
+         * Formats this event as the one-line representation shown in
+         * the event list.
+         *
+         * @return the one-line representation shown in the event list
+         */
         public String format() {
             return String.format("#%d %08d %s %s", sequence, logicalTime,
                     kind, text);
@@ -102,7 +125,11 @@ public final class EventListModel {
     }
 
     /**
+     * Creates a list with the given ring capacity. When the capacity
+     * is exceeded, the oldest events are evicted.
+     *
      * @param capacity the maximum number of retained events, positive
+     * @throws IllegalArgumentException if {@code capacity} is not positive
      */
     public EventListModel(int capacity) {
         if (capacity <= 0) {
@@ -197,12 +224,21 @@ public final class EventListModel {
         rebuildVisibleLocked();
     }
 
-    /** @return the category filter, {@code null} means all categories */
+    /**
+     * Returns the active category filter.
+     *
+     * @return the category filter, {@code null} means all categories
+     */
     public synchronized EventLog.Entry.Kind getFilterKind() {
         return filterKind;
     }
 
-    /** @return the normalized text filter */
+    /**
+     * Returns the active text filter in normalized form (trimmed and
+     * lower-cased).
+     *
+     * @return the normalized text filter
+     */
     public synchronized String getFilterText() {
         return filterText;
     }
@@ -234,12 +270,18 @@ public final class EventListModel {
         }
     }
 
-    /** @return the number of currently visible, filtered rows */
+    /**
+     * Returns the number of rows currently visible after filtering.
+     *
+     * @return the number of currently visible, filtered rows
+     */
     public int getRowCount() {
         return visible.size();
     }
 
     /**
+     * Returns the formatted line of the visible row at {@code index}.
+     *
      * @param index the visible row index
      * @return the formatted event line
      */
@@ -248,6 +290,8 @@ public final class EventListModel {
     }
 
     /**
+     * Returns the immutable event of the visible row at {@code index}.
+     *
      * @param index the visible row index
      * @return the immutable event at that row
      */
@@ -255,22 +299,40 @@ public final class EventListModel {
         return visible.get(index);
     }
 
-    /** @return the immutable filtered snapshot, oldest first */
+    /**
+     * Returns the immutable snapshot of the currently visible rows,
+     * oldest first.
+     *
+     * @return the immutable filtered snapshot, oldest first
+     */
     public List<Record> getVisibleRecords() {
         return visible;
     }
 
-    /** @return the number of retained events before filtering */
+    /**
+     * Returns the number of events retained in the ring buffer,
+     * before filtering.
+     *
+     * @return the number of retained events before filtering
+     */
     public synchronized int size() {
         return ring.size();
     }
 
-    /** @return the ring capacity */
+    /**
+     * Returns the maximum number of events retained by the ring buffer.
+     *
+     * @return the ring capacity
+     */
     public int getCapacity() {
         return capacity;
     }
 
-    /** @return the newest assigned sequence number, zero when empty */
+    /**
+     * Returns the sequence number assigned to the newest event.
+     *
+     * @return the newest assigned sequence number, zero when empty
+     */
     public synchronized long getLastSequence() {
         return nextSequence - 1;
     }
@@ -327,17 +389,30 @@ public final class EventListModel {
         selectedRow = -1;
     }
 
-    /** @return the selected sequence number, negative when none */
+    /**
+     * Returns the sequence number of the current selection.
+     *
+     * @return the selected sequence number, negative when none
+     */
     public long getSelectedSequence() {
         return selectedSequence;
     }
 
-    /** @return the selected event, or {@code null} */
+    /**
+     * Returns the currently selected event.
+     *
+     * @return the selected event, or {@code null}
+     */
     public Record getSelectedRecord() {
         return selectedRecord;
     }
 
-    /** @return the selected visible row, or {@code -1} */
+    /**
+     * Returns the index of the selected event within the visible,
+     * filtered rows.
+     *
+     * @return the selected visible row, or {@code -1}
+     */
     public int getSelectedRow() {
         return selectedRow;
     }

@@ -142,6 +142,8 @@ public class AppModel {
     }
 
     /**
+     * Returns the interface messages of the current language.
+     *
      * @return the current interface messages
      */
     public Messages getMessages() {
@@ -149,6 +151,8 @@ public class AppModel {
     }
 
     /**
+     * Returns the current interface language.
+     *
      * @return the current interface language (normalised)
      */
     public Locale getLocale() {
@@ -174,6 +178,8 @@ public class AppModel {
     }
 
     /**
+     * Returns the current colour theme.
+     *
      * @return the current colour theme
      */
     public Theme getTheme() {
@@ -198,6 +204,8 @@ public class AppModel {
     }
 
     /**
+     * Returns the current visual surface variant.
+     *
      * @return the current visual surface variant
      */
     public UiVariant getVariant() {
@@ -222,23 +230,38 @@ public class AppModel {
     }
 
     /**
+     * Returns the machine of the current session.
+     *
      * @return the machine of the current session, never {@code null}
      */
     public Loader getLoader() {
         return loader;
     }
 
-    /** @return whether the current machine can be rebuilt with a new pool */
+    /**
+     * Whether the current machine can be rebuilt with a new frame pool
+     * (task T8.2), that is, whether retained programs exist.
+     *
+     * @return whether the current machine can be rebuilt with a new pool
+     */
     public boolean canConfigureMemory() {
         return loader.hasRetainedPrograms();
     }
 
-    /** @return the configured pool frames, 0 when pooling is disabled */
+    /**
+     * Returns the configured frame-pool capacity.
+     *
+     * @return the configured pool frames, 0 when pooling is disabled
+     */
     public int getFramePoolFrames() {
         return framePoolFrames == null ? 0 : framePoolFrames;
     }
 
-    /** @return the selected Java replacement strategy */
+    /**
+     * Returns the selected Java page-replacement strategy.
+     *
+     * @return the selected Java replacement strategy
+     */
     public ReplacementStrategy getReplacementStrategy() {
         return replacementStrategy;
     }
