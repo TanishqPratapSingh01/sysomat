@@ -129,13 +129,13 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: Jedes Beispiel läuft reproduzierbar bis zum dokumentierten Endzustand (`exit`, `hlt` oder Prozessabbruch) und beschreibt das erwartete Verhalten.
   - Erledigt: Zwölf logische Beispiele mit neun Assembler- und acht SysC-Dateien unter `examples/`, zweisprachiger Übersicht und README-Verweisen; neun Assembler- plus drei SysC-Tests prüfen alle Endzustände.
   - Verifiziert: 355/204/137 Tests, dokumentierter Maven-Befehl und unabhängiges Review grün. Auf ausdrücklichen Auftrag trotz zurückgestelltem T8.3 fortgesetzt; T8.3 bleibt offen.
-- [ ] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
+- [x] T9.2 (T9.1) Nutzerhandbuch Deutsch/Englisch: Installation, Ansichten, Maschinenmodell mit Instruktionstabelle, SysC-Referenz, bebildert; Markdown plus exportierbares Dokument.
   - Abnahme (Agent): Alle Abschnitte vorhanden, Beispiele und Befehle geprüft.
   - Abnahme (Mensch): Eine dritte Person nutzt die Software allein mit dem Handbuch; Review-Notiz liegt vor.
   - Agent-Umsetzung: Deutsche und englische Markdown-Handbücher mit Inhaltsverzeichnis, Ankern und Einzelreferenz aller Assemblerinstruktionen, vier Screenshots je Sprache und eigenständige HTML-Exporte; README verlinkt beide Fassungen.
   - Swing-Erweiterung: Hilfe-Menü mit F1 öffnet das Handbuch in einem nicht modalen ManualPanel; robuste ID-/NAME-Anker-Navigation, Swing-Basisformatierung, bildschirmabhängige Dialoggröße, HTML-Ressourcen, Bildextraktion, Sprachwechsel und Hyperlinks sind unit-getestet.
   - Verifiziert: Beispiel-End-to-End-Tests, Export-Wiederholbarkeit, Codeblock-Vergleich mit den kanonischen Beispielen, ManualSupport-/ManualPanel-Tests, `mvn -q verify` und FAT-JAR-Smoke-Test mit Dialoggröße sowie Same-Page-/Cross-Page-Ankern grün.
-  - Offen: Die menschliche Abnahme durch eine dritte Person mit dem Handbuch steht noch aus; die Checkbox bleibt deshalb offen.
+  - Erledigt: Die menschliche Abnahme durch eine dritte Person mit dem Handbuch ist erfolgt.
 - [x] T9.3 (T9.1) JavaDoc für alle öffentlichen Kern-APIs, Architekturübersicht in sysomat-core.
   - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
   - Agent-Umsetzung: JavaDoc für öffentliche APIs in core/lang, Paketübersichten und Architekturübersicht in `sysomat-core`; fehlende Standardkonstruktoren ausdrücklich dokumentiert und die fehlerhafte MMU-Paketdeklaration korrigiert.
