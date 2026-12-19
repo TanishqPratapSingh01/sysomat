@@ -157,12 +157,13 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
 - SysC: `struct`, `unsigned`.
 - Tastatureingabe, Web-Auslieferung mit TeaVM, Touch-Bedienung, CI-Pipeline, Disk-Gerät und einfaches Dateisystem.
 
-## Backlog-Priorisierung (Vorschlag, noch nicht beauftragt)
+## Backlog-Priorisierung
 
-Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Vor jeder Umsetzung sind Umfang und Abnahmekriterien mit dem Auftraggeber zu bestätigen; keine der folgenden Arbeiten ist damit bereits implementiert.
+Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 1 ist implementiert; die übrigen Punkte sind Vorschläge und vor ihrer Umsetzung mit dem Auftraggeber zu bestätigen.
 
-1. **CI-Pipeline** — früh absichern, damit spätere Kern- und UI-Änderungen sofort geprüft werden.
+1. **CI-Pipeline** — implementiert in `.github/workflows/build.yml`.
    - Abnahme: Eine GitHub-Actions-Pipeline baut mit JDK 21 und Maven, führt `mvn -q verify` und `mvn clean javadoc:javadoc` aus und meldet Tests sowie Javadoc-Warnungen als Fehler.
+   - Erledigt: Der Workflow führt Verify, Reactor-Installation und Javadoc mit `-Dmaven.javadoc.failOnWarnings=true` aus; lokal sind alle Schritte grün, eine temporäre Warnungsprobe ließ den Javadoc-Build erwartungsgemäß fehlschlagen.
 2. **Weitere Scheduler** — baut auf der vorhandenen Scheduler-Schnittstelle auf und ist vergleichsweise klein.
    - Abnahme: FCFS, SJF, SRTF, Prioritäten und MLFQ sind auswählbar; deterministische Unit- und Golden-Tests decken Gleichstand, aktuell laufenden Prozess, `-1` und ungültige PIDs ab; Round Robin und seine bestehenden Tests bleiben unverändert.
 3. **SysC: `struct`, `unsigned`** — schafft die Sprachgrundlagen für spätere Synchronisationsbeispiele.
