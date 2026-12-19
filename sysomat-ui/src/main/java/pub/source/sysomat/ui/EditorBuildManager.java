@@ -44,6 +44,20 @@ final class EditorBuildManager {
     }
 
     /**
+     * Checks the current editor source without loading or running a machine.
+     *
+     * @return {@code null} on success, otherwise the positioned build error
+     */
+    ProgramBuildException check() {
+        try {
+            ProgramBuilder.check(editor.getLanguage(), editor.getSource());
+            return null;
+        } catch (ProgramBuildException e) {
+            return e;
+        }
+    }
+
+    /**
      * Prepares a changed editor program for Step/Start.
      *
      * @return {@code true} when the requested action may proceed

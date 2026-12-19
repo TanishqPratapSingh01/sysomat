@@ -207,6 +207,13 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
 6. **Sessions, Handbuch und Gesamtabnahme** — Quellen und OS-Module persistent machen, Reset-Verhalten festlegen und Dokumentation ergänzen.
    - Abnahme: Gespeicherte Sessions stellen Programme und Module reproduzierbar wieder her; Reset-Verhalten ist dokumentiert; Handbuch und vollständige Build-/Swing-Tests sind grün.
 
+### GUI-3a: Inline-Programmprüfung
+
+- [ ] Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
+- Abnahme: Ein Prüfbutton kompiliert/assembliert ohne Maschinenladen oder -start; Compiler-/Assemblerfehler zeigen Zeile/Spalte direkt im Editor mit Fehlerzeilen-Hervorhebung statt modalen Build-Popups; auch Fehler aus Step/Start nutzen dieselbe Inline-Anzeige und lassen die bisherige Maschine unverändert.
+- Agent-Umsetzung: `ProgramBuilder.check` und `EditorBuildManager.check` ohne Loader-Erzeugung; Editor-Prüfbutton, Inline-Meldungszeile und variant-fähige Fehlerzeilen-Färbung; erfolgreicher Check löscht den Fehler, ohne den Build-Bedarf oder die Maschine zu ändern.
+- Testnotiz: `EditorBuildManagerTest` und `ProgramEditorPanelTest` decken Check ohne Maschinenwechsel und Inline-Darstellung ab; FAT-JAR-Smoke `INLINE_SMOKE_OK` prüft Fehler per Check und Step sowie erfolgreichen Check ohne Popup.
+
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
 ## Offene Fragen des Agenten

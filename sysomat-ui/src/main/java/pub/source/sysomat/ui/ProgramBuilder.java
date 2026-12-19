@@ -92,7 +92,7 @@ final class ProgramBuilder {
             throw new IllegalArgumentException(
                     "language, source and configuration must not be null");
         }
-        Program program = assemble(language, source);
+        Program program = check(language, source);
         try {
             Loader loader = configuration.newLoader();
             loader.load(program);
@@ -104,6 +104,23 @@ final class ProgramBuilder {
         } catch (RuntimeException e) {
             throw new ProgramBuildException(1, 1, message(e), e);
         }
+    }
+
+    /**
+     * Checks source correctness without creating or loading a machine.
+     *
+     * @param language source language, not {@code null}
+     * @param source source text, not {@code null}
+     * @return the assembled program, which the caller may discard
+     * @throws ProgramBuildException if compilation or assembly fails
+     */
+    static Program check(ProgramEditorModel.Language language, String source)
+            throws ProgramBuildException {
+        if (language == null || source == null) {
+            throw new IllegalArgumentException(
+                    "language and source must not be null");
+        }
+        return assemble(language, source);
     }
 
     private static Program assemble(ProgramEditorModel.Language language,

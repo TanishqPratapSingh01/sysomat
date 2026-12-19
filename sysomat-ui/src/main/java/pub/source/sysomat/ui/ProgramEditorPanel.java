@@ -59,12 +59,24 @@ public final class ProgramEditorPanel extends JPanel {
     private final JButton newButton = new JButton();
     /** Button for opening a source file. */
     private final JButton openButton = new JButton();
+    /** Button for checking source correctness without loading a machine. */
+    private final JButton checkButton = new JButton();
     /** Source-language selector; its items are retexted on locale changes. */
     private final JComboBox<String> languageBox = new JComboBox<>();
     /** Label describing the source-language selector. */
     private final JLabel languageLabel = new JLabel();
     /** Small status line below the document. */
     private final JLabel statusLabel = new JLabel();
+    /** Inline build/check error message below the status line. */
+    private final JLabel messageLabel = new JLabel();
+    /** One-based error line, zero when no error is displayed. */
+    private int errorLine;
+    /** One-based error column shown in the inline message. */
+    private int errorColumn;
+    /** Error detail, {@code null} when no error is displayed. */
+    private String errorDetail;
+    /** Callback for the explicit check action. */
+    private Runnable checkHandler = () -> { };
     /** Guards document/combo events while the panel applies a new state. */
     private boolean adjusting;
     /** Coalesces highlight requests emitted during document notifications. */
@@ -89,10 +101,23 @@ public final class ProgramEditorPanel extends JPanel {
         applyTexts();
     }
 
+    /**
+     * Sets the callback for the explicit source-check button.
+     *
+     * @param handler action to run, not {@code null}
+     */
+    void setCheckHandler(Runnable handler) {
+        if (handler == null) {
+            throw new IllegalArgumentException("handler must not be null");
+        }
+        checkHandler = handler;
+    }
+
     /** Re-reads all visible strings without replacing the source document. */
     public void applyTexts() {
         newButton.setText(messages().get("editor.new"));
         openButton.setText(messages().get("editor.open"));
+        checkButton.setText(messages().get("editor.check"));
         languageLabel.setText(messages().get("editor.language"));
         adjusting = true;
         try {
@@ -103,6 +128,11 @@ public final class ProgramEditorPanel extends JPanel {
         } finally {
             adjusting = false;
         }
+        if (errorDetail != null) {
+            messageLabel.setText(messages().get("editor.error", errorLine,
+                    errorColumn, errorDetail));
+            messageLabel.setForeground(errorColor());
+        }
         highlight();
         updateStatus();
     }
@@ -112,6 +142,39 @@ public final class ProgramEditorPanel extends JPanel {
      * The document, caret and selection are deliberately left untouched.
      */
     public void applyVariant() {
+        if (errorDetail != null) {
+            messageLabel.setForeground(errorColor());
+        }
+        highlight();
+    }
+
+    /** Shows a successful source check without changing the machine. */
+    void showBuildSuccess() {
+        clearBuildError();
+        statusLabel.setText(messages().get("editor.check.success"));
+    }
+
+    /** Shows a positioned build error directly in the editor. */
+    void showBuildError(ProgramBuildException error) {
+        showBuildError(error.getLine(), error.getColumn(), error.getDetail());
+    }
+
+    /** Shows an arbitrary build error directly in the editor. */
+    void showBuildError(int line, int column, String detail) {
+        errorLine = Math.max(1, line);
+        errorColumn = Math.max(1, column);
+        errorDetail = detail == null ? "" : detail;
+        messageLabel.setText(messages().get("editor.error", errorLine,
+                errorColumn, errorDetail));
+        messageLabel.setForeground(errorColor());
+        messageLabel.setVisible(true);
+        statusLabel.setText(messages().get("editor.check.failed"));
+        highlight();
+    }
+
+    /** Clears the inline error and its source-line highlight. */
+    void clearBuildError() {
+        resetError();
         highlight();
     }
 
@@ -160,6 +223,7 @@ public final class ProgramEditorPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         actions.add(newButton);
         actions.add(openButton);
+        actions.add(checkButton);
         actions.add(languageLabel);
         actions.add(languageBox);
         languageLabel.setLabelFor(languageBox);
@@ -171,10 +235,16 @@ public final class ProgramEditorPanel extends JPanel {
         scroll.setBorder(BorderFactory.createEmptyBorder());
         add(scroll, BorderLayout.CENTER);
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        add(statusLabel, BorderLayout.SOUTH);
+        messageLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 6));
+        messageLabel.setVisible(false);
+        JPanel bottom = new JPanel(new BorderLayout());
+        bottom.add(statusLabel, BorderLayout.NORTH);
+        bottom.add(messageLabel, BorderLayout.SOUTH);
+        add(bottom, BorderLayout.SOUTH);
 
         newButton.addActionListener(event -> newProgram());
         openButton.addActionListener(event -> openProgram());
+        checkButton.addActionListener(event -> checkHandler.run());
         languageBox.addActionListener(event -> languageChanged());
         editor.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -222,6 +292,7 @@ public final class ProgramEditorPanel extends JPanel {
         if (language == null) {
             return;
         }
+        resetError();
         editorModel.setLanguage(language);
         highlight();
         updateStatus();
@@ -231,6 +302,7 @@ public final class ProgramEditorPanel extends JPanel {
         if (adjusting) {
             return;
         }
+        resetError();
         editorModel.setSource(editor.getText());
         updateStatus();
         if (!highlightPending) {
@@ -261,6 +333,7 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private void replaceDocument(String source) {
+        resetError();
         boolean previous = adjusting;
         adjusting = true;
         try {
@@ -297,6 +370,51 @@ public final class ProgramEditorPanel extends JPanel {
             document.setCharacterAttributes(token.getStart(),
                     token.getEnd() - token.getStart(), style, false);
         }
+        if (errorLine > 0) {
+            int[] range = lineRange(editor.getText(), errorLine);
+            if (range != null && range[1] > range[0]) {
+                SimpleAttributeSet errorStyle = new SimpleAttributeSet();
+                StyleConstants.setBackground(errorStyle, errorBackground());
+                document.setCharacterAttributes(range[0], range[1] - range[0],
+                        errorStyle, false);
+            }
+        }
+    }
+
+    private void resetError() {
+        errorLine = 0;
+        errorColumn = 0;
+        errorDetail = null;
+        messageLabel.setVisible(false);
+    }
+
+    private Color errorColor() {
+        return isDark(editor.getBackground())
+                ? new Color(0xFF, 0x90, 0x90) : new Color(0xA0, 0x20, 0x20);
+    }
+
+    private Color errorBackground() {
+        if (appModel.getVariant() == UiVariant.CRT) {
+            return new Color(0x10, 0x30, 0x10);
+        }
+        return isDark(editor.getBackground())
+                ? new Color(0x50, 0x20, 0x20) : new Color(0xFF, 0xE0, 0xE0);
+    }
+
+    private static int[] lineRange(String text, int line) {
+        int currentLine = 1;
+        int lineStart = 0;
+        for (int index = 0; index < text.length(); index++) {
+            if (text.charAt(index) != '\n') {
+                continue;
+            }
+            if (currentLine == line) {
+                return new int[] {lineStart, index};
+            }
+            currentLine++;
+            lineStart = index + 1;
+        }
+        return new int[] {lineStart, text.length()};
     }
 
     private Color colorFor(SyntaxHighlighter.Kind kind) {

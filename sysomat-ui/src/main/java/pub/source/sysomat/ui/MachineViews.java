@@ -343,6 +343,11 @@ public final class MachineViews extends JPanel {
         return editorModel;
     }
 
+    /** Returns the editor panel used for inline build/check messages. */
+    ProgramEditorPanel getEditorPanel() {
+        return editorPanel;
+    }
+
     /** Reapplies editor syntax colours after a visual-variant change. */
     public void applyVariant() {
         if (editorPanel != null) {

@@ -272,7 +272,11 @@ public class MainWindow extends JFrame {
                 new MemoryLabActions(controller, model));
         editorBuildManager = new EditorBuildManager(model, controller,
                 machineViews.getEditorModel(), this::showBuildError,
-                () -> setStatus(model.getMessages().get("status.built")));
+                () -> {
+                    machineViews.getEditorPanel().clearBuildError();
+                    setStatus(model.getMessages().get("status.built"));
+                });
+        machineViews.getEditorPanel().setCheckHandler(this::checkEditorProgram);
         controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
@@ -313,19 +317,34 @@ public class MainWindow extends JFrame {
             return editorBuildManager.prepare();
         } catch (RuntimeException e) {
             setStatus(model.getMessages().get("build.failed.generic"));
-            showError(model.getMessages().get("build.error.title"), e);
+            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
+            machineViews.getEditorPanel().showBuildError(1, 1, detail);
             return false;
+        }
+    }
+
+    private void checkEditorProgram() {
+        try {
+            ProgramBuildException error = editorBuildManager.check();
+            if (error == null) {
+                machineViews.getEditorPanel().showBuildSuccess();
+                setStatus(model.getMessages().get("status.checked"));
+            } else {
+                machineViews.getEditorPanel().showBuildError(error);
+                setStatus(model.getMessages().get("build.failed", error.getLine(),
+                        error.getColumn()));
+            }
+        } catch (RuntimeException e) {
+            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
+            machineViews.getEditorPanel().showBuildError(1, 1, detail);
+            setStatus(model.getMessages().get("build.failed.generic"));
         }
     }
 
     private void showBuildError(ProgramBuildException error) {
         setStatus(model.getMessages().get("build.failed", error.getLine(),
                 error.getColumn()));
-        JOptionPane.showMessageDialog(this,
-                model.getMessages().get("build.error", error.getLine(),
-                        error.getColumn(), error.getDetail()),
-                model.getMessages().get("build.error.title"),
-                JOptionPane.ERROR_MESSAGE);
+        machineViews.getEditorPanel().showBuildError(error);
     }
 
     /** Re-reads every visible string from the current messages. */

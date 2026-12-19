@@ -66,6 +66,30 @@ class EditorBuildManagerTest {
     }
 
     @Test
+    @DisplayName("check compiles without replacing or loading the current machine")
+    void checkDoesNotReplaceMachine() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, "old");
+        editor.setSource("section .text\nstart: nop\n");
+        List<ProgramBuildException> errors = new ArrayList<>();
+        AtomicInteger built = new AtomicInteger();
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, editor, errors::add, built::incrementAndGet);
+
+            assertEquals(null, manager.check());
+
+            assertSame(old, model.getLoader());
+            assertTrue(editor.isBuildRequired());
+            assertEquals(0, built.get());
+            assertTrue(errors.isEmpty());
+        }
+    }
+
+    @Test
     @DisplayName("a build error keeps the old loader and reports its position")
     void failedBuildKeepsOldMachine() throws Exception {
         Loader old = TestMachines.sampleLoader();
@@ -81,6 +105,7 @@ class EditorBuildManagerTest {
                     controller, editor, errors::add, () -> { });
             editor.setSource("section .text\nstart:\n    mov eax, missing\n");
 
+            assertEquals(3, manager.check().getLine());
             assertFalse(manager.prepare());
 
             assertSame(old, model.getLoader());

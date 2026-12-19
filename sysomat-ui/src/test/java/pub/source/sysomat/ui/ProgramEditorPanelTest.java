@@ -11,13 +11,17 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JTextPane;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.StyleConstants;
@@ -94,6 +98,39 @@ class ProgramEditorPanelTest {
     }
 
     @Test
+    @DisplayName("check button and inline errors visualize without a popup")
+    void checkButtonAndInlineErrors() {
+        String source = "section .text\nstart:\n    mov eax, missing\n";
+        ProgramEditorModel model = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, source);
+        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), model);
+        AtomicInteger checks = new AtomicInteger();
+        panel.setCheckHandler(checks::incrementAndGet);
+
+        button(panel, "Prüfen…").doClick();
+        assertEquals(1, checks.get());
+
+        JTextPane editor = editor(panel);
+        panel.showBuildError(new ProgramBuildException(3, 1,
+                "missing label", null));
+
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.isVisible() && label.getText().contains("Zeile 3")));
+        assertNotEquals(
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("section"))),
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("mov"))));
+
+        panel.showBuildSuccess();
+
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.isVisible() && label.getText().contains("Fehler in Zeile")));
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                "Prüfung erfolgreich".equals(label.getText())));
+    }
+
+    @Test
     @DisplayName("UTF-8 Assembler and SysC files load and New creates templates")
     void loadsFilesAndCreatesTemplates() throws Exception {
         ProgramEditorModel model = new ProgramEditorModel();
@@ -127,6 +164,18 @@ class ProgramEditorPanelTest {
 
     private static JComboBox<?> combo(ProgramEditorPanel panel) {
         return SwingTestSupport.find(panel, JComboBox.class).get(0);
+    }
+
+    private static JButton button(ProgramEditorPanel panel, String text) {
+        return SwingTestSupport.find(panel, JButton.class).stream()
+                .filter(candidate -> text.equals(candidate.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "missing button: " + text));
+    }
+
+    private static java.util.List<JLabel> labels(ProgramEditorPanel panel) {
+        return SwingTestSupport.find(panel, JLabel.class);
     }
 
     private static AttributeSet attributes(JTextPane editor, int offset) {
