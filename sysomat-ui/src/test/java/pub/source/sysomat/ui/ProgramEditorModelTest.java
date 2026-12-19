@@ -69,6 +69,9 @@ class ProgramEditorModelTest {
 
         model.newProgram(ProgramEditorModel.Language.SYSC);
         assertEquals(true, model.isBuildRequired());
+        model.markBuilt();
+        model.requestBuild();
+        assertEquals(true, model.isBuildRequired());
     }
 
     @Test

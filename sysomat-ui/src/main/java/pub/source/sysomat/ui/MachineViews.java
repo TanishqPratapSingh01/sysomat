@@ -29,6 +29,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.ListModel;
@@ -41,10 +42,10 @@ import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
  * The machine views of tasks T7.2, T7.3, T8.1, T8.2, T8.3 and GUI
- * phases 1 and 2: a tabbed panel with a read-only system overview, the
- * register and flags table, a virtualised hexdump, the disassembly with the
- * running instruction and breakpoints marked, the stack, the page-table/TLB
- * memory laboratory, live page-fault statistics, and the source editor.
+ * phases 1, 2, 3, 3a and 4: a tabbed panel with a read-only system overview,
+ * the register and flags table, a virtualised hexdump, the disassembly with
+ * the running instruction and breakpoints marked, the stack, the page-table/TLB
+ * memory laboratory, live page-fault statistics, and the project source editor.
  *
  * <p>Machine reads are confined to {@link #refresh()}, which the main
  * window calls under the controller's read lock after construction and
@@ -106,9 +107,11 @@ public final class MachineViews extends JPanel {
     private SystemOverviewModel overviewModel;
     /** Panel of the read-only system overview start page. */
     private SystemOverviewPanel overviewPanel;
-    /** Headless model of the GUI-2 source editor. */
-    private final ProgramEditorModel editorModel = new ProgramEditorModel();
-    /** Panel of the GUI-2 Assembler/SysC source editor. */
+    /** Headless project model of the GUI-4 editor documents. */
+    private final ProjectModel projectModel;
+    /** Panel of the GUI-4 project tree. */
+    private ProjectTreePanel projectTreePanel;
+    /** Panel of the Assembler/SysC source editor. */
     private ProgramEditorPanel editorPanel;
 
     /** Tabbed pane holding all machine view tabs. */
@@ -155,6 +158,8 @@ public final class MachineViews extends JPanel {
      */
     public MachineViews(AppModel model) {
         this.model = model;
+        projectModel = new ProjectModel(
+                model.getMessages().get("project.initialProgram"));
         setLayout(new BorderLayout());
         createModels(model.getLoader());
         buildTabs();
@@ -230,8 +235,17 @@ public final class MachineViews extends JPanel {
         pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
         pageFaultPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, pageFaultPanel);
-        editorPanel = new ProgramEditorPanel(model, editorModel);
-        tabs.addTab(null, editorPanel);
+        editorPanel = new ProgramEditorPanel(model,
+                projectModel.getSelected().getModel());
+        projectTreePanel = new ProjectTreePanel(model, projectModel);
+        projectTreePanel.setSelectionHandler(this::selectDocument);
+        JSplitPane editorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+                projectTreePanel, editorPanel);
+        editorSplit.setResizeWeight(0.25);
+        editorSplit.setContinuousLayout(true);
+        JPanel editorTab = new JPanel(new BorderLayout());
+        editorTab.add(editorSplit, BorderLayout.CENTER);
+        tabs.addTab(null, editorTab);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -338,9 +352,25 @@ public final class MachineViews extends JPanel {
         refresh();
     }
 
-    /** Returns the source model used by the GUI-3 execution guard. */
+    /** Selects a project document and shows it in the existing editor. */
+    private void selectDocument(ProjectModel.Document document) {
+        projectModel.select(document);
+        editorPanel.setModel(document.getModel());
+    }
+
+    /** Returns the source model of the currently selected document. */
     ProgramEditorModel getEditorModel() {
-        return editorModel;
+        return projectModel.getSelected().getModel();
+    }
+
+    /** Returns whether Step/Start may load the selected document as a program. */
+    boolean isProgramDocumentSelected() {
+        return projectModel.getSelected().getKind() == ProjectModel.Kind.PROGRAM;
+    }
+
+    /** Returns the project model for focused GUI-4 tests. */
+    ProjectModel getProjectModel() {
+        return projectModel;
     }
 
     /** Returns the editor panel used for inline build/check messages. */
@@ -367,6 +397,7 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(6, messages.get("view.tab.pagefault"));
         tabs.setTitleAt(7, messages.get("view.tab.editor"));
         overviewPanel.applyTexts();
+        projectTreePanel.applyTexts();
         editorPanel.applyTexts();
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();

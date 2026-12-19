@@ -271,7 +271,8 @@ public class MainWindow extends JFrame {
         machineViews.setMemoryLabActionHandler(
                 new MemoryLabActions(controller, model));
         editorBuildManager = new EditorBuildManager(model, controller,
-                machineViews.getEditorModel(), this::showBuildError,
+                machineViews::getEditorModel,
+                machineViews::isProgramDocumentSelected, this::showBuildError,
                 () -> {
                     machineViews.getEditorPanel().clearBuildError();
                     setStatus(model.getMessages().get("status.built"));

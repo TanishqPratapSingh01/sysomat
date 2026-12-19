@@ -51,8 +51,8 @@ public final class ProgramEditorPanel extends JPanel {
 
     /** Application model supplying messages and the visual variant. */
     private final AppModel appModel;
-    /** Headless source-language and source-text model. */
-    private final ProgramEditorModel editorModel;
+    /** Headless source-language and source-text model of the selected document. */
+    private ProgramEditorModel editorModel;
     /** Editable source document with syntax attributes. */
     private final JTextPane editor = new JTextPane();
     /** Button for the explicit editor actions. */
@@ -111,6 +111,24 @@ public final class ProgramEditorPanel extends JPanel {
             throw new IllegalArgumentException("handler must not be null");
         }
         checkHandler = handler;
+    }
+
+    /**
+     * Shows another project document. The previous document keeps its model,
+     * so edits made in different documents are not lost during a switch.
+     *
+     * @param model selected document model, not {@code null}
+     */
+    void setModel(ProgramEditorModel model) {
+        if (model == null) {
+            throw new IllegalArgumentException("model must not be null");
+        }
+        if (editorModel == model) {
+            return;
+        }
+        editorModel = model;
+        replaceDocument(model.getSource());
+        applyTexts();
     }
 
     /** Re-reads all visible strings without replacing the source document. */

@@ -13,6 +13,7 @@ package pub.source.sysomat.ui;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +26,9 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextPane;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -165,6 +169,33 @@ class MachineViewsTest {
         return SwingTestSupport.find(panel, JLabel.class).stream()
                 .map(JLabel::getText)
                 .anyMatch(text -> text != null && text.contains(fragment));
+    }
+
+    @Test
+    @DisplayName("the project tree switches the existing editor document")
+    void projectTreeSwitchesEditorDocument() {
+        MachineViews views = germanViews();
+        assertTrue(views.isProgramDocumentSelected());
+        ProjectModel project = views.getProjectModel();
+        ProjectModel.Document scheduler = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProjectTreePanel treePanel = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+        treePanel.rebuild();
+        DefaultMutableTreeNode root = (DefaultMutableTreeNode) treePanel
+                .getTree().getModel().getRoot();
+        DefaultMutableTreeNode category =
+                (DefaultMutableTreeNode) root.getChildAt(1);
+        DefaultMutableTreeNode leaf =
+                (DefaultMutableTreeNode) category.getChildAt(0);
+
+        treePanel.getTree().setSelectionPath(new TreePath(leaf.getPath()));
+
+        assertSame(scheduler.getModel(), views.getEditorModel());
+        assertFalse(views.isProgramDocumentSelected());
+        JTextPane editor = SwingTestSupport.find(views, JTextPane.class).get(0);
+        assertEquals(scheduler.getModel().getSource(), editor.getText());
     }
 
     @Test

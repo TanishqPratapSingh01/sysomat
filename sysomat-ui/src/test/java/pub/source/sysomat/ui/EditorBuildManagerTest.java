@@ -19,7 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -118,6 +120,61 @@ class EditorBuildManagerTest {
             controller.step();
             controller.awaitIdle();
             assertEquals(oldTime + 1, old.getCpu().getLogicalTime());
+        }
+    }
+
+    @Test
+    @DisplayName("an OS component document is never loaded as a user program")
+    void nonProgramDocumentIsNotLoaded() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        editor.requestBuild();
+        AtomicBoolean program = new AtomicBoolean(false);
+        List<ProgramBuildException> errors = new ArrayList<>();
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, program::get, errors::add,
+                    () -> { });
+
+            assertFalse(manager.prepare());
+
+            assertSame(old, model.getLoader());
+            assertEquals(1, errors.size());
+            assertTrue(errors.get(0).getDetail().contains("später"));
+        }
+    }
+
+    @Test
+    @DisplayName("the supplier builds the currently selected project document")
+    void supplierFollowsSelectedDocument() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel first = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, "old");
+        ProgramEditorModel second = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER,
+                "section .text\nstart:\n"
+                        + "    mov eax, 1\n    mov ebx, 42\n    int 0x80\n");
+        second.requestBuild();
+        AtomicReference<ProgramEditorModel> selected =
+                new AtomicReference<>(first);
+        AtomicInteger built = new AtomicInteger();
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, selected::get, error -> { },
+                    built::incrementAndGet);
+
+            selected.set(second);
+            assertEquals(null, manager.check());
+            assertTrue(manager.prepare());
+
+            assertNotSame(old, model.getLoader());
+            assertFalse(second.isBuildRequired());
+            assertEquals(1, built.get());
         }
     }
 

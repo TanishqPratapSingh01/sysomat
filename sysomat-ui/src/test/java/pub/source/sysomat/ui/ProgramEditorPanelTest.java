@@ -153,6 +153,32 @@ class ProgramEditorPanelTest {
         assertTrue(editor(panel).getText().contains("int main()"));
     }
 
+    @Test
+    @DisplayName("switching project documents preserves each document model")
+    void switchesDocumentModels() throws Exception {
+        ProgramEditorModel first = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, "first");
+        ProgramEditorModel second = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC, "second");
+        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), first);
+        JTextPane editor = editor(panel);
+
+        editor.getDocument().insertString(editor.getDocument().getLength(),
+                " edited", null);
+        panel.setModel(second);
+        assertEquals("second", editor.getText());
+        assertEquals(ProgramEditorModel.Language.SYSC.ordinal(),
+                combo(panel).getSelectedIndex());
+
+        editor.getDocument().insertString(editor.getDocument().getLength(),
+                " edited", null);
+        assertEquals("first edited", first.getSource());
+        assertEquals("second edited", second.getSource());
+
+        panel.setModel(first);
+        assertEquals("first edited", editor.getText());
+    }
+
     private static AppModel germanModel() {
         return new AppModel(Locale.GERMAN, Theme.LIGHT,
                 TestMachines.sampleLoader());

@@ -10,7 +10,9 @@
  */
 package pub.source.sysomat.ui;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import pub.source.sysomat.lang.Loader;
 
@@ -18,13 +20,20 @@ import pub.source.sysomat.lang.Loader;
  * Coordinates the GUI-3 editor build with the machine controller. Building
  * happens without the machine write lock; only a successful build pauses and
  * replaces the current machine. A source error is reported and cancels the
- * requested Step/Start without changing the old loader.
+ * requested Step/Start without changing the old loader. GUI-4 rejects
+ * Step/Start for OS-component documents until their installation phase.
+ *
+ * <p>GUI-4 supplies the currently selected project document through a
+ * supplier. The fixed-model constructor remains available for the original
+ * GUI-3 tests and callers.</p>
  */
 final class EditorBuildManager {
 
     private final AppModel model;
     private final MachineController controller;
-    private final ProgramEditorModel editor;
+    private final Supplier<ProgramEditorModel> editorSupplier;
+    /** Whether the selected document is a user program that may be loaded. */
+    private final BooleanSupplier programDocument;
     private final Consumer<ProgramBuildException> errorHandler;
     private final Runnable builtHandler;
 
@@ -32,15 +41,49 @@ final class EditorBuildManager {
             ProgramEditorModel editor,
             Consumer<ProgramBuildException> errorHandler,
             Runnable builtHandler) {
-        if (model == null || controller == null || editor == null
-                || errorHandler == null || builtHandler == null) {
+        this(model, controller, fixedEditor(editor), errorHandler, builtHandler);
+    }
+
+    private static Supplier<ProgramEditorModel> fixedEditor(
+            ProgramEditorModel editor) {
+        if (editor == null) {
+            throw new IllegalArgumentException("editor must not be null");
+        }
+        return () -> editor;
+    }
+
+    EditorBuildManager(AppModel model, MachineController controller,
+            Supplier<ProgramEditorModel> editorSupplier,
+            Consumer<ProgramBuildException> errorHandler,
+            Runnable builtHandler) {
+        this(model, controller, editorSupplier, () -> true,
+                errorHandler, builtHandler);
+    }
+
+    EditorBuildManager(AppModel model, MachineController controller,
+            Supplier<ProgramEditorModel> editorSupplier,
+            BooleanSupplier programDocument,
+            Consumer<ProgramBuildException> errorHandler,
+            Runnable builtHandler) {
+        if (model == null || controller == null || editorSupplier == null
+                || programDocument == null || errorHandler == null
+                || builtHandler == null) {
             throw new IllegalArgumentException("arguments must not be null");
         }
         this.model = model;
         this.controller = controller;
-        this.editor = editor;
+        this.editorSupplier = editorSupplier;
+        this.programDocument = programDocument;
         this.errorHandler = errorHandler;
         this.builtHandler = builtHandler;
+    }
+
+    private ProgramEditorModel editor() {
+        ProgramEditorModel editor = editorSupplier.get();
+        if (editor == null) {
+            throw new IllegalStateException("selected editor model is null");
+        }
+        return editor;
     }
 
     /**
@@ -49,6 +92,7 @@ final class EditorBuildManager {
      * @return {@code null} on success, otherwise the positioned build error
      */
     ProgramBuildException check() {
+        ProgramEditorModel editor = editor();
         try {
             ProgramBuilder.check(editor.getLanguage(), editor.getSource());
             return null;
@@ -63,6 +107,12 @@ final class EditorBuildManager {
      * @return {@code true} when the requested action may proceed
      */
     boolean prepare() {
+        if (!programDocument.getAsBoolean()) {
+            errorHandler.accept(new ProgramBuildException(1, 1,
+                    model.getMessages().get("editor.component.notProgram"), null));
+            return false;
+        }
+        ProgramEditorModel editor = editor();
         if (!editor.isBuildRequired()) {
             return true;
         }

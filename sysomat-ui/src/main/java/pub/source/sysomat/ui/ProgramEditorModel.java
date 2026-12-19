@@ -140,6 +140,11 @@ public final class ProgramEditorModel {
         return buildRequired;
     }
 
+    /** Marks the current source as needing a build without changing it. */
+    public void requestBuild() {
+        buildRequired = true;
+    }
+
     /** Marks the current source as successfully built and loaded. */
     public void markBuilt() {
         buildRequired = false;

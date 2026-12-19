@@ -1,0 +1,134 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.swing.JComboBox;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Swing tests for the GUI-4 project tree. */
+class ProjectTreePanelTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    @DisplayName("tree categories are localized and leaves are sorted")
+    void treeIsLocalizedAndSorted() {
+        AppModel appModel = germanModel();
+        ProjectModel project = new ProjectModel("Program 1");
+        project.addDocument("z-last", ProjectModel.Kind.PROGRAM,
+                ProgramEditorModel.Language.ASSEMBLER, "z");
+        project.addDocument("a-first", ProjectModel.Kind.PROGRAM,
+                ProgramEditorModel.Language.ASSEMBLER, "a");
+        project.addDocument("Scheduler", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProjectTreePanel panel = new ProjectTreePanel(appModel, project);
+
+        DefaultMutableTreeNode root = root(panel);
+        assertEquals("Projekt", root.getUserObject());
+        assertEquals(4, root.getChildCount());
+        DefaultMutableTreeNode programs =
+                (DefaultMutableTreeNode) root.getChildAt(0);
+        assertEquals(3, programs.getChildCount());
+        assertEquals("a-first", documentAt(programs, 0).getName());
+        assertEquals("Program 1", documentAt(programs, 1).getName());
+        assertEquals("z-last", documentAt(programs, 2).getName());
+        assertEquals("Programm", ((DefaultMutableTreeNode) root.getChildAt(0))
+                .getUserObject());
+
+        appModel.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+        assertEquals("Project", root(panel).getUserObject());
+        assertEquals("Program", ((DefaultMutableTreeNode) root(panel)
+                .getChildAt(0)).getUserObject());
+    }
+
+    @Test
+    @DisplayName("selecting a leaf selects its independent document")
+    void selectingLeafNotifiesOwner() {
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectModel.Document document = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
+        AtomicReference<ProjectModel.Document> selected =
+                new AtomicReference<>();
+        panel.setSelectionHandler(selected::set);
+        DefaultMutableTreeNode root = root(panel);
+        DefaultMutableTreeNode category =
+                (DefaultMutableTreeNode) root.getChildAt(1);
+        DefaultMutableTreeNode leaf =
+                (DefaultMutableTreeNode) category.getChildAt(0);
+
+        panel.getTree().setSelectionPath(new TreePath(leaf.getPath()));
+
+        assertSame(document, project.getSelected());
+        assertSame(document, selected.get());
+    }
+
+    @Test
+    @DisplayName("New and Open create selectable UTF-8 documents")
+    void newAndOpenCreateDocuments() throws Exception {
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectTreePanel panel = new ProjectTreePanel(germanModel(), project);
+        java.util.List<JComboBox> boxes =
+                SwingTestSupport.find(panel, JComboBox.class);
+        boxes.get(0).setSelectedIndex(ProjectModel.Kind.SCHEDULER.ordinal());
+        boxes.get(1).setSelectedIndex(
+                ProgramEditorModel.Language.SYSC.ordinal());
+
+        ProjectModel.Document created = panel.newDocument();
+        assertEquals(ProjectModel.Kind.SCHEDULER, created.getKind());
+        assertEquals(ProgramEditorModel.Language.SYSC,
+                created.getModel().getLanguage());
+        assertTrue(created.getModel().getSource().contains("int main()"));
+        assertSame(created, project.getSelected());
+
+        Path source = tempDir.resolve("trap.sysc");
+        String text = "int main() {\n    return 7;\n}\n// Grüße\n";
+        Files.writeString(source, text);
+        ProjectModel.Document opened = panel.open(source.toFile());
+        assertEquals("trap", opened.getName());
+        assertEquals(text, opened.getModel().getSource());
+        assertEquals(ProgramEditorModel.Language.SYSC,
+                opened.getModel().getLanguage());
+        assertSame(opened, project.getSelected());
+    }
+
+    private static AppModel germanModel() {
+        return new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+    }
+
+    private static DefaultMutableTreeNode root(ProjectTreePanel panel) {
+        return (DefaultMutableTreeNode) panel.getTree().getModel().getRoot();
+    }
+
+    private static ProjectModel.Document documentAt(
+            DefaultMutableTreeNode category, int index) {
+        return (ProjectModel.Document) ((DefaultMutableTreeNode)
+                category.getChildAt(index)).getUserObject();
+    }
+}

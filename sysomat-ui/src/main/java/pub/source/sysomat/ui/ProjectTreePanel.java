@@ -1,0 +1,364 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.GridLayout;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Consumer;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTree;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreePath;
+
+/**
+ * Project tree of GUI-4. The tree contains independently editable documents
+ * grouped by component kind. Selecting a leaf notifies the owner, which
+ * shows that document in the existing source editor. New and Open create a
+ * new project document; they do not install an operating-system component.
+ */
+final class ProjectTreePanel extends JPanel {
+
+    private static final long serialVersionUID = 1L;
+
+    private final AppModel appModel;
+    private final ProjectModel projectModel;
+    private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
+    private final DefaultTreeModel treeModel = new DefaultTreeModel(root);
+    private final JTree tree = new JTree(treeModel);
+    private final Map<ProjectModel.Kind, DefaultMutableTreeNode> categories =
+            new EnumMap<>(ProjectModel.Kind.class);
+    private final JLabel kindLabel = new JLabel();
+    private final JLabel languageLabel = new JLabel();
+    private final JComboBox<String> kindBox = new JComboBox<>();
+    private final JComboBox<String> languageBox = new JComboBox<>();
+    private final JButton newButton = new JButton();
+    private final JButton openButton = new JButton();
+    private Consumer<ProjectModel.Document> selectionHandler = document -> { };
+    private boolean adjusting;
+
+    /**
+     * Creates the project tree.
+     *
+     * @param appModel application messages and theme, not {@code null}
+     * @param projectModel project whose documents are displayed, not {@code null}
+     */
+    ProjectTreePanel(AppModel appModel, ProjectModel projectModel) {
+        if (appModel == null || projectModel == null) {
+            throw new IllegalArgumentException("models must not be null");
+        }
+        this.appModel = appModel;
+        this.projectModel = projectModel;
+        setLayout(new BorderLayout(4, 4));
+        setPreferredSize(new Dimension(230, 400));
+        buildContent();
+        applyTexts();
+    }
+
+    private Messages messages() {
+        return appModel.getMessages();
+    }
+
+    private void buildContent() {
+        tree.setRootVisible(true);
+        tree.setShowsRootHandles(true);
+        tree.getSelectionModel().setSelectionMode(
+                javax.swing.tree.TreeSelectionModel.SINGLE_TREE_SELECTION);
+        tree.addTreeSelectionListener(event -> selectionChanged());
+        add(new JScrollPane(tree), BorderLayout.CENTER);
+
+        JPanel controls = new JPanel(new GridLayout(0, 1, 3, 3));
+        controls.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        controls.add(kindLabel);
+        controls.add(kindBox);
+        controls.add(languageLabel);
+        controls.add(languageBox);
+        controls.add(newButton);
+        controls.add(openButton);
+        add(controls, BorderLayout.NORTH);
+
+        kindLabel.setLabelFor(kindBox);
+        languageLabel.setLabelFor(languageBox);
+        newButton.addActionListener(event -> newDocument());
+        openButton.addActionListener(event -> chooseDocument());
+    }
+
+    /**
+     * Sets the callback invoked after a document leaf is selected.
+     *
+     * @param handler callback, not {@code null}
+     */
+    void setSelectionHandler(Consumer<ProjectModel.Document> handler) {
+        if (handler == null) {
+            throw new IllegalArgumentException("handler must not be null");
+        }
+        selectionHandler = handler;
+    }
+
+    /** Re-reads all visible strings and rebuilds the localized tree. */
+    void applyTexts() {
+        ProjectModel.Kind selectedKind = selectedKind();
+        ProgramEditorModel.Language selectedLanguage = selectedLanguage();
+        adjusting = true;
+        try {
+            root.setUserObject(messages().get("project.root"));
+            kindLabel.setText(messages().get("project.kind"));
+            languageLabel.setText(messages().get("project.language"));
+            newButton.setText(messages().get("project.new"));
+            openButton.setText(messages().get("project.open"));
+            kindBox.removeAllItems();
+            for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
+                kindBox.addItem(messages().get(kindKey(kind)));
+            }
+            languageBox.removeAllItems();
+            languageBox.addItem(messages().get("editor.language.assembler"));
+            languageBox.addItem(messages().get("editor.language.sysc"));
+            kindBox.setSelectedIndex(selectedKind.ordinal());
+            languageBox.setSelectedIndex(selectedLanguage.ordinal());
+        } finally {
+            adjusting = false;
+        }
+        rebuild();
+    }
+
+    /** Rebuilds category nodes and sorts document leaves by display name. */
+    final void rebuild() {
+        ProjectModel.Document selected = projectModel.getSelected();
+        adjusting = true;
+        try {
+            root.removeAllChildren();
+            categories.clear();
+            for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
+                DefaultMutableTreeNode category = new DefaultMutableTreeNode(
+                        messages().get(kindKey(kind)));
+                categories.put(kind, category);
+                root.add(category);
+                List<ProjectModel.Document> documents = new ArrayList<>();
+                for (ProjectModel.Document document : projectModel.getDocuments()) {
+                    if (document.getKind() == kind) {
+                        documents.add(document);
+                    }
+                }
+                documents.sort(Comparator.comparing(ProjectModel.Document::getName,
+                        String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(ProjectModel.Document::getName));
+                for (ProjectModel.Document document : documents) {
+                    category.add(new DefaultMutableTreeNode(document));
+                }
+            }
+            treeModel.reload();
+            for (int row = 0; row < tree.getRowCount(); row++) {
+                tree.expandRow(row);
+            }
+            selectNode(selected);
+        } finally {
+            adjusting = false;
+        }
+    }
+
+    private void selectNode(ProjectModel.Document selected) {
+        for (DefaultMutableTreeNode category : categories.values()) {
+            for (int index = 0; index < category.getChildCount(); index++) {
+                DefaultMutableTreeNode node =
+                        (DefaultMutableTreeNode) category.getChildAt(index);
+                if (node.getUserObject() == selected) {
+                    tree.setSelectionPath(new TreePath(node.getPath()));
+                    return;
+                }
+            }
+        }
+        tree.setSelectionPath(new TreePath(root.getPath()));
+    }
+
+    private void selectionChanged() {
+        if (adjusting) {
+            return;
+        }
+        Object component = tree.getLastSelectedPathComponent();
+        if (!(component instanceof DefaultMutableTreeNode)) {
+            return;
+        }
+        Object value = ((DefaultMutableTreeNode) component).getUserObject();
+        if (value instanceof ProjectModel.Document) {
+            ProjectModel.Document document = (ProjectModel.Document) value;
+            projectModel.select(document);
+            selectionHandler.accept(document);
+        }
+    }
+
+    /**
+     * Creates and selects a new document of the chosen component kind.
+     *
+     * @return the new document
+     */
+    ProjectModel.Document newDocument() {
+        ProjectModel.Kind kind = selectedKind();
+        ProgramEditorModel.Language language = selectedLanguage();
+        ProgramEditorModel template = new ProgramEditorModel();
+        template.newProgram(language);
+        ProjectModel.Document document = projectModel.addDocument(
+                uniqueName(kind), kind, language, template.getSource());
+        projectModel.select(document);
+        rebuild();
+        selectionHandler.accept(document);
+        return document;
+    }
+
+    private String uniqueName(ProjectModel.Kind kind) {
+        String base = messages().get(documentKey(kind));
+        int number = 1;
+        String candidate;
+        do {
+            candidate = base + " " + number++;
+        } while (containsName(candidate));
+        return candidate;
+    }
+
+    private boolean containsName(String name) {
+        for (ProjectModel.Document document : projectModel.getDocuments()) {
+            if (document.getName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void chooseDocument() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(messages().get("project.open.title"));
+        chooser.setFileFilter(new FileNameExtensionFilter(
+                messages().get("editor.filter.source"), "asm", "sysc"));
+        if (chooser.showOpenDialog(SwingUtilities.getWindowAncestor(this))
+                != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            open(chooser.getSelectedFile());
+        } catch (IOException | RuntimeException e) {
+            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
+            JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
+                    messages().get("project.open.failed", detail),
+                    messages().get("project.open.failed.title"),
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * Loads a UTF-8 source file as a new project document.
+     *
+     * @param file source file, not {@code null}
+     * @return the new document
+     * @throws IOException if the file cannot be read
+     */
+    ProjectModel.Document open(File file) throws IOException {
+        if (file == null) {
+            throw new IllegalArgumentException("file must not be null");
+        }
+        String source = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+        ProgramEditorModel.Language language = languageFor(file);
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            name = name.substring(0, dot);
+        }
+        if (name.isEmpty()) {
+            name = messages().get(documentKey(selectedKind()));
+        }
+        ProjectModel.Document document = projectModel.addDocument(name,
+                selectedKind(), language, source);
+        projectModel.select(document);
+        rebuild();
+        selectionHandler.accept(document);
+        return document;
+    }
+
+    private ProgramEditorModel.Language languageFor(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".sysc")) {
+            return ProgramEditorModel.Language.SYSC;
+        }
+        if (name.endsWith(".asm")) {
+            return ProgramEditorModel.Language.ASSEMBLER;
+        }
+        return selectedLanguage();
+    }
+
+    private ProjectModel.Kind selectedKind() {
+        int index = kindBox.getSelectedIndex();
+        ProjectModel.Kind[] kinds = ProjectModel.Kind.values();
+        return index < 0 || index >= kinds.length ? ProjectModel.Kind.PROGRAM
+                : kinds[index];
+    }
+
+    private ProgramEditorModel.Language selectedLanguage() {
+        int index = languageBox.getSelectedIndex();
+        ProgramEditorModel.Language[] languages =
+                ProgramEditorModel.Language.values();
+        return index < 0 || index >= languages.length
+                ? ProgramEditorModel.Language.ASSEMBLER : languages[index];
+    }
+
+    private static String kindKey(ProjectModel.Kind kind) {
+        switch (kind) {
+            case PROGRAM:
+                return "project.kind.program";
+            case SCHEDULER:
+                return "project.kind.scheduler";
+            case PAGE_REPLACEMENT:
+                return "project.kind.pageReplacement";
+            case TRAP_HANDLER:
+                return "project.kind.trapHandler";
+            default:
+                throw new IllegalArgumentException("unknown kind: " + kind);
+        }
+    }
+
+    private static String documentKey(ProjectModel.Kind kind) {
+        switch (kind) {
+            case PROGRAM:
+                return "project.document.program";
+            case SCHEDULER:
+                return "project.document.scheduler";
+            case PAGE_REPLACEMENT:
+                return "project.document.pageReplacement";
+            case TRAP_HANDLER:
+                return "project.document.trapHandler";
+            default:
+                throw new IllegalArgumentException("unknown kind: " + kind);
+        }
+    }
+
+    /** @return tree component for focused Swing tests */
+    JTree getTree() {
+        return tree;
+    }
+}
