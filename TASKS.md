@@ -140,8 +140,10 @@ Legende: [ ] offen, [x] erledigt. Abhängigkeiten in Klammern, „—“ bedeute
   - Abnahme: `mvn javadoc:javadoc` ohne Warnungen für core und lang.
   - Agent-Umsetzung: JavaDoc für öffentliche APIs in core/lang, Paketübersichten und Architekturübersicht in `sysomat-core`; fehlende Standardkonstruktoren ausdrücklich dokumentiert und die fehlerhafte MMU-Paketdeklaration korrigiert.
   - Verifiziert: `mvn -pl sysomat-core,sysomat-lang -am clean javadoc:javadoc` ohne Quelltext-Warnungen und `mvn -q verify` grün.
-- [ ] T9.4 (T9.3) Zur Laufzeit zwischen drei Oberflächenvarianten wechseln: bisherige Normal-UI, Retro-Farbschema-UI und Full-blown-CRT-Optik-UI.
+- [x] T9.4 (T9.3) Zur Laufzeit zwischen drei Oberflächenvarianten wechseln: bisherige Normal-UI, Retro-Farbschema-UI und Full-blown-CRT-Optik-UI.
   - Abnahme: Umschaltung ohne Neustart über das Ansichtsmenü; Normal-UI bleibt unverändert, Retro ändert das Farbschema, CRT ergänzt Pixel-Schrift, Scanlines und Phosphor-Optik; alle Ansichten, mehrsprachigen Texte und Funktionen bleiben in allen drei Modi vollständig bedienbar.
+  - Agent-Umsetzung: `UiVariant` NORMAL/RETRO/CRT mit Property-Events und Ansichtsmenü; reversible Retro-/CRT-Farben und Schriften, CRT-Scanlines auch im Handbuch; Sessions Version 2 mit Variante, Version 1 bleibt NORMAL und byte-kompatibel.
+  - Verifiziert: `mvn -q verify`, Modell-/Session-/Style-Tests und Xvfb-Smoke-Test mit allen sechs Tabs, Sprachwechsel, Step-Bedienung, CRT-Handbuch und Rückstellung auf NORMAL grün.
 
 ## Backlog (nicht in dieser Ausbaustufe; bei Erreichen von M9 mit dem Auftraggeber abstimmen)
 

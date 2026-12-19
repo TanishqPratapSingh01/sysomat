@@ -98,4 +98,32 @@ class SessionStoreTest {
         assertTrue(file.exists(), "file was not written");
         assertArrayEquals(data, SessionStore.read(file));
     }
+
+    @Test
+    @DisplayName("version 2 round-trips the visual variant")
+    void variantRoundTrip() {
+        byte[] data = SessionStore.saveWithVariant(Locale.ENGLISH,
+                Theme.DARK, UiVariant.CRT, SNAPSHOT);
+        SessionStore.SessionData restored = SessionStore.load(data);
+        assertEquals(UiVariant.CRT, restored.getVariant());
+        assertEquals(Theme.DARK, restored.getTheme());
+        assertArrayEquals(SNAPSHOT, restored.getSnapshot());
+    }
+
+    @Test
+    @DisplayName("version 1 sessions default to the normal variant")
+    void versionOneDefaultsToNormal() {
+        SessionStore.SessionData restored = SessionStore.load(
+                SessionStore.save(Locale.GERMAN, Theme.LIGHT, SNAPSHOT));
+        assertEquals(UiVariant.NORMAL, restored.getVariant());
+    }
+
+    @Test
+    @DisplayName("a null variant is stored as normal")
+    void nullVariantDefaultsToNormal() {
+        SessionStore.SessionData restored = SessionStore.load(
+                SessionStore.saveWithVariant(Locale.GERMAN, Theme.LIGHT,
+                        null, SNAPSHOT));
+        assertEquals(UiVariant.NORMAL, restored.getVariant());
+    }
 }

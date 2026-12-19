@@ -21,43 +21,71 @@ import java.util.Locale;
 
 /**
  * Serialises a session (task T7.1): a machine snapshot (task T5.4,
- * {@link MachineSnapshot}) together with the view settings language
- * and theme. The byte form is versioned; file access lives in this UI
- * module because AGENTS.md section 3.2 keeps file I/O out of core and
- * lang.
+ * {@link MachineSnapshot}) together with the view settings language,
+ * colour theme and visual variant. The byte form is versioned; file
+ * access lives in this UI module because AGENTS.md section 3.2 keeps
+ * file I/O out of core and lang.
  *
- * <p>Form (big-endian, as written by {@link DataOutputStream}):</p>
+ * <p>Version 1 has the original form (big-endian, as written by
+ * {@link DataOutputStream}):</p>
  * <pre>
  * int    magic           {@link #SESSION_MAGIC}
- * int    version         {@link #SESSION_VERSION}
+ * int    version         1
  * utf    locale language tag ("de" or "en")
  * utf    theme name      ("LIGHT" or "DARK")
  * int    snapshot length
  * byte[] machine snapshot
  * </pre>
+ *
+ * <p>Version 2 inserts a UTF variant name after the theme and otherwise
+ * uses the same fields. Version 1 remains readable and means
+ * {@link UiVariant#NORMAL}.</p>
  */
 public final class SessionStore {
 
     /** Magic of the session form, ASCII "SES1". */
     public static final int SESSION_MAGIC = 0x53455331;
-    /** Version of the session form. */
+    /** Version of the original session form. */
     public static final int SESSION_VERSION = 1;
+    /** Version of the session form with a visual variant. */
+    public static final int SESSION_VERSION_VARIANT = 2;
 
     private SessionStore() {
     }
 
     /**
-     * Builds the session bytes.
+     * Builds a version 1 session bytes without a visual variant.
      *
      * @param locale   the interface language to store
      * @param theme    the colour theme to store
      * @param snapshot the machine snapshot bytes, not {@code null}
      * @return the session bytes
-     * @throws IllegalArgumentException if the snapshot is
-     *         {@code null}
+     * @throws IllegalArgumentException if the snapshot is {@code null}
      */
     public static byte[] save(Locale locale, Theme theme,
             byte[] snapshot) {
+        return write(locale, theme, null, snapshot, SESSION_VERSION);
+    }
+
+    /**
+     * Builds a version 2 session including the visual variant.
+     *
+     * @param locale   the interface language to store
+     * @param theme    the colour theme to store
+     * @param variant  the visual variant, {@code null} selects NORMAL
+     * @param snapshot the machine snapshot bytes, not {@code null}
+     * @return the session bytes
+     * @throws IllegalArgumentException if the snapshot is {@code null}
+     */
+    public static byte[] saveWithVariant(Locale locale, Theme theme,
+            UiVariant variant, byte[] snapshot) {
+        return write(locale, theme,
+                variant == null ? UiVariant.NORMAL : variant, snapshot,
+                SESSION_VERSION_VARIANT);
+    }
+
+    private static byte[] write(Locale locale, Theme theme,
+            UiVariant variant, byte[] snapshot, int version) {
         if (snapshot == null) {
             throw new IllegalArgumentException(
                     "snapshot must not be null");
@@ -66,9 +94,13 @@ public final class SessionStore {
         DataOutputStream out = new DataOutputStream(bytes);
         try {
             out.writeInt(SESSION_MAGIC);
-            out.writeInt(SESSION_VERSION);
+            out.writeInt(version);
             out.writeUTF(locale == null ? "en" : locale.getLanguage());
             out.writeUTF((theme == null ? Theme.LIGHT : theme).name());
+            if (version == SESSION_VERSION_VARIANT) {
+                out.writeUTF((variant == null ? UiVariant.NORMAL
+                        : variant).name());
+            }
             out.writeInt(snapshot.length);
             out.write(snapshot);
         } catch (IOException e) {
@@ -80,7 +112,7 @@ public final class SessionStore {
     }
 
     /**
-     * Reads the session bytes back.
+     * Reads version 1 or version 2 session bytes back.
      *
      * @param data the session bytes
      * @return the restored session data
@@ -97,7 +129,9 @@ public final class SessionStore {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != SESSION_MAGIC || version != SESSION_VERSION) {
+            if (magic != SESSION_MAGIC
+                    || (version != SESSION_VERSION
+                            && version != SESSION_VERSION_VARIANT)) {
                 throw new IllegalArgumentException(
                         "unknown session format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -105,9 +139,11 @@ public final class SessionStore {
             }
             Locale locale = Locale.forLanguageTag(in.readUTF());
             Theme theme = Theme.valueOf(in.readUTF());
+            UiVariant variant = version == SESSION_VERSION_VARIANT
+                    ? UiVariant.valueOf(in.readUTF()) : UiVariant.NORMAL;
             byte[] snapshot = new byte[in.readInt()];
             in.readFully(snapshot);
-            return new SessionData(locale, theme, snapshot);
+            return new SessionData(locale, theme, variant, snapshot);
         } catch (IOException e) {
             throw new IllegalArgumentException("session truncated", e);
         }
@@ -138,18 +174,25 @@ public final class SessionStore {
     }
 
     /**
-     * The restored content of a session: language, theme and machine
-     * snapshot.
+     * The restored content of a session: language, theme, visual variant
+     * and machine snapshot.
      */
     public static final class SessionData {
 
         private final Locale locale;
         private final Theme theme;
+        private final UiVariant variant;
         private final byte[] snapshot;
 
         SessionData(Locale locale, Theme theme, byte[] snapshot) {
+            this(locale, theme, UiVariant.NORMAL, snapshot);
+        }
+
+        SessionData(Locale locale, Theme theme, UiVariant variant,
+                byte[] snapshot) {
             this.locale = locale;
             this.theme = theme;
+            this.variant = variant;
             this.snapshot = snapshot;
         }
 
@@ -165,6 +208,13 @@ public final class SessionStore {
          */
         public Theme getTheme() {
             return theme;
+        }
+
+        /**
+         * @return the stored visual variant; version 1 returns NORMAL
+         */
+        public UiVariant getVariant() {
+            return variant;
         }
 
         /**

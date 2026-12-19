@@ -40,7 +40,7 @@ import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * The main window (tasks T7.1 to T8.3): menu bar, execution controls,
+ * The main window (tasks T7.1 to T9.4): menu bar, execution controls,
  * machine views including the memory laboratory and live page-fault
  * statistics, filterable event list and status bar. Every visible
  * string comes from {@link Messages} (AGENTS.md section 2.2); switching
@@ -64,6 +64,7 @@ public class MainWindow extends JFrame {
     private JMenu helpMenu;
     private JMenu languageMenu;
     private JMenu themeMenu;
+    private JMenu variantMenu;
     private JMenuItem newItem;
     private JMenuItem openItem;
     private JMenuItem saveItem;
@@ -72,10 +73,16 @@ public class MainWindow extends JFrame {
     private JRadioButtonMenuItem englishItem;
     private JRadioButtonMenuItem lightItem;
     private JRadioButtonMenuItem darkItem;
+    private JRadioButtonMenuItem normalVariantItem;
+    private JRadioButtonMenuItem retroVariantItem;
+    private JRadioButtonMenuItem crtVariantItem;
     private JMenuItem aboutItem;
     private JMenuItem manualItem;
     private JDialog manualDialog;
     private ManualPanel manualPanel;
+    private CRTContentPanel manualContentPanel;
+    private CRTContentPanel contentPanel;
+    private final VariantSupport variantSupport = new VariantSupport();
     private JLabel statusLabel;
     private MachineViews machineViews;
     private MachineControls controls;
@@ -85,6 +92,7 @@ public class MainWindow extends JFrame {
 
     private final ButtonGroup languageGroup = new ButtonGroup();
     private final ButtonGroup themeGroup = new ButtonGroup();
+    private final ButtonGroup variantGroup = new ButtonGroup();
 
     /**
      * @param model the view model this window displays and controls
@@ -96,6 +104,7 @@ public class MainWindow extends JFrame {
         buildMenu();
         buildContent();
         applyTexts();
+        applyVariant(false);
         model.addPropertyChangeListener(event -> {
             switch (event.getPropertyName()) {
                 case AppModel.PROP_LOCALE -> {
@@ -113,10 +122,8 @@ public class MainWindow extends JFrame {
                         }
                     }
                 }
-                case AppModel.PROP_THEME -> {
-                    Themes.apply(model.getTheme());
-                    SwingUtilities.updateComponentTreeUI(this);
-                }
+                case AppModel.PROP_THEME -> applyVariant(true);
+                case AppModel.PROP_VARIANT -> applyVariant(false);
                 default -> {
                     // PROP_SESSION: rebind execution and all machine views
                     controller.setLoader(model.getLoader());
@@ -157,7 +164,19 @@ public class MainWindow extends JFrame {
         themeGroup.add(darkItem);
         themeMenu.add(lightItem);
         themeMenu.add(darkItem);
+
+        variantMenu = new JMenu();
+        normalVariantItem = new JRadioButtonMenuItem();
+        retroVariantItem = new JRadioButtonMenuItem();
+        crtVariantItem = new JRadioButtonMenuItem();
+        variantGroup.add(normalVariantItem);
+        variantGroup.add(retroVariantItem);
+        variantGroup.add(crtVariantItem);
+        variantMenu.add(normalVariantItem);
+        variantMenu.add(retroVariantItem);
+        variantMenu.add(crtVariantItem);
         viewMenu.add(languageMenu);
+        viewMenu.add(variantMenu);
         viewMenu.add(themeMenu);
 
         helpMenu = new JMenu();
@@ -186,6 +205,12 @@ public class MainWindow extends JFrame {
         englishItem.addActionListener(e -> model.setLocale(Locale.ENGLISH));
         lightItem.addActionListener(e -> model.setTheme(Theme.LIGHT));
         darkItem.addActionListener(e -> model.setTheme(Theme.DARK));
+        normalVariantItem.addActionListener(
+                e -> model.setVariant(UiVariant.NORMAL));
+        retroVariantItem.addActionListener(
+                e -> model.setVariant(UiVariant.RETRO));
+        crtVariantItem.addActionListener(
+                e -> model.setVariant(UiVariant.CRT));
         aboutItem.addActionListener(e -> showAbout());
         manualItem.addActionListener(e -> showManual());
     }
@@ -210,11 +235,13 @@ public class MainWindow extends JFrame {
         split.setResizeWeight(0.75);
         split.setContinuousLayout(true);
 
-        add(controls, BorderLayout.NORTH);
-        add(split, BorderLayout.CENTER);
+        contentPanel = new CRTContentPanel();
+        contentPanel.add(controls, BorderLayout.NORTH);
+        contentPanel.add(split, BorderLayout.CENTER);
         statusLabel = new JLabel();
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        add(statusLabel, BorderLayout.SOUTH);
+        contentPanel.add(statusLabel, BorderLayout.SOUTH);
+        setContentPane(contentPanel);
 
         refreshTimer = new Timer(100, event -> refreshMachine());
         refreshTimer.setInitialDelay(100);
@@ -239,6 +266,7 @@ public class MainWindow extends JFrame {
         manualItem.setToolTipText(messages.get("help.manual.tip"));
         languageMenu.setText(messages.get("view.language"));
         themeMenu.setText(messages.get("view.theme"));
+        variantMenu.setText(messages.get("view.variant"));
         newItem.setText(messages.get("file.new"));
         newItem.setToolTipText(messages.get("file.new.tip"));
         openItem.setText(messages.get("file.open"));
@@ -248,16 +276,62 @@ public class MainWindow extends JFrame {
         englishItem.setText(messages.get("view.language.en"));
         lightItem.setText(messages.get("view.theme.light"));
         darkItem.setText(messages.get("view.theme.dark"));
+        normalVariantItem.setText(messages.get("view.variant.normal"));
+        retroVariantItem.setText(messages.get("view.variant.retro"));
+        crtVariantItem.setText(messages.get("view.variant.crt"));
         aboutItem.setText(messages.get("help.about"));
         boolean german = Locale.GERMAN.equals(model.getLocale());
         germanItem.setSelected(german);
         englishItem.setSelected(!german);
         lightItem.setSelected(model.getTheme() == Theme.LIGHT);
         darkItem.setSelected(model.getTheme() == Theme.DARK);
+        normalVariantItem.setSelected(model.getVariant() == UiVariant.NORMAL);
+        retroVariantItem.setSelected(model.getVariant() == UiVariant.RETRO);
+        crtVariantItem.setSelected(model.getVariant() == UiVariant.CRT);
         machineViews.applyTexts();
         controls.applyTexts();
         eventPanel.applyTexts();
         setStatus(messages.get("status.ready"));
+    }
+
+    /** Reapplies the current variant and optionally the colour theme. */
+    private void applyVariant(boolean installTheme) {
+        lightItem.setSelected(model.getTheme() == Theme.LIGHT);
+        darkItem.setSelected(model.getTheme() == Theme.DARK);
+        normalVariantItem.setSelected(
+                model.getVariant() == UiVariant.NORMAL);
+        retroVariantItem.setSelected(
+                model.getVariant() == UiVariant.RETRO);
+        crtVariantItem.setSelected(
+                model.getVariant() == UiVariant.CRT);
+        variantSupport.restore();
+        if (installTheme) {
+            Themes.apply(model.getTheme());
+            SwingUtilities.updateComponentTreeUI(this);
+            if (manualDialog != null) {
+                SwingUtilities.updateComponentTreeUI(manualDialog);
+            }
+        }
+        variantSupport.apply(this, model.getVariant());
+        if (getJMenuBar() != null) {
+            variantSupport.apply(getJMenuBar(), model.getVariant());
+        }
+        if (manualDialog != null) {
+            variantSupport.apply(manualDialog, model.getVariant());
+        }
+        if (contentPanel != null) {
+            contentPanel.setCrtEnabled(model.getVariant() == UiVariant.CRT);
+        }
+        if (manualContentPanel != null) {
+            manualContentPanel.setCrtEnabled(
+                    model.getVariant() == UiVariant.CRT);
+        }
+        revalidate();
+        repaint();
+        if (manualDialog != null) {
+            manualDialog.revalidate();
+            manualDialog.repaint();
+        }
     }
 
     private void openSession() {
@@ -326,7 +400,12 @@ public class MainWindow extends JFrame {
             manualPanel = panel;
             manualDialog = dialog;
             dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            dialog.setContentPane(panel);
+            CRTContentPanel content = new CRTContentPanel();
+            content.add(panel, BorderLayout.CENTER);
+            dialog.setContentPane(content);
+            manualContentPanel = content;
+            variantSupport.apply(dialog, model.getVariant());
+            content.setCrtEnabled(model.getVariant() == UiVariant.CRT);
             Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
             int width = Math.max(720, Math.min(1400, screen.width - 80));
             int height = Math.max(540, Math.min(1000, screen.height - 80));
@@ -343,6 +422,7 @@ public class MainWindow extends JFrame {
                     if (manualDialog == dialog) {
                         manualDialog = null;
                         manualPanel = null;
+                        manualContentPanel = null;
                     }
                 }
             });
