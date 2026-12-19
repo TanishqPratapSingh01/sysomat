@@ -182,7 +182,7 @@ Die folgende Reihenfolge ist ein Arbeitsvorschlag für die M9-Abstimmung. Punkt 
 
 ## GUI-Umbau
 
-Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1) und Phase 2 (GUI-2) sind abgenommen; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
+Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehende Steuerung, zweisprachige Texte und die Varianten NORMAL/RETRO/CRT bleiben in jeder Phase erhalten. Phase 1 (GUI-1), Phase 2 (GUI-2) und Phase 3 (GUI-3) sind abgenommen; Umfang und Abnahmekriterien der späteren Phasen werden vor ihrer Umsetzung mit dem Auftraggeber bestätigt.
 
 1. **GUI-1: Zentrale Systemübersicht (nur lesen)** — neue Startseite mit CPU, Speicher, Prozessen und Betriebssystemkomponenten; Detaillinks führen zu den vorhandenen Ansichten.
    - [x] Status: abgenommen; GUI-1 ist erledigt.
@@ -196,7 +196,7 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
    - Agent-Umsetzung: Editor-Tab mit Assembler-/SysC-Auswahl, Neu und UTF-8-Öffnen, editierbarem `JTextPane` sowie tolerantem Token-Highlighting; kein Build, Laden in die Maschine oder Start in GUI-2. Text, Caret und Selection bleiben bei Sprach-/Variantwechseln erhalten.
    - Testnotiz: `MachineViewsTest` enthält den achten Editor-Tab; Model-, Scanner-, Dateilade-, Highlighting- und Variant-Tests sind ergänzt.
 3. **Automatisches Bauen und Starten** — SysC wird über Assembler zum Programm, Assembler direkt zum Programm; Step/Start baut und lädt kontrolliert in eine frische Maschine.
-   - [ ] Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
+   - [x] Status: abgenommen; GUI-3 ist erledigt.
    - Abnahme: Geänderte Programme beider Sprachen werden automatisch gebaut und ausgeführt; Compiler-/Assemblerfehler zeigen Zeile/Spalte und lassen die bisherige Maschine unverändert; Controller-Wechsel sind race-frei und getestet.
    - Agent-Umsetzung: Execution-Guard vor Step/Start; Build nur bei Editor-Build-Bedarf, außerhalb des Machine-Locks; erst nach Erfolg Pause und frischer Loader über `AppModel.replaceMachine`. RAM, Swap, Prozesslimit, Rahmenpool und Ersatzstrategie werden übernommen; SysC läuft über Parser/Analyzer/Codegenerator/Assembler. Fehler zeigen Zeile/Spalte (Assembler ohne Spalte: Spalte 1), generated SysC-Assemblerzeilen werden über `; sysc`-Marker zurückgemappt.
    - Testnotiz: `ProgramBuilderTest`, `EditorBuildManagerTest` und Guard-/Controller-Tests decken beide Sprachen, Fehler und Loader-Wechsel ab; FAT-JAR-Smoke läuft Assembler-Step und SysC-Start bis zum Exit.
