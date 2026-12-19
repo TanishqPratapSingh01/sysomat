@@ -338,6 +338,11 @@ public final class MachineViews extends JPanel {
         refresh();
     }
 
+    /** Returns the source model used by the GUI-3 execution guard. */
+    ProgramEditorModel getEditorModel() {
+        return editorModel;
+    }
+
     /** Reapplies editor syntax colours after a visual-variant change. */
     public void applyVariant() {
         if (editorPanel != null) {

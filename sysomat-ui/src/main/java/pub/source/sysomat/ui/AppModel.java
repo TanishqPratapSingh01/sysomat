@@ -306,6 +306,28 @@ public class AppModel {
     }
 
     /**
+     * Installs a successfully built fresh machine as the current session.
+     * The editor and its source text are deliberately not changed here.
+     * Fires {@link #PROP_SESSION} so the controller and all views rebind.
+     *
+     * @param newLoader the built machine, not {@code null}
+     */
+    public void replaceMachine(Loader newLoader) {
+        if (newLoader == null) {
+            throw new IllegalArgumentException("newLoader must not be null");
+        }
+        Loader previous = this.loader;
+        this.loader = newLoader;
+        this.initialMachine = MachineSnapshot.save(newLoader);
+        this.framePoolFrames = newLoader.getFramePool() == null ? null
+                : newLoader.getFramePool().getCapacity();
+        this.replacementStrategy = newLoader.getPageFaultHandler() == null
+                ? ReplacementStrategy.FIFO
+                : newLoader.getPageFaultHandler().getReplacementStrategy();
+        support.firePropertyChange(PROP_SESSION, previous, newLoader);
+    }
+
+    /**
      * Starts a new session with a fresh machine. Fires
      * {@link #PROP_SESSION}.
      */

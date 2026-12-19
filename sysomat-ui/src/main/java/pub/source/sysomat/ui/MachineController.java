@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -87,6 +88,8 @@ public final class MachineController implements AutoCloseable {
             DEFAULT_INSTRUCTIONS_PER_SECOND;
     private volatile StopReason stopReason = StopReason.NONE;
     private volatile RuntimeException lastError;
+    /** Optional synchronous guard before Step/Start, usually the editor build. */
+    private volatile BooleanSupplier executionGuard = () -> true;
 
     /**
      * Creates a controller and attaches its event protocol to the
@@ -144,11 +147,27 @@ public final class MachineController implements AutoCloseable {
     }
 
     /**
+     * Installs a synchronous guard invoked before every Step and Start.
+     * Returning {@code false} cancels that action; returning {@code true}
+     * lets it proceed. The guard runs on the caller's thread and may prepare
+     * or install a new loader through the controller's serialized methods;
+     * it must not recursively invoke Step or Start.
+     *
+     * @param guard the guard, or {@code null} to remove it
+     */
+    public void setExecutionGuard(BooleanSupplier guard) {
+        executionGuard = guard == null ? () -> true : guard;
+    }
+
+    /**
      * Executes one instruction asynchronously, ignoring breakpoints. A
      * waiting machine without a pending interrupt advances one idle cycle
      * instead, so the devices can reach the interrupt that wakes it.
      */
     public void step() {
+        if (!executionGuard.getAsBoolean()) {
+            return;
+        }
         executeLocked(() -> {
             if (running) {
                 return;
@@ -236,6 +255,9 @@ public final class MachineController implements AutoCloseable {
      * once before that breakpoint can stop the run again.
      */
     public void run() {
+        if (!executionGuard.getAsBoolean()) {
+            return;
+        }
         executeLocked(() -> {
             if (running) {
                 return;

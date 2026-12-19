@@ -196,7 +196,10 @@ Die Umbauten werden als vertikale, einzeln abnehmbare Phasen umgesetzt. Bestehen
    - Agent-Umsetzung: Editor-Tab mit Assembler-/SysC-Auswahl, Neu und UTF-8-Öffnen, editierbarem `JTextPane` sowie tolerantem Token-Highlighting; kein Build, Laden in die Maschine oder Start in GUI-2. Text, Caret und Selection bleiben bei Sprach-/Variantwechseln erhalten.
    - Testnotiz: `MachineViewsTest` enthält den achten Editor-Tab; Model-, Scanner-, Dateilade-, Highlighting- und Variant-Tests sind ergänzt.
 3. **Automatisches Bauen und Starten** — SysC wird über Assembler zum Programm, Assembler direkt zum Programm; Step/Start baut und lädt kontrolliert in eine frische Maschine.
+   - [ ] Status: implementiert und zur Abnahme vorgelegt; noch nicht abgenommen.
    - Abnahme: Geänderte Programme beider Sprachen werden automatisch gebaut und ausgeführt; Compiler-/Assemblerfehler zeigen Zeile/Spalte und lassen die bisherige Maschine unverändert; Controller-Wechsel sind race-frei und getestet.
+   - Agent-Umsetzung: Execution-Guard vor Step/Start; Build nur bei Editor-Build-Bedarf, außerhalb des Machine-Locks; erst nach Erfolg Pause und frischer Loader über `AppModel.replaceMachine`. RAM, Swap, Prozesslimit, Rahmenpool und Ersatzstrategie werden übernommen; SysC läuft über Parser/Analyzer/Codegenerator/Assembler. Fehler zeigen Zeile/Spalte (Assembler ohne Spalte: Spalte 1), generated SysC-Assemblerzeilen werden über `; sysc`-Marker zurückgemappt.
+   - Testnotiz: `ProgramBuilderTest`, `EditorBuildManagerTest` und Guard-/Controller-Tests decken beide Sprachen, Fehler und Loader-Wechsel ab; FAT-JAR-Smoke läuft Assembler-Step und SysC-Start bis zum Exit.
 4. **Scheduler austauschen** — Erweiterung des Editors um Gast-Kernelmodule mit dem vorhandenen `sched_pick`-Upcall.
    - Abnahme: Ein gültiger SysC-Scheduler wird geladen und bestimmt die scheduling-Entscheidungen; ungültiges Ergebnis, Exception oder Budgetüberschreitung fallen sichtbar auf die Java-Standardstrategie zurück; ohne Modul bleibt das bisherige Verhalten erhalten.
 5. **Weitere Betriebssystemkomponenten** — separate, nacheinander abzunehmende Schritte für Seitenersatz und Trap-Handler auf demselben validierten Modulweg.
@@ -253,6 +256,7 @@ Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test
 - (T9.2, Einstiegsadresse ist die Basis des ersten Segments, nicht automatisch `start`/`_start`?, Zwischenlösung: Handbuch dokumentiert das tatsächliche Loader-Verhalten und platziert Entry-Code zuerst.)
 - (T9.2, Assembler-Syntax für Basisregister und Kernel-`org` ist nicht in ISA.md beschrieben?, Zwischenlösung: Handbuch nennt Basisregister zuerst und Kerneladressen als einzelnes `org`-Literal; ISA.md später ergänzen.)
 - (T9.2, SysC-Lexer akzeptiert Backslash als normales Zeichen, EBNF schließt es aus; Escapes existieren nicht?, Zwischenlösung: Handbuch dokumentiert bewusst keine Escape-Sequenzen und keine Kommentare.)
+- (GUI-3, Build auslösen bei reinem Sprachwechsel ohne Textänderung?, Zwischenlösung: ja, weil sich die Build-Sprache ändert; weiterhin erst auf Step/Start, nicht automatisch beim Umschalten.)
 
 ## Vorschläge
 

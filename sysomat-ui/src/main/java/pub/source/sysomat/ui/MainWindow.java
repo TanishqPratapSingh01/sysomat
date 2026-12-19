@@ -40,9 +40,9 @@ import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * The main window (tasks T7.1 to T9.4): menu bar, execution controls,
- * machine views including the memory laboratory and live page-fault
- * statistics, filterable event list and status bar. Every visible
+ * The main window (tasks T7.1 to T9.4 and GUI-3): menu bar, execution
+ * controls, machine views including the memory laboratory and live
+ * page-fault statistics, filterable event list and status bar. Every visible
  * string comes from {@link Messages} (AGENTS.md section 2.2); switching
  * the language in the View menu re-reads all texts at runtime.
  *
@@ -113,6 +113,8 @@ public class MainWindow extends JFrame {
     private JLabel statusLabel;
     /** Views displaying the current machine state. */
     private MachineViews machineViews;
+    /** Coordinates editor builds with controller-owned machine changes. */
+    private EditorBuildManager editorBuildManager;
     /** Control bar with the execution buttons and tempo slider. */
     private MachineControls controls;
     /** Filterable list of the machine events. */
@@ -268,6 +270,10 @@ public class MainWindow extends JFrame {
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
         machineViews.setMemoryLabActionHandler(
                 new MemoryLabActions(controller, model));
+        editorBuildManager = new EditorBuildManager(model, controller,
+                machineViews.getEditorModel(), this::showBuildError,
+                () -> setStatus(model.getMessages().get("status.built")));
+        controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
@@ -293,6 +299,33 @@ public class MainWindow extends JFrame {
         controller.read(machineViews::refresh);
         controls.refresh();
         eventPanel.refresh();
+    }
+
+    /**
+     * Builds a changed editor program before Step/Start. The build runs
+     * without the machine write lock; only a successful build pauses and
+     * replaces the current machine. A failure cancels the requested action.
+     *
+     * @return whether the requested Step/Start may proceed
+     */
+    private boolean prepareEditorProgram() {
+        try {
+            return editorBuildManager.prepare();
+        } catch (RuntimeException e) {
+            setStatus(model.getMessages().get("build.failed.generic"));
+            showError(model.getMessages().get("build.error.title"), e);
+            return false;
+        }
+    }
+
+    private void showBuildError(ProgramBuildException error) {
+        setStatus(model.getMessages().get("build.failed", error.getLine(),
+                error.getColumn()));
+        JOptionPane.showMessageDialog(this,
+                model.getMessages().get("build.error", error.getLine(),
+                        error.getColumn(), error.getDetail()),
+                model.getMessages().get("build.error.title"),
+                JOptionPane.ERROR_MESSAGE);
     }
 
     /** Re-reads every visible string from the current messages. */

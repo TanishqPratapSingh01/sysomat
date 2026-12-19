@@ -57,6 +57,21 @@ class ProgramEditorModelTest {
     }
 
     @Test
+    @DisplayName("build demand is set by edits and cleared only by markBuilt")
+    void tracksBuildDemand() {
+        ProgramEditorModel model = new ProgramEditorModel();
+        assertEquals(false, model.isBuildRequired());
+
+        model.setSource("section .text\nstart: nop\n");
+        assertEquals(true, model.isBuildRequired());
+        model.markBuilt();
+        assertEquals(false, model.isBuildRequired());
+
+        model.newProgram(ProgramEditorModel.Language.SYSC);
+        assertEquals(true, model.isBuildRequired());
+    }
+
+    @Test
     @DisplayName("null model values are rejected")
     void rejectsNullValues() {
         ProgramEditorModel model = new ProgramEditorModel();

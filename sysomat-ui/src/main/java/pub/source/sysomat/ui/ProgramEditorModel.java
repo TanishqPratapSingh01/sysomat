@@ -11,10 +11,10 @@
 package pub.source.sysomat.ui;
 
 /**
- * Headless model of the GUI-2 source editor. It contains only the selected
- * source language and the current source text. Switching the interface
- * language or visual variant does not touch either value; changing the
- * editor language also deliberately preserves the source text.
+ * Headless model of the GUI-2/GUI-3 source editor. It contains the selected
+ * source language, current source text and build demand. Switching the
+ * interface language or visual variant does not touch these values; changing
+ * the editor language deliberately preserves the source text.
  */
 public final class ProgramEditorModel {
 
@@ -47,6 +47,8 @@ public final class ProgramEditorModel {
 
     private Language language;
     private String source;
+    /** Whether Step/Start must build this source into a fresh machine. */
+    private boolean buildRequired;
 
     /** Creates an editor with the Assembler hello-world template. */
     public ProgramEditorModel() {
@@ -62,6 +64,7 @@ public final class ProgramEditorModel {
     public ProgramEditorModel(Language language, String source) {
         setLanguage(language);
         setSource(source);
+        buildRequired = false;
     }
 
     /**
@@ -82,7 +85,10 @@ public final class ProgramEditorModel {
         if (language == null) {
             throw new IllegalArgumentException("language must not be null");
         }
-        this.language = language;
+        if (this.language != language) {
+            this.language = language;
+            buildRequired = true;
+        }
     }
 
     /**
@@ -103,7 +109,10 @@ public final class ProgramEditorModel {
         if (source == null) {
             throw new IllegalArgumentException("source must not be null");
         }
-        this.source = source;
+        if (!source.equals(this.source)) {
+            this.source = source;
+            buildRequired = true;
+        }
     }
 
     /**
@@ -118,6 +127,22 @@ public final class ProgramEditorModel {
         }
         this.language = language;
         this.source = template(language);
+        buildRequired = true;
+    }
+
+    /**
+     * Returns whether Step/Start must build the current editor program.
+     *
+     * @return {@code true} after New/Open/edit/language change, {@code false}
+     *         initially and after a successful machine replacement
+     */
+    public boolean isBuildRequired() {
+        return buildRequired;
+    }
+
+    /** Marks the current source as successfully built and loaded. */
+    public void markBuilt() {
+        buildRequired = false;
     }
 
     private static String template(Language language) {

@@ -305,6 +305,46 @@ class MachineControllerTest {
     }
 
     @Test
+    @DisplayName("execution guard can cancel Step and Start")
+    void executionGuardCanCancelActions() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        try (MachineController controller = new MachineController(loader)) {
+            controller.setExecutionGuard(() -> false);
+            controller.step();
+            controller.run();
+            controller.awaitIdle();
+
+            assertEquals(0, loader.getCpu().getLogicalTime());
+            assertFalse(controller.isRunning());
+
+            controller.setExecutionGuard(null);
+            controller.step();
+            controller.awaitIdle();
+            assertEquals(1, loader.getCpu().getLogicalTime());
+        }
+    }
+
+    @Test
+    @DisplayName("execution guard can install a loader before the action")
+    void executionGuardCanReplaceLoader() throws Exception {
+        Loader first = TestMachines.sampleLoader();
+        Loader second = TestMachines.sampleLoader();
+        int firstEip = first.getRegisters().getEip();
+        try (MachineController controller = new MachineController(first)) {
+            controller.setExecutionGuard(() -> {
+                controller.setLoader(second);
+                return true;
+            });
+
+            controller.step();
+            controller.awaitIdle();
+
+            assertEquals(Loader.TEXT_VA + 16, second.getRegisters().getEip());
+            assertEquals(firstEip, first.getRegisters().getEip());
+        }
+    }
+
+    @Test
     @DisplayName("tempo limits are checked and close rejects new work")
     void tempoAndCloseContracts() throws Exception {
         Loader loader = TestMachines.sampleLoader();
