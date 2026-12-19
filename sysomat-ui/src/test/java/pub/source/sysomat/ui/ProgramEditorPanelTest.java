@@ -21,7 +21,6 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTextPane;
 import javax.swing.text.AttributeSet;
@@ -72,8 +71,10 @@ class ProgramEditorPanelTest {
         int selectionStart = editor.getSelectionStart();
         int selectionEnd = editor.getSelectionEnd();
 
-        combo(panel).setSelectedIndex(
-                ProgramEditorModel.Language.ASSEMBLER.ordinal());
+        // The language now comes from the document model (project tree
+        // or file extension); the panel only re-applies its highlighting.
+        model.setLanguage(ProgramEditorModel.Language.ASSEMBLER);
+        panel.applyTexts();
         assertEquals(ProgramEditorModel.Language.ASSEMBLER,
                 model.getLanguage());
         assertState(editor, source, caret, selectionStart, selectionEnd);
@@ -168,8 +169,9 @@ class ProgramEditorPanelTest {
                 " edited", null);
         panel.setModel(second);
         assertEquals("second", editor.getText());
-        assertEquals(ProgramEditorModel.Language.SYSC.ordinal(),
-                combo(panel).getSelectedIndex());
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.getText().contains("SysC")),
+                "the status line shows the document language");
 
         editor.getDocument().insertString(editor.getDocument().getLength(),
                 " edited", null);
@@ -191,11 +193,12 @@ class ProgramEditorPanelTest {
         panel.setModel(system, false);
 
         assertFalse(editor(panel).isEditable());
-        assertFalse(combo(panel).isEnabled());
-        assertEquals("Text", combo(panel).getItemAt(0));
+        assertFalse(button(panel, "Neu…").isEnabled());
+        assertFalse(button(panel, "Öffnen…").isEnabled());
+        assertFalse(button(panel, "Prüfen…").isEnabled());
         panel.setModel(editable, true);
         assertTrue(editor(panel).isEditable());
-        assertTrue(combo(panel).isEnabled());
+        assertTrue(button(panel, "Neu…").isEnabled());
     }
 
     private static AppModel germanModel() {
@@ -205,10 +208,6 @@ class ProgramEditorPanelTest {
 
     private static JTextPane editor(ProgramEditorPanel panel) {
         return SwingTestSupport.find(panel, JTextPane.class).get(0);
-    }
-
-    private static JComboBox<?> combo(ProgramEditorPanel panel) {
-        return SwingTestSupport.find(panel, JComboBox.class).get(0);
     }
 
     private static JButton button(ProgramEditorPanel panel, String text) {

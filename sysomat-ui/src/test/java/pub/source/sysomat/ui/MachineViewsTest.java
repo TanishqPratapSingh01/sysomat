@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTabbedPane;
@@ -214,12 +213,12 @@ class MachineViewsTest {
         ProgramEditorPanel editorPanel = views.getEditorPanel();
         JTextPane editor = SwingTestSupport.find(editorPanel, JTextPane.class)
                 .get(0);
-        JComboBox<?> language = SwingTestSupport.find(editorPanel,
-                JComboBox.class).get(0);
         assertFalse(editor.isEditable());
         assertTrue(editor.getText().contains("Aktiver Scheduler"));
-        assertEquals("Text", language.getItemAt(0));
-        assertFalse(language.isEnabled());
+        assertTrue(SwingTestSupport.find(editorPanel, JLabel.class).stream()
+                        .map(JLabel::getText)
+                        .anyMatch("Read-only-Systeminformation"::equals),
+                "the status line marks the system document as read-only");
 
         for (ProjectModel.Kind kind : new ProjectModel.Kind[] {
                 ProjectModel.Kind.PAGE_REPLACEMENT,

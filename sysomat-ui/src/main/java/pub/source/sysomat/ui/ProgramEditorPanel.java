@@ -22,7 +22,6 @@ import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -67,10 +66,6 @@ public final class ProgramEditorPanel extends JPanel {
     private final JButton installButton = new JButton();
     /** Button removing the installed scheduler module (GUI-5). */
     private final JButton resetButton = new JButton();
-    /** Source-language selector; its items are retexted on locale changes. */
-    private final JComboBox<String> languageBox = new JComboBox<>();
-    /** Label describing the source-language selector. */
-    private final JLabel languageLabel = new JLabel();
     /** Small status line below the document. */
     private final JLabel statusLabel = new JLabel();
     /** Inline build/check error message below the status line. */
@@ -218,25 +213,9 @@ public final class ProgramEditorPanel extends JPanel {
         checkButton.setText(messages().get("editor.check"));
         installButton.setText(messages().get("editor.module.install"));
         resetButton.setText(messages().get("editor.module.reset"));
-        languageLabel.setText(messages().get("editor.language"));
         newButton.setEnabled(!readOnly);
         openButton.setEnabled(!readOnly);
         checkButton.setEnabled(!readOnly);
-        languageBox.setEnabled(!readOnly);
-        adjusting = true;
-        try {
-            languageBox.removeAllItems();
-            if (readOnly) {
-                languageBox.addItem(messages().get("editor.language.text"));
-                languageBox.setSelectedIndex(0);
-            } else {
-                languageBox.addItem(messages().get("editor.language.assembler"));
-                languageBox.addItem(messages().get("editor.language.sysc"));
-                languageBox.setSelectedIndex(editorModel.getLanguage().ordinal());
-            }
-        } finally {
-            adjusting = false;
-        }
         updateModuleButtons();
         if (errorDetail != null) {
             messageLabel.setText(messages().get("editor.error", errorLine,
@@ -294,16 +273,14 @@ public final class ProgramEditorPanel extends JPanel {
         highlight();
     }
 
-    /** Starts a new template program in the selected source language. */
+    /** Starts a new template program in the document's source language. */
     void newProgram() {
         if (readOnly) {
             return;
         }
         adjusting = true;
         try {
-            ProgramEditorModel.Language language = selectedLanguage();
-            editorModel.newProgram(language);
-            languageBox.setSelectedIndex(language.ordinal());
+            editorModel.newProgram(editorModel.getLanguage());
             replaceDocument(editorModel.getSource());
         } finally {
             adjusting = false;
@@ -332,7 +309,6 @@ public final class ProgramEditorPanel extends JPanel {
         try {
             editorModel.setLanguage(language);
             editorModel.setSource(source);
-            languageBox.setSelectedIndex(language.ordinal());
             replaceDocument(source);
         } finally {
             adjusting = false;
@@ -349,9 +325,6 @@ public final class ProgramEditorPanel extends JPanel {
         actions.add(checkButton);
         actions.add(installButton);
         actions.add(resetButton);
-        actions.add(languageLabel);
-        actions.add(languageBox);
-        languageLabel.setLabelFor(languageBox);
         add(actions, BorderLayout.NORTH);
 
         editor.setFont(MONO);
@@ -372,7 +345,6 @@ public final class ProgramEditorPanel extends JPanel {
         checkButton.addActionListener(event -> checkHandler.run());
         installButton.addActionListener(event -> installHandler.run());
         resetButton.addActionListener(event -> resetHandler.run());
-        languageBox.addActionListener(event -> languageChanged());
         editor.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
@@ -411,21 +383,6 @@ public final class ProgramEditorPanel extends JPanel {
         }
     }
 
-    private void languageChanged() {
-        if (readOnly || adjusting) {
-            return;
-        }
-        ProgramEditorModel.Language language = selectedLanguage();
-        if (language == null) {
-            return;
-        }
-        resetError();
-        editorModel.setLanguage(language);
-        updateModuleButtons();
-        highlight();
-        updateStatus();
-    }
-
     private void sourceChanged() {
         if (readOnly || adjusting) {
             return;
@@ -440,13 +397,6 @@ public final class ProgramEditorPanel extends JPanel {
                 highlight();
             });
         }
-    }
-
-    private ProgramEditorModel.Language selectedLanguage() {
-        int index = languageBox.getSelectedIndex();
-        ProgramEditorModel.Language[] languages =
-                ProgramEditorModel.Language.values();
-        return index < 0 || index >= languages.length ? null : languages[index];
     }
 
     private ProgramEditorModel.Language languageFor(File file) {
