@@ -15,8 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,13 +26,9 @@ import javax.swing.text.StyleConstants;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /** Swing tests for the GUI-2 source editor. */
 class ProgramEditorPanelTest {
-
-    @TempDir
-    Path tempDir;
 
     @Test
     @DisplayName("the editor is editable and applies Assembler styles")
@@ -133,26 +127,16 @@ class ProgramEditorPanelTest {
     }
 
     @Test
-    @DisplayName("UTF-8 Assembler and SysC files load and New creates templates")
-    void loadsFilesAndCreatesTemplates() throws Exception {
+    @DisplayName("editor toolbar leaves document creation and opening to the project tree")
+    void editorToolbarHasNoNewOrOpenButtons() {
         ProgramEditorModel model = new ProgramEditorModel();
         ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), model);
-        Path assembler = tempDir.resolve("hello.asm");
-        Path sysc = tempDir.resolve("program.sysc");
-        Files.writeString(assembler, "section .text\nstart: nop\n");
-        Files.writeString(sysc, "int main() {\n    return 7;\n}\n");
 
-        panel.load(assembler.toFile());
-        assertEquals(ProgramEditorModel.Language.ASSEMBLER, model.getLanguage());
-        assertEquals(Files.readString(assembler), editor(panel).getText());
-
-        panel.load(sysc.toFile());
-        assertEquals(ProgramEditorModel.Language.SYSC, model.getLanguage());
-        assertEquals(Files.readString(sysc), editor(panel).getText());
-
-        panel.newProgram();
-        assertEquals(ProgramEditorModel.Language.SYSC, model.getLanguage());
-        assertTrue(editor(panel).getText().contains("int main()"));
+        assertTrue(SwingTestSupport.find(panel, JButton.class).stream()
+                .noneMatch(button -> "Neu…".equals(button.getText())
+                        || "Öffnen…".equals(button.getText())),
+                "the editor toolbar must not duplicate project-tree actions");
+        assertTrue(button(panel, "Prüfen…").isEnabled());
     }
 
     @Test
@@ -183,8 +167,8 @@ class ProgramEditorPanelTest {
     }
 
     @Test
-    @DisplayName("read-only system documents disable editing and source actions")
-    void readOnlyDocumentDisablesSourceActions() {
+    @DisplayName("read-only system documents disable editing and checking")
+    void readOnlyDocumentDisablesEditingAndChecking() {
         ProgramEditorModel editable = new ProgramEditorModel();
         ProgramEditorModel system = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, "system information");
@@ -193,12 +177,10 @@ class ProgramEditorPanelTest {
         panel.setModel(system, false);
 
         assertFalse(editor(panel).isEditable());
-        assertFalse(button(panel, "Neu…").isEnabled());
-        assertFalse(button(panel, "Öffnen…").isEnabled());
         assertFalse(button(panel, "Prüfen…").isEnabled());
         panel.setModel(editable, true);
         assertTrue(editor(panel).isEditable());
-        assertTrue(button(panel, "Neu…").isEnabled());
+        assertTrue(button(panel, "Prüfen…").isEnabled());
     }
 
     private static AppModel germanModel() {

@@ -14,24 +14,17 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
@@ -56,10 +49,6 @@ public final class ProgramEditorPanel extends JPanel {
     private boolean readOnly;
     /** Editable source document with syntax attributes. */
     private final JTextPane editor = new JTextPane();
-    /** Button for the explicit editor actions. */
-    private final JButton newButton = new JButton();
-    /** Button for opening a source file. */
-    private final JButton openButton = new JButton();
     /** Button for checking source correctness without loading a machine. */
     private final JButton checkButton = new JButton();
     /** Button installing the selected scheduler module (GUI-5). */
@@ -208,13 +197,9 @@ public final class ProgramEditorPanel extends JPanel {
 
     /** Re-reads all visible strings without replacing the source document. */
     public void applyTexts() {
-        newButton.setText(messages().get("editor.new"));
-        openButton.setText(messages().get("editor.open"));
         checkButton.setText(messages().get("editor.check"));
         installButton.setText(messages().get("editor.module.install"));
         resetButton.setText(messages().get("editor.module.reset"));
-        newButton.setEnabled(!readOnly);
-        openButton.setEnabled(!readOnly);
         checkButton.setEnabled(!readOnly);
         updateModuleButtons();
         if (errorDetail != null) {
@@ -273,55 +258,8 @@ public final class ProgramEditorPanel extends JPanel {
         highlight();
     }
 
-    /** Starts a new template program in the document's source language. */
-    void newProgram() {
-        if (readOnly) {
-            return;
-        }
-        adjusting = true;
-        try {
-            editorModel.newProgram(editorModel.getLanguage());
-            replaceDocument(editorModel.getSource());
-        } finally {
-            adjusting = false;
-        }
-        highlight();
-        updateStatus();
-    }
-
-    /**
-     * Reads a UTF-8 source file into the editor. This method is separate
-     * from the file chooser so the complete load path is headless-testable.
-     *
-     * @param file source file, not {@code null}
-     * @throws IOException if the file cannot be read
-     */
-    void load(File file) throws IOException {
-        if (file == null) {
-            throw new IllegalArgumentException("file must not be null");
-        }
-        if (readOnly) {
-            return;
-        }
-        String source = Files.readString(file.toPath(), StandardCharsets.UTF_8);
-        ProgramEditorModel.Language language = languageFor(file);
-        adjusting = true;
-        try {
-            editorModel.setLanguage(language);
-            editorModel.setSource(source);
-            replaceDocument(source);
-        } finally {
-            adjusting = false;
-        }
-        updateModuleButtons();
-        highlight();
-        updateStatus();
-    }
-
     private void buildContent() {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        actions.add(newButton);
-        actions.add(openButton);
         actions.add(checkButton);
         actions.add(installButton);
         actions.add(resetButton);
@@ -340,8 +278,6 @@ public final class ProgramEditorPanel extends JPanel {
         bottom.add(messageLabel, BorderLayout.SOUTH);
         add(bottom, BorderLayout.SOUTH);
 
-        newButton.addActionListener(event -> newProgram());
-        openButton.addActionListener(event -> openProgram());
         checkButton.addActionListener(event -> checkHandler.run());
         installButton.addActionListener(event -> installHandler.run());
         resetButton.addActionListener(event -> resetHandler.run());
@@ -363,26 +299,6 @@ public final class ProgramEditorPanel extends JPanel {
         });
     }
 
-    private void openProgram() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(messages().get("editor.open.title"));
-        chooser.setFileFilter(new FileNameExtensionFilter(
-                messages().get("editor.filter.source"), "asm", "sysc"));
-        if (chooser.showOpenDialog(SwingUtilities.getWindowAncestor(this))
-                != JFileChooser.APPROVE_OPTION) {
-            return;
-        }
-        try {
-            load(chooser.getSelectedFile());
-        } catch (IOException | RuntimeException e) {
-            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
-            JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
-                    messages().get("editor.open.failed", detail),
-                    messages().get("editor.open.failed.title"),
-                    JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
     private void sourceChanged() {
         if (readOnly || adjusting) {
             return;
@@ -397,17 +313,6 @@ public final class ProgramEditorPanel extends JPanel {
                 highlight();
             });
         }
-    }
-
-    private ProgramEditorModel.Language languageFor(File file) {
-        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
-        if (name.endsWith(".sysc")) {
-            return ProgramEditorModel.Language.SYSC;
-        }
-        if (name.endsWith(".asm")) {
-            return ProgramEditorModel.Language.ASSEMBLER;
-        }
-        return editorModel.getLanguage();
     }
 
     private void replaceDocument(String source) {
