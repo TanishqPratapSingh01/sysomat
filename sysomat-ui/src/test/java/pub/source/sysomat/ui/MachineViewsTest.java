@@ -265,6 +265,34 @@ class MachineViewsTest {
                 "a program document gets no module buttons");
     }
 
+    @Test
+    @DisplayName("GUI-6a: read-only system documents get no module buttons")
+    void moduleButtonsHiddenOnReadOnlySystemDocuments() {
+        MachineViews views = germanViews();
+        ProjectModel project = views.getProjectModel();
+        ProgramEditorPanel panel = views.getEditorPanel();
+        ProjectTreePanel treePanel = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+        treePanel.rebuild();
+        int checked = 0;
+        for (ProjectModel.Document document : project.getDocuments()) {
+            if (!document.isEditable()
+                    && (document.getKind() == ProjectModel.Kind.SCHEDULER
+                            || document.getKind()
+                                    == ProjectModel.Kind.PAGE_REPLACEMENT)) {
+                select(treePanel, document);
+                assertFalse(moduleButton(panel, "Modul installieren")
+                        .isVisible(), "a read-only system document gets"
+                                + " no module buttons");
+                assertFalse(moduleButton(panel, "Zurücksetzen").isVisible(),
+                        "a read-only system document gets no module buttons");
+                checked++;
+            }
+        }
+        assertTrue(checked >= 2, "expected the scheduler and page"
+                + " replacement system documents");
+    }
+
     private static void select(ProjectTreePanel treePanel,
             ProjectModel.Document document) {
         treePanel.getTree().setSelectionPath(new TreePath(

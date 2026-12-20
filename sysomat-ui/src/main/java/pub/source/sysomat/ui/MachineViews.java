@@ -472,11 +472,12 @@ public final class MachineViews extends JPanel {
     private void selectDocument(ProjectModel.Document document) {
         projectModel.select(document);
         editorPanel.setModel(document.getModel(), document.isEditable());
-        // GUI-5/GUI-6a: scheduler and page-replacement documents get
-        // the module buttons.
-        editorPanel.setModuleActionsVisible(
-                document.getKind() == ProjectModel.Kind.SCHEDULER
-                        || document.getKind() == ProjectModel.Kind.PAGE_REPLACEMENT);
+        // GUI-5/GUI-6a: editable scheduler and page-replacement documents
+        // get the module buttons; the read-only system documents of the
+        // same kinds stay button-free (GUI-6a fix).
+        editorPanel.setModuleActionsVisible(document.isEditable()
+                && (document.getKind() == ProjectModel.Kind.SCHEDULER
+                        || document.getKind() == ProjectModel.Kind.PAGE_REPLACEMENT));
     }
 
     /** Returns the source model of the currently selected document. */

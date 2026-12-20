@@ -244,6 +244,7 @@ Zwei nacheinander abzunehmende Schritte auf dem validierten GUI-5-Weg: GUI-6a Se
 - Testnotiz: `VictimModuleInstallerTest` (Guest-FIFO gleich Java-FIFO inkl. Modul-Zählvariable, Fallback-Nachricht bei ungültigem Index, Reset, Build-Guards); Sichtbarkeit der Modul-Buttons in `MachineViewsTest`; `mvn verify` und Swing-Smoke unter Xvfb grün.
 - Abgrenzung: Trap-Handler folgen als GUI-6b.
 - Fix (Review-Meldung): Installation auf Maschinen ohne Frame-Pool (Default-Maschine einer frischen GUI-Sitzung) warf eine NullPointerException; `VictimModuleInstaller.install` meldet jetzt vor der Änderung eine verständliche Fehlermeldung („machine has no frame pool …“), Regressionstest ergänzt.
+- Fix (Review-Meldung): Die read-only System-Dokumente „Scheduler (System)“ und „Seitenersatz (System)“ blendeten fälschlich die Modul-Buttons ein, weil `MachineViews.selectDocument` nur die Dokumentart prüfte. Auf read-only Dokumenten waren „Neu…“/„Öffnen…“/„Prüfen“ deaktiviert und „Zurücksetzen“ aktiv — der Eindruck „Buttons reagieren nicht“. Modul-Buttons erscheinen jetzt nur noch auf editierbaren Modul-Dokumenten; Regressionstest in `MachineViewsTest` ergänzt.
 
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
