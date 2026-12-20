@@ -239,7 +239,8 @@ Zwei nacheinander abzunehmende Schritte auf dem validierten GUI-5-Weg: GUI-6a Se
 
 #### GUI-6a: Seitenersatz-Modul installieren
 
-- [ ] Status: umgesetzt, wartet auf Review.
+- [x] Status: abgenommen; GUI-6a ist erledigt.
+- Abnahme (Mensch): Der beschriebene Ablauf wurde manuell bestätigt.
 - Agent-Umsetzung: `VictimModuleInstaller` (headless Build/Install/Reset über `GuestVictimSelector`/`PageFaultHandler.setVictimSelector`), Modul-Buttons erscheinen jetzt auch auf editierbaren Seitenersatz-Dokumenten, `MainWindow` dispatcht Install/Reset nach Dokumentart, Read-only-Dokument „Seitenersatz (System)“ zeigt den Guest-Selector; i18n DE/EN; neuer Core-Getter `PageFaultHandler.getVictimSelector()`.
 - Testnotiz: `VictimModuleInstallerTest` (Guest-FIFO gleich Java-FIFO inkl. Modul-Zählvariable, Fallback-Nachricht bei ungültigem Index, Reset, Build-Guards); Sichtbarkeit der Modul-Buttons in `MachineViewsTest`; `mvn verify` und Swing-Smoke unter Xvfb grün.
 - Abgrenzung: Trap-Handler folgen als GUI-6b.
