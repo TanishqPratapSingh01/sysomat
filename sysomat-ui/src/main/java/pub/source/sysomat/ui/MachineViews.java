@@ -68,7 +68,7 @@ public final class MachineViews extends JPanel {
     /** Dwords of the stack shown by default. */
     static final int DEFAULT_STACK_ENTRIES = 16;
     /** Initial width of the project tree beside the source editor. */
-    private static final int EDITOR_TREE_WIDTH = 240;
+    private static final int EDITOR_TREE_WIDTH = 280;
 
     private static final RegisterId[] REGISTERS = {
             RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,

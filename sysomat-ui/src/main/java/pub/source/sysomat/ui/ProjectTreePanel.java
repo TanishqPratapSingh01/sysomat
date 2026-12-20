@@ -78,7 +78,7 @@ final class ProjectTreePanel extends JPanel {
         this.appModel = appModel;
         this.projectModel = projectModel;
         setLayout(new BorderLayout(4, 4));
-        setPreferredSize(new Dimension(230, 400));
+        setPreferredSize(new Dimension(280, 400));
         buildContent();
         applyTexts();
     }

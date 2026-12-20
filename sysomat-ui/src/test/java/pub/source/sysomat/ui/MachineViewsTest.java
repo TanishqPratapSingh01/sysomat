@@ -20,16 +20,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.Locale;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
-import javax.swing.JSplitPane;
+import javax.swing.JTree;
+import javax.swing.JViewport;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 
@@ -337,10 +340,22 @@ class MachineViewsTest {
                         && split.getLeftComponent() instanceof ProjectTreePanel)
                 .findFirst().orElseThrow();
 
-        assertTrue(editorSplit.getLeftComponent().getWidth() <= 260,
-                "the project tree must not consume most of the editor tab");
-        assertTrue(editorSplit.getRightComponent().getWidth() >= 700,
+        int treeWidth = editorSplit.getLeftComponent().getWidth();
+        assertTrue(treeWidth >= 260 && treeWidth <= 320,
+                "the project tree needs room for system document names");
+        assertTrue(editorSplit.getRightComponent().getWidth() >= 660,
                 "the source editor must receive the remaining width");
+
+        ProjectTreePanel treePanel =
+                (ProjectTreePanel) editorSplit.getLeftComponent();
+        JTree tree = treePanel.getTree();
+        JViewport viewport = (JViewport) tree.getParent();
+        for (int row = 0; row < tree.getRowCount(); row++) {
+            Rectangle bounds = tree.getRowBounds(row);
+            assertTrue(bounds != null && bounds.x + bounds.width
+                            <= viewport.getExtentSize().width,
+                    "the complete tree row must be visible: row " + row);
+        }
     }
 
     private static void layout(Container container) {

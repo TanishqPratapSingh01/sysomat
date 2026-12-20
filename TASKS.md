@@ -245,6 +245,7 @@ Zwei nacheinander abzunehmende Schritte auf dem validierten GUI-5-Weg: GUI-6a Se
 - Abgrenzung: Trap-Handler folgen als GUI-6b.
 - Fix (Review-Meldung): Installation auf Maschinen ohne Frame-Pool (Default-Maschine einer frischen GUI-Sitzung) warf eine NullPointerException; `VictimModuleInstaller.install` meldet jetzt vor der Änderung eine verständliche Fehlermeldung („machine has no frame pool …“), Regressionstest ergänzt.
 - Fix (Review-Meldung): Die read-only System-Dokumente „Scheduler (System)“ und „Seitenersatz (System)“ blendeten fälschlich die Modul-Buttons ein, weil `MachineViews.selectDocument` nur die Dokumentart prüfte. Auf read-only Dokumenten waren „Neu…“/„Öffnen…“/„Prüfen“ deaktiviert und „Zurücksetzen“ aktiv — der Eindruck „Buttons reagieren nicht“. Modul-Buttons erscheinen jetzt nur noch auf editierbaren Modul-Dokumenten; Regressionstest in `MachineViewsTest` ergänzt.
+- Fix (Review-Meldung): Der Projektbaum war anfangs zu schmal für lange Systemdokument-Namen wie „Trap-Handler (System)“. Die initiale Breite wurde auf 280 Pixel erhöht; der Layout-Test prüft jetzt zusätzlich die vollständige Sichtbarkeit aller Baumzeilen.
 
 Jede Phase endet mit `mvn -q verify`, gezielten Tests und einem Swing-Smoke-Test. Eine Phase gilt erst nach der jeweiligen Abnahme als erledigt.
 
