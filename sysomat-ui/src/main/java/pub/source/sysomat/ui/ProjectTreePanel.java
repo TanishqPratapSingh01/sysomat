@@ -357,12 +357,16 @@ final class ProjectTreePanel extends JPanel {
         chooser.setDialogTitle(messages().get("project.open.title"));
         chooser.setFileFilter(new FileNameExtensionFilter(
                 messages().get("editor.filter.source"), "asm", "sysc"));
+        chooser.setCurrentDirectory(
+                appModel.getFileDialogModel().getOpenDirectory());
         if (chooser.showOpenDialog(SwingUtilities.getWindowAncestor(this))
                 != JFileChooser.APPROVE_OPTION) {
             return;
         }
         try {
-            open(chooser.getSelectedFile());
+            File file = chooser.getSelectedFile();
+            open(file);
+            appModel.getFileDialogModel().rememberOpenedFile(file);
         } catch (IOException | RuntimeException e) {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
