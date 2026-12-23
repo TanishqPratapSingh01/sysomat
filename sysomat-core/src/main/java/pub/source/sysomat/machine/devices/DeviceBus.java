@@ -11,7 +11,6 @@
 package pub.source.sysomat.machine.devices;
 
 import pub.source.sysomat.machine.MemoryBus;
-import pub.source.sysomat.machine.MemoryRangeException;
 
 /**
  * A memory bus that serves device registers from their MMIO ranges and
@@ -22,7 +21,7 @@ import pub.source.sysomat.machine.MemoryRangeException;
  *
  * <p>Device accesses are 32-bit and aligned (AGENTS.md section 4.5):
  * byte accesses and unaligned word accesses inside a device range raise
- * a {@link MemoryRangeException} instead of touching a register.</p>
+ * a {@link MmioAccessException} instead of touching a register.</p>
  */
 public class DeviceBus implements MemoryBus {
 
@@ -52,12 +51,12 @@ public class DeviceBus implements MemoryBus {
      * {@inheritDoc}
      *
      * <p>Byte reads inside a device MMIO range raise a {@link
-     * MemoryRangeException}: device registers are 32-bit only.
+     * MmioAccessException}: device registers are 32-bit only.
      */
     @Override
     public int readByte(int address) {
-        if (deviceSpace.isMmioAddress(address)) {
-            throw new MemoryRangeException(address, 1);
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            throw new MmioAccessException(address, 1);
         }
         return backing.readByte(address);
     }
@@ -70,7 +69,10 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public int readWord(int address) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            if ((address & 0x3) != 0) {
+                throw new MmioAccessException(address, 4);
+            }
             return deviceSpace.readMmio(address);
         }
         return backing.readWord(address);
@@ -80,12 +82,12 @@ public class DeviceBus implements MemoryBus {
      * {@inheritDoc}
      *
      * <p>Byte writes inside a device MMIO range raise a {@link
-     * MemoryRangeException}: device registers are 32-bit only.
+     * MmioAccessException}: device registers are 32-bit only.
      */
     @Override
     public void writeByte(int address, int value) {
-        if (deviceSpace.isMmioAddress(address)) {
-            throw new MemoryRangeException(address, 1);
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            throw new MmioAccessException(address, 1);
         }
         backing.writeByte(address, value);
     }
@@ -98,10 +100,34 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public void writeWord(int address, int value) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            if ((address & 0x3) != 0) {
+                throw new MmioAccessException(address, 4);
+            }
             deviceSpace.writeMmio(address, value);
             return;
         }
         backing.writeWord(address, value);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>MMIO ranges accept only aligned 32-bit accesses. The check does
+     * not read or write a device register.</p>
+     */
+    @Override
+    public void checkAccess(int address, int length, boolean write) {
+        if (length < 1) {
+            throw new IllegalArgumentException("length must be at least 1");
+        }
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            if (length != 4 || (address & 0x3) != 0
+                    || !deviceSpace.isMmioAddress(address)) {
+                throw new MmioAccessException(address, length);
+            }
+            return;
+        }
+        backing.checkAccess(address, length, write);
     }
 }

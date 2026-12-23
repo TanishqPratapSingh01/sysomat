@@ -383,6 +383,95 @@ class PagingGoldenTest extends GoldenTestBase {
         assertEquals(CpuState.RUNNING, cpu.getState());
     }
 
+    // --- illegal bus accesses ---
+
+    @Test
+    void ring3ByteMmioStoreRaisesGeneralProtection() {
+        List<Integer> vectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        prepareRing3GeneralProtectionHandler(vectors, errorCodes, faultingEips);
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_RM_R).reg(8).mode(1)
+                .disp(CONSOLE_MMIO).build());
+
+        cpu.step();
+
+        assertEquals(List.of(13), vectors);
+        assertEquals(List.of(0), errorCodes);
+        assertEquals(List.of(CODE_V), faultingEips,
+                "the byte store faults at its original eip");
+        assertEquals(CODE_V + 0x10, cpu.getRegisters().getEip(),
+                "the test handler skips the faulting instruction");
+        assertEquals(CpuState.RUNNING, cpu.getState());
+        assertEquals("", console.getOutputText(),
+                "the illegal byte store does not reach the console");
+    }
+
+    @Test
+    void unalignedMmioWordAccessesRaiseGeneralProtection() {
+        List<Integer> vectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        prepareRing3GeneralProtectionHandler(vectors, errorCodes, faultingEips);
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_R_RM).reg(EAX).mode(1)
+                .disp(CONSOLE_MMIO + 2).build());
+        load(0x1010, InstrBuilder.of(OpCodes.MOV_RM_R).reg(EAX).mode(1)
+                .disp(CONSOLE_MMIO + 2).build());
+
+        cpu.step();
+        cpu.step();
+
+        assertEquals(List.of(13, 13), vectors,
+                "both the read and the write are #GP");
+        assertEquals(List.of(0, 0), errorCodes);
+        assertEquals(List.of(CODE_V, CODE_V + 0x10), faultingEips,
+                "each unaligned access is precise");
+        assertEquals(CODE_V + 0x20, cpu.getRegisters().getEip());
+        assertEquals(CpuState.RUNNING, cpu.getState());
+    }
+
+    // --- paging infrastructure failures (issue #7) ---
+
+    @Test
+    void missingFrameDeliversDoubleFaultNotPageFault() {
+        prepareMissingFrameFault();
+        List<Integer> doubleFaultVectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        List<Integer> pageFaultVectors = new ArrayList<>();
+        cpu.registerInterruptHandler(8, 0, (vector, frame, registers) -> {
+            doubleFaultVectors.add(vector);
+            errorCodes.add(frame.getErrorCode());
+            faultingEips.add(frame.getEip());
+        });
+        cpu.registerInterruptHandler(14, 0, (vector, frame, registers) ->
+                pageFaultVectors.add(vector));
+
+        cpu.step();
+
+        assertEquals(List.of(8), doubleFaultVectors);
+        assertEquals(List.of(0), errorCodes);
+        assertEquals(List.of(CODE_V), faultingEips,
+                "the infrastructure fault is precise");
+        assertEquals(List.of(), pageFaultVectors,
+                "the ordinary page-fault handler must not diagnose this as P=0");
+        assertEquals(0x12345678, cpu.getRegisters().getCr2(),
+                "#DF does not overwrite the #PF fault address");
+        assertEquals(CpuState.CRASHED, cpu.getState(),
+                "the existing terminal #DF behavior is preserved");
+    }
+
+    @Test
+    void missingFrameWithoutDoubleFaultHandlerCrashesMachine() {
+        prepareMissingFrameFault();
+
+        cpu.step();
+
+        assertEquals(CpuState.CRASHED, cpu.getState());
+        assertEquals(CODE_V, cpu.getRegisters().getEip());
+        assertEquals(0x12345678, cpu.getRegisters().getCr2());
+    }
+
     // --- control register instructions ---
 
     @Test
@@ -582,6 +671,46 @@ class PagingGoldenTest extends GoldenTestBase {
     }
 
     @Test
+    void faultingCallLeavesNoPartialStateAndRestartsAfterIret() {
+        // The call pushes its return address onto an unmapped user
+        // stack. The Java handler serves the #PF and performs the same
+        // implicit iret as a guest handler: esp and eip must still describe
+        // the original call, so the next step repeats the complete call.
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPageIn(KSTACK_V, 0x7000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW, PT2);
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setKsp(KSTACK_TOP);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEsp(STACK_TOP);
+        cpu.getRegisters().setEip(CODE_V);
+        load(0x1000, InstrBuilder.of(OpCodes.CALL).immFlag().imm(0x10).build());
+        load(0x1020, InstrBuilder.of(OpCodes.NOP).build());
+
+        List<Integer> faultAddresses = new ArrayList<>();
+        cpu.registerInterruptHandler(14, 0, (vector, frame, registers) -> {
+            faultAddresses.add(registers.getCr2());
+            mapPage(STACK_V, 0x5000,
+                    Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        });
+
+        cpu.step();
+        assertEquals(List.of(STACK_TOP - 4), faultAddresses);
+        assertEquals(STACK_TOP, cpu.getRegisters().getEsp(),
+                "the faulting return-address push does not commit esp");
+        assertEquals(CODE_V, cpu.getRegisters().getEip());
+        assertEquals(3, cpu.getRegisters().getCpl());
+
+        cpu.step(); // the restarted call pushes and jumps to CODE_V + 0x20
+        assertEquals(STACK_TOP - 4, cpu.getRegisters().getEsp());
+        assertEquals(CODE_V + 0x10,
+                memory.readWord(0x5000 + (STACK_TOP - 4 - STACK_V)),
+                "the repeated call writes its return address");
+        assertEquals(CODE_V + 0x20, cpu.getRegisters().getEip());
+    }
+
+    @Test
     void faultingAluWriteBackKeepsEntryFlags() {
         // add [DATA_V], eax on a read-only user page: the read
         // succeeds, the write-back faults. The flags must still show
@@ -616,6 +745,51 @@ class PagingGoldenTest extends GoldenTestBase {
     }
 
     // --- helpers ---
+
+    /**
+     * Maps a working code page, IDT and stack, but maps DATA_V to a
+     * physical frame outside the 64 KiB RAM. The first data access thus
+     * reaches the physical-backing classification of MmuBus.
+     */
+    private void prepareMissingFrameFault() {
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(DATA_V, 0x20000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(STACK_V, 0x5000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setEsp(STACK_TOP);
+        cpu.getRegisters().setEip(CODE_V);
+        cpu.getRegisters().setCr2(0x12345678);
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_R_RM).reg(EAX).mode(1)
+                .disp(DATA_V).build());
+    }
+
+    /**
+     * Maps a minimal ring-3 machine and records #GP deliveries. The
+     * handler skips each faulting instruction so a test can execute a
+     * following instruction after the first fault.
+     */
+    private void prepareRing3GeneralProtectionHandler(
+            List<Integer> vectors, List<Integer> errorCodes,
+            List<Integer> faultingEips) {
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPageIn(CONSOLE_MMIO, CONSOLE_MMIO, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW
+                | Mmu.ENTRY_US, PT2);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(KSTACK_V, 0x7000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setKsp(KSTACK_TOP);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEip(CODE_V);
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) -> {
+            vectors.add(vector);
+            errorCodes.add(frame.getErrorCode());
+            faultingEips.add(frame.getEip());
+            frame.setEip(frame.getEip() + 0x10);
+        });
+    }
 
     private void mapPage(int virtualBase, int physicalBase, int leafFlags) {
         mapPageIn(virtualBase, physicalBase, leafFlags, PT);

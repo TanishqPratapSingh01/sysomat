@@ -148,15 +148,34 @@ public class T386SxCpu implements Cpu {
             int nextEip = execute(instruction);
             writeRegister(RegisterId.EIP, nextEip);
         } catch (CpuFaultException fault) {
-            if (fault instanceof PageFaultException) {
-                writeRegister(RegisterId.CR2,
-                        ((PageFaultException) fault).getFaultAddress());
-            }
-            deliverWithCascade(fault.getVector(), fault.getErrorCode(),
-                    registers.getEip());
+            deliverFault(fault);
+        } catch (MemoryRangeException fault) {
+            // Direct physical accesses (PG=0) and MMIO rule violations
+            // are illegal guest accesses. The MMU and MmuBus classify
+            // paging-infrastructure failures as DoubleFaultException
+            // before they reach this catch, so they are not misreported
+            // as #GP here.
+            deliverFault(new GeneralProtectionFault(0,
+                    "illegal memory access: " + fault.getMessage()));
         }
         tickDevices();
         logicalTime++;
+    }
+
+    /**
+     * Delivers a CPU fault, recording the fault address first for #PF.
+     * Keeping this in one place ensures that translated bus errors and
+     * native CPU faults follow the same precise delivery path.
+     *
+     * @param fault the fault to deliver
+     */
+    private void deliverFault(CpuFaultException fault) {
+        if (fault instanceof PageFaultException) {
+            writeRegister(RegisterId.CR2,
+                    ((PageFaultException) fault).getFaultAddress());
+        }
+        deliverWithCascade(fault.getVector(), fault.getErrorCode(),
+                registers.getEip());
     }
 
     /**
