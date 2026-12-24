@@ -14,8 +14,9 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
-import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,8 +38,9 @@ import pub.source.sysomat.kernel.ProcessState;
  * snapshots from {@link SystemOverviewModel}; it never changes the machine.
  * A 4:3 CRT monitor with the shared console output stands on the left, while
  * a PCB-style mainboard on the right contains the existing CPU, memory,
- * process, operating-system and device cards. Its buttons only ask the
- * containing {@link MachineViews} to select an existing detail tab, leaving
+ * process, operating-system and device cards. Its buttons and hardware
+ * diagrams only ask the containing {@link MachineViews} to select an existing
+ * detail tab, leaving
  * the central execution controls untouched. The separate console tab remains
  * available; removing it is a later UI decision.
  */
@@ -76,10 +78,6 @@ public final class SystemOverviewPanel extends JPanel {
     private JTextArea consoleOutput;
     /** Cards whose titles and buttons are retexted on language changes. */
     private final List<Card> cards = new ArrayList<>();
-    /** Heading of the overview start page. */
-    private final JLabel heading = new JLabel();
-    /** Hint explaining that this page does not change the machine. */
-    private final JLabel hint = new JLabel();
     /** Card showing CPU state and registers. */
     private Card cpuCard;
     /** Chip drawing inside the CPU card. */
@@ -145,8 +143,6 @@ public final class SystemOverviewPanel extends JPanel {
 
     /** Re-reads all visible strings from the current message bundle. */
     public void applyTexts() {
-        heading.setText(messages().get("overview.heading"));
-        hint.setText(messages().get("overview.readOnlyHint"));
         for (Card card : cards) {
             card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
@@ -199,17 +195,14 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void buildContent() {
-        JPanel header = new JPanel(new GridLayout(0, 1));
-        header.add(heading);
-        header.add(hint);
-        add(header, BorderLayout.NORTH);
-
         cpuDiagram = new CpuHardwarePanel();
         cpuCard = new Card("overview.card.cpu",
                 "overview.detail.cpu", Detail.CPU, cpuDiagram);
         memoryDiagram = new MemoryHardwarePanel();
         memoryCard = new Card("overview.card.memory",
                 "overview.detail.memory", Detail.MEMORY, memoryDiagram);
+        wireDiagramDetail(cpuDiagram, Detail.CPU);
+        wireDiagramDetail(memoryDiagram, Detail.MEMORY);
         // Few process rows and no extra vertical weight for that row:
         // a long process list scrolls inside its card instead of
         // pushing the OS and device cards below the fold.
@@ -249,10 +242,17 @@ public final class SystemOverviewPanel extends JPanel {
         add(hardwareSplit, BorderLayout.CENTER);
     }
 
-    /** Sets the initial half-and-half split once the pane has a real width. */
+    /**
+     * Gives the mainboard enough initial width for two columns before
+     * shrinking the monitor. Once both sides have comfortable space, the
+     * split starts half-and-half and remains manually adjustable.
+     */
     private static final class HardwareSplitPane extends JSplitPane {
 
         private static final long serialVersionUID = 1L;
+        private static final int MAINBOARD_WIDTH = 780;
+        private static final int MIN_MONITOR_WIDTH = 240;
+
         private boolean initialLayout = true;
 
         HardwareSplitPane(JComponent left, JComponent right) {
@@ -262,11 +262,26 @@ public final class SystemOverviewPanel extends JPanel {
         @Override
         public void doLayout() {
             if (initialLayout && getWidth() > 0) {
-                setDividerLocation(getWidth() / 2);
+                setDividerLocation(dividerForWidth(getWidth()));
                 initialLayout = false;
             }
             super.doLayout();
         }
+
+        private int dividerForWidth(int width) {
+            int monitor = Math.min(width / 2,
+                    width - getDividerSize() - MAINBOARD_WIDTH);
+            return Math.max(MIN_MONITOR_WIDTH, monitor);
+        }
+    }
+
+    private void wireDiagramDetail(JComponent diagram, Detail detail) {
+        diagram.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                detailHandler.accept(detail);
+            }
+        });
     }
 
     private static void addCard(JPanel grid, Card card, int x, int y,

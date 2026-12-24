@@ -164,7 +164,9 @@ final class MainboardPanel extends JPanel implements Scrollable {
             g.dispose();
         }
         // CPU routes are painted above the component children so their pin
-        // pads remain visible. Buttons must still receive the topmost paint.
+        // pads remain visible. Only buttons are repainted here: recursively
+        // painting arbitrary Swing children causes incomplete/flickering
+        // frames; all other children remain owned by super.paintChildren().
         paintButtons(this, graphics);
     }
 

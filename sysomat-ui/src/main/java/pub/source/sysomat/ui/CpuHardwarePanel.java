@@ -18,6 +18,7 @@ import java.awt.Rectangle;
 import java.util.Locale;
 
 import pub.source.sysomat.machine.cpu.CpuModel;
+import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.RegisterId;
 
 /** Draws the Teneon T386-SX CPU as a chip with its register file inside. */
@@ -48,9 +49,10 @@ final class CpuHardwarePanel extends HardwarePanel {
         Font titleFont = font(Font.BOLD, 14);
         Font smallFont = font(Font.PLAIN, 10);
         Font registerFont = font(Font.PLAIN, 11);
+        drawLed(g, x + 18, y + 18, runLedLit());
         drawText(g, messages().get("overview.hardware.cpu.title",
                         CpuModel.CPU_MODEL),
-                x + 14, y + 23, titleFont, foreground());
+                x + 30, y + 23, titleFont, foreground());
         drawRightAligned(g, cpuState(snapshot().getCpuState()),
                 x + chipWidth - 14, y + 23, smallFont, accent());
         drawText(g, messages().get("overview.cpu.time",
@@ -86,6 +88,27 @@ final class CpuHardwarePanel extends HardwarePanel {
             drawRightAligned(g, value, cellX + cellWidth - 6, baseline,
                     registerFont, foreground());
         }
+    }
+
+    @Override
+    protected boolean displayChanged(SystemOverviewModel.Snapshot previous,
+            SystemOverviewModel.Snapshot next) {
+        if (previous.getCpuState() != next.getCpuState()
+                || previous.getLogicalTime() != next.getLogicalTime()) {
+            return true;
+        }
+        for (RegisterId id : REGISTERS) {
+            if (previous.getRegister(id) != next.getRegister(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return whether the CPU run-state LED is lit */
+    boolean runLedLit() {
+        return snapshot() != null
+                && snapshot().getCpuState() == CpuState.RUNNING;
     }
 
     /**

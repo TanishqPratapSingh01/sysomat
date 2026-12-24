@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,8 +46,10 @@ class SystemOverviewPanelTest {
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
 
-        assertTrue(labels(panel).stream().anyMatch(label ->
+        assertTrue(labels(panel).stream().noneMatch(label ->
                 "Systemübersicht".equals(label.getText())));
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.getText().startsWith("Nur lesen")));
         assertTrue(textAreas(panel).stream().allMatch(text ->
                 !text.isEditable()));
         assertTrue(allText(panel).contains("Prozesse"));
@@ -53,8 +57,10 @@ class SystemOverviewPanelTest {
         model.setLocale(Locale.ENGLISH);
         panel.applyTexts();
 
-        assertTrue(labels(panel).stream().anyMatch(label ->
+        assertTrue(labels(panel).stream().noneMatch(label ->
                 "System overview".equals(label.getText())));
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.getText().startsWith("Read-only")));
         assertTrue(allText(panel).contains("Processes"));
         assertFalse(allText(panel).contains("Prozesse:"));
     }
@@ -80,6 +86,28 @@ class SystemOverviewPanelTest {
                 SystemOverviewPanel.Detail.PROCESSES,
                 SystemOverviewPanel.Detail.OPERATING_SYSTEM,
                 SystemOverviewPanel.Detail.DEVICES), requested);
+    }
+
+    @Test
+    @DisplayName("CPU and memory diagrams request their detail views on click")
+    void hardwareDiagramsRequestDetailDestinations() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        List<SystemOverviewPanel.Detail> requested = new ArrayList<>();
+        panel.setDetailHandler(requested::add);
+
+        for (HardwarePanel diagram : SwingTestSupport.find(panel,
+                HardwarePanel.class)) {
+            MouseEvent event = new MouseEvent(diagram,
+                    MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, 1, false);
+            for (MouseListener listener : diagram.getMouseListeners()) {
+                listener.mouseClicked(event);
+            }
+        }
+
+        assertEquals(List.of(SystemOverviewPanel.Detail.CPU,
+                SystemOverviewPanel.Detail.MEMORY), requested);
     }
 
     @Test
