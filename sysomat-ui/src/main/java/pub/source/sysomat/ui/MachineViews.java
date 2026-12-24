@@ -156,8 +156,10 @@ public final class MachineViews extends JPanel {
     private JList<String> disasmList;
     /** List component of the stack tab. */
     private JList<String> stackList;
-    /** Label naming the flag check boxes below the register table. */
-    private JLabel flagsLabel;
+    /** Scroll panes framing the CRT machine-state lists and register table. */
+    private final List<JScrollPane> crtScrollPanes = new ArrayList<>();
+    /** CRT label naming the flag check boxes below the register table. */
+    private CrtLabel flagsLabel;
     /** Read-only check box mirroring the carry flag (CF). */
     private final JCheckBox cfBox = new JCheckBox("CF");
     /** Read-only check box mirroring the zero flag (ZF). */
@@ -187,6 +189,7 @@ public final class MachineViews extends JPanel {
         buildTabs();
         applyTexts();
         refresh();
+        applyCrtTheme();
     }
 
     /**
@@ -423,9 +426,10 @@ public final class MachineViews extends JPanel {
         JPanel panel = new JPanel(new BorderLayout());
         JScrollPane scroll = new JScrollPane(registerTable);
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        crtScrollPanes.add(scroll);
         panel.add(scroll, BorderLayout.CENTER);
 
-        flagsLabel = new JLabel();
+        flagsLabel = new CrtLabel();
         JPanel flags = new JPanel(new java.awt.FlowLayout(
                 java.awt.FlowLayout.LEFT, 8, 4));
         flags.add(flagsLabel);
@@ -491,11 +495,12 @@ public final class MachineViews extends JPanel {
         return list;
     }
 
-    private static JPanel scrollOf(JList<String> list) {
+    private JPanel scrollOf(JList<String> list) {
         JScrollPane scroll = new JScrollPane(list,
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        crtScrollPanes.add(scroll);
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
@@ -618,6 +623,23 @@ public final class MachineViews extends JPanel {
         }
         if (memoryPanel != null) {
             memoryPanel.applyVariant();
+        }
+        applyCrtTheme();
+    }
+
+    /** Reapplies the CRT palette after a theme or visual-variant switch. */
+    private void applyCrtTheme() {
+        Theme theme = model.getTheme();
+        CrtLabel.applyTo(registerTable, theme);
+        CrtLabel.applyTo(hexList, theme);
+        CrtLabel.applyTo(disasmList, theme);
+        CrtLabel.applyTo(stackList, theme);
+        for (JScrollPane scroll : crtScrollPanes) {
+            CrtLabel.applyTo(scroll, theme);
+        }
+        flagsLabel.applyTheme(theme);
+        if (consolePanel != null) {
+            consolePanel.applyCrtTheme();
         }
     }
 

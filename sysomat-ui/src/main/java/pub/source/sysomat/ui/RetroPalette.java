@@ -25,15 +25,19 @@ final class RetroPalette {
             new Color(0xCEC7B6), new Color(0x2B2B26),
             new Color(0x6A675E), new Color(0x111111),
             new Color(0xE86A17), new Color(0x8F897C),
-            new Color(0xA8D5BA), new Color(0x2E7D32),
-            new Color(0xD6B25E), new Color(0x2B2B26));
+            new Color(0x101810), new Color(0x7DFF9B),
+            new Color(0x6A675E), new Color(0xA8D5BA),
+            new Color(0x2E7D32), new Color(0xD6B25E),
+            new Color(0x2B2B26));
     static final RetroPalette PHOSPHOR = new RetroPalette(
             new Color(0x061106), new Color(0x0A1A0C),
             new Color(0x0D2410), new Color(0x4DFF7A),
             new Color(0x2E9948), new Color(0xC8FFD6),
             new Color(0x7DFF9B), new Color(0x1D5A2C),
-            new Color(0x0D2410), new Color(0x4DFF7A),
-            new Color(0x7DFF9B), new Color(0xC8FFD6));
+            new Color(0x020803), new Color(0x4DFF7A),
+            new Color(0x1D5A2C), new Color(0x0D2410),
+            new Color(0x4DFF7A), new Color(0x7DFF9B),
+            new Color(0xC8FFD6));
 
     private final Color background;
     private final Color panel;
@@ -43,6 +47,9 @@ final class RetroPalette {
     private final Color inkBright;
     private final Color accent;
     private final Color line;
+    private final Color crtBackground;
+    private final Color crtForeground;
+    private final Color crtBorder;
     private final Color pcbBackground;
     private final Color pcbTrace;
     private final Color pcbPad;
@@ -52,8 +59,9 @@ final class RetroPalette {
 
     private RetroPalette(Color background, Color panel,
             Color panelRecessed, Color ink, Color inkDim, Color inkBright,
-            Color accent, Color line, Color pcbBackground, Color pcbTrace,
-            Color pcbPad, Color pcbSilk) {
+            Color accent, Color line, Color crtBackground,
+            Color crtForeground, Color crtBorder, Color pcbBackground,
+            Color pcbTrace, Color pcbPad, Color pcbSilk) {
         this.background = background;
         this.panel = panel;
         this.panelRecessed = panelRecessed;
@@ -62,6 +70,9 @@ final class RetroPalette {
         this.inkBright = inkBright;
         this.accent = accent;
         this.line = line;
+        this.crtBackground = crtBackground;
+        this.crtForeground = crtForeground;
+        this.crtBorder = crtBorder;
         this.pcbBackground = pcbBackground;
         this.pcbTrace = pcbTrace;
         this.pcbPad = pcbPad;
@@ -103,6 +114,21 @@ final class RetroPalette {
 
     Color line() {
         return line;
+    }
+
+    /** @return the near-black background of an analog CRT display */
+    Color crtBackground() {
+        return crtBackground;
+    }
+
+    /** @return the phosphor text colour of an analog CRT display */
+    Color crtForeground() {
+        return crtForeground;
+    }
+
+    /** @return the display-bezel colour of an analog CRT display */
+    Color crtBorder() {
+        return crtBorder;
     }
 
     /** @return the green solder-mask background of the mainboard */

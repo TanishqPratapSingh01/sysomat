@@ -96,6 +96,10 @@ final class Themes {
         putColor("textHighlight", palette.accent());
         putColor("textHighlightForeground", palette.inkBright());
 
+        putColor("Crt.background", palette.crtBackground());
+        putColor("Crt.foreground", palette.crtForeground());
+        putColor("Crt.border", palette.crtBorder());
+        putFont("Crt.font", palette.machineFont());
         putColor("Pcb.background", palette.pcbBackground());
         putColor("Pcb.trace", palette.pcbTrace());
         putColor("Pcb.pad", palette.pcbPad());
