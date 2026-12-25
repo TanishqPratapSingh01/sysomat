@@ -18,11 +18,13 @@ import pub.source.sysomat.lang.Loader;
 
 /**
  * Headless description of the operating-system modules installed in a
- * session. A module is identified by its project document and stores the
- * source used at installation time as well as the runtime addresses needed
- * to reattach it to a restored machine. The source is retained separately
- * from the editable document so later edits do not silently change an
- * installed module.
+ * session. A module is identified by its project document and loader-local
+ * installation ID and stores the source used at installation time as well as
+ * the runtime addresses needed to reattach it to a restored machine. Entries
+ * without a module ID use a validated address fallback. A document ID of -1
+ * preserves an unresolved reference without marking a project document. The
+ * source is retained separately from the editable document so later edits do
+ * not silently change an installed module.
  */
 final class ModuleSession {
 
@@ -34,21 +36,38 @@ final class ModuleSession {
         private final long documentId;
         private final ProgramEditorModel.Language language;
         private final String source;
+        private final long moduleId;
         private final int functionAddress;
         private final Set<Integer> vectors;
 
         Entry(ProjectModel.Kind kind, String documentName,
                 ProgramEditorModel.Language language, String source,
                 int functionAddress, Set<Integer> vectors) {
-            this(kind, documentName, language, source, functionAddress,
-                    vectors, -1);
+            this(kind, documentName, language, source, -1,
+                    functionAddress, vectors, -1);
+        }
+
+        Entry(ProjectModel.Kind kind, String documentName,
+                ProgramEditorModel.Language language, String source,
+                long moduleId, int functionAddress, Set<Integer> vectors) {
+            this(kind, documentName, language, source, moduleId,
+                    functionAddress, vectors, -1);
         }
 
         Entry(ProjectModel.Kind kind, String documentName,
                 ProgramEditorModel.Language language, String source,
                 int functionAddress, Set<Integer> vectors, long documentId) {
+            this(kind, documentName, language, source, -1,
+                    functionAddress, vectors, documentId);
+        }
+
+        Entry(ProjectModel.Kind kind, String documentName,
+                ProgramEditorModel.Language language, String source,
+                long moduleId, int functionAddress, Set<Integer> vectors,
+                long documentId) {
             if (kind == null || documentName == null || documentName.isEmpty()
                     || language == null || source == null || vectors == null
+                    || moduleId == 0 || moduleId < -1
                     || documentId == 0 || documentId < -1) {
                 throw new IllegalArgumentException("invalid module entry");
             }
@@ -67,6 +86,7 @@ final class ModuleSession {
             this.documentId = documentId;
             this.language = language;
             this.source = source;
+            this.moduleId = moduleId;
             this.functionAddress = functionAddress;
             this.vectors = Collections.unmodifiableSet(
                     new LinkedHashSet<>(vectors));
@@ -92,6 +112,10 @@ final class ModuleSession {
             return source;
         }
 
+        long getModuleId() {
+            return moduleId;
+        }
+
         int getFunctionAddress() {
             return functionAddress;
         }
@@ -101,7 +125,7 @@ final class ModuleSession {
         }
 
         Entry withDocumentId(long id) {
-            return new Entry(kind, documentName, language, source,
+            return new Entry(kind, documentName, language, source, moduleId,
                     functionAddress, vectors, id);
         }
 
@@ -129,11 +153,11 @@ final class ModuleSession {
         }
         switch (entry.getKind()) {
             case SCHEDULER -> SchedulerModuleInstaller.restore(loader,
-                    entry.getFunctionAddress());
+                    entry.getModuleId(), entry.getFunctionAddress());
             case PAGE_REPLACEMENT -> VictimModuleInstaller.restore(loader,
-                    entry.getFunctionAddress());
+                    entry.getModuleId(), entry.getFunctionAddress());
             case TRAP_HANDLER -> trapInstaller.restore(loader,
-                    entry.getVectors());
+                    entry.getModuleId(), entry.getVectors());
             case PROGRAM -> throw new IllegalArgumentException(
                     "a program is not an installable OS module");
             default -> throw new IllegalArgumentException(
