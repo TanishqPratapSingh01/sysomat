@@ -102,7 +102,7 @@ public class MainWindow extends JFrame {
     /** Content pane of the main window. */
     private JPanel contentPanel;
     /** Label showing the status bar text at the window bottom. */
-    private JLabel statusLabel;
+    private StatusLabel statusLabel;
     /** Views displaying the current machine state. */
     private MachineViews machineViews;
     /** Coordinates editor builds with controller-owned machine changes. */
@@ -216,7 +216,7 @@ public class MainWindow extends JFrame {
         newItem.addActionListener(e -> {
             controller.pauseAndWait();
             model.newSession();
-            setStatus(model.getMessages().get("status.new"));
+            setStatus("status.new");
         });
         openItem.addActionListener(e -> openSession());
         saveItem.addActionListener(e -> saveSession());
@@ -285,7 +285,7 @@ public class MainWindow extends JFrame {
                 machineViews::getSelectedDocumentKind, this::showBuildError,
                 () -> {
                     machineViews.getEditorPanel().clearBuildError();
-                    setStatus(model.getMessages().get("status.built"));
+                    setStatus("status.built");
                 });
         machineViews.getEditorPanel().setCheckHandler(this::checkEditorProgram);
         machineViews.getEditorPanel().setModuleHandlers(
@@ -300,7 +300,7 @@ public class MainWindow extends JFrame {
         contentPanel = new JPanel(new BorderLayout());
         contentPanel.add(controls, BorderLayout.NORTH);
         contentPanel.add(split, BorderLayout.CENTER);
-        statusLabel = new JLabel();
+        statusLabel = new StatusLabel();
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         contentPanel.add(statusLabel, BorderLayout.SOUTH);
         setContentPane(contentPanel);
@@ -328,7 +328,7 @@ public class MainWindow extends JFrame {
         try {
             return editorBuildManager.prepare();
         } catch (RuntimeException e) {
-            setStatus(model.getMessages().get("build.failed.generic"));
+            setStatus("build.failed.generic");
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             machineViews.getEditorPanel().showUnpositionedError(detail);
             return false;
@@ -340,23 +340,22 @@ public class MainWindow extends JFrame {
             ProgramBuildException error = editorBuildManager.check();
             if (error == null) {
                 machineViews.getEditorPanel().showBuildSuccess();
-                setStatus(model.getMessages().get("status.checked"));
+                setStatus("status.checked");
             } else {
                 showBuildError(error);
             }
         } catch (RuntimeException e) {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             machineViews.getEditorPanel().showUnpositionedError(detail);
-            setStatus(model.getMessages().get("build.failed.generic"));
+            setStatus("build.failed.generic");
         }
     }
 
     private void showBuildError(ProgramBuildException error) {
         if (error.getLine() > 0 && error.getColumn() > 0) {
-            setStatus(model.getMessages().get("build.failed", error.getLine(),
-                    error.getColumn()));
+            setStatus("build.failed", error.getLine(), error.getColumn());
         } else {
-            setStatus(model.getMessages().get("build.failed.generic"));
+            setStatus("build.failed.generic");
         }
         machineViews.getEditorPanel().showBuildError(error);
     }
@@ -405,7 +404,7 @@ public class MainWindow extends JFrame {
                     module.getSymbols().get(VictimModuleInstaller.VICTIM_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
-            setStatus(model.getMessages().get("status.pageReplacement.installed"));
+            setStatus("status.pageReplacement.installed");
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
@@ -420,7 +419,7 @@ public class MainWindow extends JFrame {
                     VictimModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.PAGE_REPLACEMENT);
             machineViews.getEditorPanel().showModuleReset();
-            setStatus(model.getMessages().get("status.pageReplacement.reset"));
+            setStatus("status.pageReplacement.reset");
         } catch (RuntimeException e) {
             installFailed(e);
         }
@@ -442,7 +441,7 @@ public class MainWindow extends JFrame {
                     editor.getLanguage(), editor.getSource(), -1,
                     module.getVectors()));
             machineViews.getEditorPanel().showModuleInstalled();
-            setStatus(model.getMessages().get("status.trapHandler.installed"));
+            setStatus("status.trapHandler.installed");
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
@@ -457,7 +456,7 @@ public class MainWindow extends JFrame {
                     model.getTrapModuleInstaller()::reset);
             model.moduleReset(ProjectModel.Kind.TRAP_HANDLER);
             machineViews.getEditorPanel().showModuleReset();
-            setStatus(model.getMessages().get("status.trapHandler.reset"));
+            setStatus("status.trapHandler.reset");
         } catch (RuntimeException e) {
             installFailed(e);
         }
@@ -483,7 +482,7 @@ public class MainWindow extends JFrame {
                     module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
-            setStatus(model.getMessages().get("status.scheduler.installed"));
+            setStatus("status.scheduler.installed");
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
@@ -515,14 +514,14 @@ public class MainWindow extends JFrame {
                     SchedulerModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.SCHEDULER);
             machineViews.getEditorPanel().showModuleReset();
-            setStatus(model.getMessages().get("status.scheduler.reset"));
+            setStatus("status.scheduler.reset");
         } catch (RuntimeException e) {
             installFailed(e);
         }
     }
 
     private void installFailed(RuntimeException failure) {
-        setStatus(model.getMessages().get("status.moduleActionFailed"));
+        setStatus("status.moduleActionFailed");
         String detail = failure.getMessage() == null
                 ? failure.toString() : failure.getMessage();
         machineViews.getEditorPanel().showUnpositionedError(detail);
@@ -560,7 +559,7 @@ public class MainWindow extends JFrame {
         machineViews.applyTexts();
         controls.applyTexts();
         eventPanel.applyTexts();
-        setStatus(messages.get("status.ready"));
+        statusLabel.applyTexts(messages);
     }
 
     /** Reapplies the selected colour theme and its custom view colours. */
@@ -597,11 +596,9 @@ public class MainWindow extends JFrame {
                 controller.pauseAndWait();
                 model.loadSession(data);
                 model.getFileDialogModel().rememberOpenedFile(file);
-                setStatus(model.getMessages().get("status.loaded",
-                        file.getName()));
+                setStatus("status.loaded", file.getName());
             } catch (IOException | RuntimeException e) {
-                setStatus(model.getMessages().get("status.failed",
-                        file.getName()));
+                setStatus("status.failed", file.getName());
                 showError(model.getMessages().get("dialog.open.title"), e);
             }
         }
@@ -621,11 +618,9 @@ public class MainWindow extends JFrame {
                 controller.pauseAndWait();
                 byte[] data = controller.readValue(model::saveSession);
                 SessionStore.write(file, data);
-                setStatus(model.getMessages().get("status.saved",
-                        file.getName()));
+                setStatus("status.saved", file.getName());
             } catch (IOException | RuntimeException e) {
-                setStatus(model.getMessages().get("status.saveFailed",
-                        file.getName()));
+                setStatus("status.saveFailed", file.getName());
                 showError(model.getMessages().get("dialog.save.title"), e);
             }
         }
@@ -701,8 +696,8 @@ public class MainWindow extends JFrame {
                 title, JOptionPane.ERROR_MESSAGE);
     }
 
-    private void setStatus(String text) {
-        statusLabel.setText(text);
+    private void setStatus(String key, Object... args) {
+        statusLabel.showStatus(model.getMessages(), key, args);
     }
 
     /** Stops the refresh timer and the machine executor exactly once. */

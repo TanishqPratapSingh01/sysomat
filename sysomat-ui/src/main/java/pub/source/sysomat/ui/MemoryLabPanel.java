@@ -523,7 +523,7 @@ final class MemoryLabPanel extends JPanel {
         tlbModel.setRows(snapshot.getTlbEntries());
         String cr3 = snapshot.isTlbCr3Loaded()
                 ? hex(snapshot.getTlbCr3()) : "-";
-        String hitRate = String.format(Locale.ROOT, "%.1f %%",
+        String hitRate = String.format(app.getLocale(), "%.1f %%",
                 snapshot.getHitRate() * 100.0);
         tlbStats.setText(app.getMessages().get("memory.tlb.stats", cr3,
                 snapshot.getTlbCapacity(), snapshot.getHits(),

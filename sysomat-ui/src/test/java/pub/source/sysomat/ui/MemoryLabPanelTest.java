@@ -38,6 +38,26 @@ import pub.source.sysomat.machine.mmu.Mmu;
 class MemoryLabPanelTest {
 
     @Test
+    @DisplayName("the TLB hit rate follows runtime language changes")
+    void hitRateFollowsLocale() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
+        MemoryLabPanel panel = new MemoryLabPanel(app, new MemoryLabModel(loader));
+        JLabel stats = SwingTestSupport.find(panel, JLabel.class).stream()
+                .filter(label -> label.getText().startsWith("CPU TLB"))
+                .findFirst().orElseThrow();
+        String english = stats.getText();
+        assertTrue(english.matches(".*hit rate=[0-9]+[.][0-9] %.*"), english);
+        app.setLocale(Locale.GERMAN);
+        panel.applyTexts();
+        assertTrue(stats.getText().matches(".*Trefferquote=[0-9]+,[0-9] %.*"),
+                stats.getText());
+        app.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+        assertEquals(english, stats.getText());
+    }
+
+    @Test
     @DisplayName("entry bits and TLB flush invoke the locked action handler")
     void editingActionsAreWired() {
         Loader loader = TestMachines.sampleLoader();
