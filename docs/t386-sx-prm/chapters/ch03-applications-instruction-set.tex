@@ -109,8 +109,9 @@ dividend). The quotient goes to \reg{eax}, the remainder to \reg{edx}.
 (0 or \hex{FFFFFFFF}), to prepare \insn{idiv}.
 
 \begin{deviation}
-On the 80386, \insn{div}/\insn{idiv}/\insn{cdq} leave all flags undefined.
-The T386-SX defines them as unchanged, which is the safe choice for software.
+On the 80386, \insn{div} and \insn{idiv} leave the arithmetic flags
+undefined. The T386-SX preserves them. Both processors preserve all
+flags on \insn{cdq}.
 \end{deviation}
 
 \section{Logical instructions}

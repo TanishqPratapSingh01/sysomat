@@ -359,7 +359,40 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEvents("reg EDX FFFFFFFF -> 00000000", EIP_ADVANCE);
     }
 
+    @Test
+    void divisionPreservesSetArithmeticFlags() {
+        int flags = Registers.FLAG_CF | Registers.FLAG_OF | Registers.FLAG_SF | Registers.FLAG_ZF;
+        cpu.getRegisters().setEflags(flags);
+        cpu.getRegisters().setEax(10);
+        cpu.getRegisters().setEbx(3);
+        execute(InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
+        assertEquals(flags, cpu.getRegisters().getEflags());
+        assertEvents("reg EAX 0000000A -> 00000003", "reg EDX 00000000 -> 00000001",
+                EIP_ADVANCE);
+    }
+
     // --- shifts ---
+
+    @Test
+    void maskedZeroCountRefreshesSignAndZeroButKeepsCarryAndOverflow() {
+        cpu.getRegisters().setEflags(Registers.FLAG_CF | Registers.FLAG_OF | Registers.FLAG_ZF);
+        cpu.getRegisters().setEax(-1);
+        execute(InstrBuilder.of(OpCodes.SHL).reg(EAX).imm(32).build());
+        assertEquals(-1, cpu.getRegisters().getEax());
+        assertEquals(Registers.FLAG_CF | Registers.FLAG_OF | Registers.FLAG_SF,
+                cpu.getRegisters().getEflags());
+        assertEvents("reg EFLAGS 00000841 -> 00000881", EIP_ADVANCE);
+    }
+
+    @Test
+    void multiBitShiftClearsPreviouslySetOverflow() {
+        cpu.getRegisters().setEflags(Registers.FLAG_OF);
+        cpu.getRegisters().setEax(1);
+        execute(InstrBuilder.of(OpCodes.SHL).reg(EAX).imm(2).build());
+        assertEquals(0, cpu.getRegisters().getEflags());
+        assertEvents("reg EAX 00000001 -> 00000004",
+                "reg EFLAGS 00000800 -> 00000000", EIP_ADVANCE);
+    }
 
     @Test
     void shlImmediate() {

@@ -16,7 +16,8 @@ Instruction & CF & ZF & SF & IF & OF \\
 \insn{imul}                        & M & M & M & & M \quad (SF/ZF defined on T386-SX) \\
 \insn{and}, \insn{or}, \insn{xor}, \insn{test} & 0 & M & M & & 0 \\
 \insn{shl}, \insn{shr}, \insn{sar}  & M & M & M & & M\phantom{*} \\
-\insn{div}, \insn{idiv}, \insn{cdq} &   &   &   & &   \quad (unchanged; 80386: undefined) \\
+\insn{cdq} &   &   &   & &   \quad (unchanged on both processors) \\
+\insn{div}, \insn{idiv} &   &   &   & &   \quad (unchanged; 80386: undefined) \\
 \insn{mov}, \insn{movzx}, \insn{movsx}, \insn{lea}, \insn{xchg} & & & & & \\
 \insn{push}, \insn{pop}            &   &   &   & & \\
 \insn{jmp}, \insn{jcc}, \insn{call}, \insn{ret}, \insn{nop} & & & & & \\
@@ -38,6 +39,6 @@ $\insn{shr}$: MSB(source) XOR MSB(result), $\insn{sar}$: 0); $n>1$: OF = 0.
 \begin{t386def}
 On the 80386, a shift count of 0 leaves all flags unchanged and OF is
 undefined for counts $>1$; after \insn{imul} SF/ZF are undefined and after
-\insn{div}/\insn{idiv} all flags are undefined. The T386-SX defines all of
+\insn{div}/\insn{idiv} the arithmetic flags are undefined. The T386-SX defines all of
 these as stated above.
 \end{t386def}

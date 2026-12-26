@@ -48,8 +48,8 @@ The implementation (`T386SxCpu.executeImul`) sets CF=OF=1 on truncation
 80386 leaves SF/ZF/AF/PF undefined after `imul`). Related, the table does
 not mark the defined-instead-of-undefined points: shift count 0 updates
 SF/ZF from the unchanged value (80386: all flags unchanged), OF=0 for
-shift counts > 1 (80386: undefined), `div`/`idiv`/`cdq` leave flags
-unchanged (80386: undefined), and the raw 32-bit `eflags` is stored
+shift counts > 1 (80386: undefined), `div`/`idiv` preserve arithmetic flags
+(80386: undefined), and the raw 32-bit `eflags` is stored
 (80386: bit 1 always reads 1, reserved bits read 0; `iret` can set
 arbitrary bits on the T386-SX).
 

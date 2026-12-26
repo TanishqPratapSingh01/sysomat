@@ -105,9 +105,11 @@ serve as an address base or index; doing so raises #UD.
 
 ## 2. Flags (eflags)
 
-Only the flags of AGENTS.md section 4.1 exist: CF (bit 0), ZF (6),
+Only the flags of AGENTS.md section 4.1 have defined roles: CF (bit 0), ZF (6),
 SF (7), IF (9), OF (11). AF and PF do not exist in Teneon T386-SX (*deviation*:
-the 80386 has them).
+the 80386 has them). The simulator stores all 32 bits of `eflags`,
+including when `iret` restores it. It does not force bit 1 to one or
+clear reserved bits as on the 80386.
 
 | Instruction | CF | OF | SF | ZF |
 |---|---|---|---|---|
@@ -115,22 +117,34 @@ the 80386 has them).
 | inc/dec | unchanged | signed overflow | result sign | result zero |
 | neg | `x != 0` | `x == 0x80000000` | result sign | result zero |
 | and/or/xor/test | 0 | 0 | result sign | result zero |
+| imul | signed overflow | signed overflow | result sign | result zero |
+| div/idiv | unchanged | unchanged | unchanged | unchanged |
+| cdq | unchanged | unchanged | unchanged | unchanged |
 | shl/shr/sar | last bit shifted out (count > 0) | see 2.1 | result sign | result zero |
 | mov and friends, push/pop, jmp/call/ret | unchanged | unchanged | unchanged | unchanged |
 
-`div`/`idiv` and `cdq` do not affect flags.
+For two-operand `imul`, CF and OF are set together when the signed
+product does not fit in 32 bits. SF and ZF describe the low 32 bits.
+For example, 65536 × 65536 sets CF, OF and ZF because the stored result
+is zero. The 80386 leaves SF and ZF undefined.
+
+The T386-SX preserves the four flags in the table after a successful
+`div` or `idiv`, where the 80386 leaves them undefined. By contrast,
+`cdq` preserves flags on both processors (80386 Programmer's Reference
+Manual, CWD/CDQ, Flags Affected).
 
 ### 2.1 Shift overflow definition (Teneon T386-SX)
 
 For a shift count `n` (masked to 5 bits, `n = count & 31`):
 
 - `n == 0`: SF/ZF update from the unchanged value, CF/OF unchanged.
+  The 80386 leaves all flags unchanged for a masked count of zero.
 - `n > 0`: CF = last bit shifted out.
 - `n == 1`:
   - `shl`: OF = MSB(result) XOR CF
   - `shr`: OF = MSB(source) XOR MSB(result)
   - `sar`: OF = 0
-- `n > 1`: OF = 0.
+- `n > 1`: OF = 0 on the T386-SX. The 80386 leaves OF undefined.
 
 ## 2.2 Exceptions and vectors
 
