@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
+import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
@@ -92,7 +93,7 @@ class SystemOverviewPanelTest {
     }
 
     @Test
-    @DisplayName("CPU and memory diagrams request their detail views on click")
+    @DisplayName("CPU and memory diagrams retain the legacy detail callback")
     void hardwareDiagramsRequestDetailDestinations() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
@@ -111,6 +112,59 @@ class SystemOverviewPanelTest {
 
         assertEquals(List.of(SystemOverviewPanel.Detail.CPU,
                 SystemOverviewPanel.Detail.MEMORY), requested);
+    }
+
+    @Test
+    @DisplayName("CPU and memory diagrams provide tooltips without an info area")
+    void hardwareDiagramsProvideTooltipDetails() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+
+        assertTrue(SwingTestSupport.find(panel, JTextArea.class).stream()
+                .noneMatch(text -> "overview.detailArea".equals(text.getName())));
+        String cpu = panel.tooltipText(SystemOverviewPanel.Detail.CPU);
+        String memory = panel.tooltipText(SystemOverviewPanel.Detail.MEMORY);
+        assertTrue(cpu.startsWith("<html>"));
+        assertTrue(cpu.contains("CPU-Details"));
+        assertTrue(cpu.contains("eax"));
+        assertTrue(memory.contains("Speicher-Details"));
+    }
+
+    @Test
+    @DisplayName("RAM, TLB, devices and bus provide specific tooltip details")
+    void hardwareRegionsAndDevicesProvideTooltipDetails() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        MemoryHardwarePanel memory = SwingTestSupport.find(panel,
+                MemoryHardwarePanel.class).get(0);
+        memory.setSize(420, 360);
+
+        assertEquals(SystemOverviewPanel.Detail.RAM,
+                panel.memoryDetailAt(center(memory.ramBounds())));
+        assertEquals(SystemOverviewPanel.Detail.TLB,
+                panel.memoryDetailAt(center(memory.tlbBounds())));
+        assertTrue(panel.tooltipText(SystemOverviewPanel.Detail.RAM)
+                .contains("RAM-Details"));
+        assertTrue(panel.tooltipText(SystemOverviewPanel.Detail.TLB)
+                .contains("TLB-Details"));
+        assertTrue(panel.tooltipText(SystemOverviewPanel.Detail.TIMER)
+                .contains("Reload"));
+        assertTrue(panel.tooltipText(SystemOverviewPanel.Detail.BUS)
+                .contains("Datenbus-Zugriffe"));
+
+        DeviceCardPanel devices = SwingTestSupport.find(panel,
+                DeviceCardPanel.class).get(0);
+        assertTrue(devices.getCardPanel(DeviceCardPanel.DeviceKind.TIMER)
+                .getMouseMotionListeners().length > 0);
+        BusStripPanel bus = SwingTestSupport.find(panel,
+                BusStripPanel.class).get(0);
+        JLabel busLabel = SwingTestSupport.find(bus, JLabel.class).stream()
+                .filter(label -> "bus.accesses".equals(label.getName()))
+                .findFirst().orElseThrow();
+        assertTrue(busLabel.getMouseMotionListeners().length > 0,
+                "hover handling must also cover child labels");
     }
 
     @Test
@@ -225,6 +279,11 @@ class SystemOverviewPanelTest {
         }
         assertTrue(differentPixels > 100,
                 "the hardware illustration must contain visible drawing");
+    }
+
+    private static Point center(java.awt.Rectangle bounds) {
+        return new Point(bounds.x + bounds.width / 2,
+                bounds.y + bounds.height / 2);
     }
 
     private static List<JLabel> labels(Container root) {
