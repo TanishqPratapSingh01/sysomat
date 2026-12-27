@@ -3,17 +3,16 @@
 [![License: EUPL-1.2](https://img.shields.io/badge/License-EUPL--1.2-blue.svg)](LICENCE)
 
 Sys-O-Mat is an interactive operating-system internals simulator for teaching
-at HAW Hamburg (bachelor and master). A simulated computer (processor with
+purposes. A simulated computer (processor with
 MMU, memory, and devices) is the shared foundation for learning modules on
 memory management, scheduling, and synchronisation.
 
-Students write programs in the learning language **SysC**, inspect the
+Students write programs in the learning language **SysC** or assembler, inspect the
 generated assembler code, and observe and manipulate the machine and the
-operating system step by step: instruction step, micro-step, and views for
+operating system step by step — via instruction stepping and views for
 registers, memory, page tables, and devices.
 
-The software is a didactic playground. Guided exercises are created outside
-the software on worksheets by the instructors; the software itself provides
+The software is a didactic playground and provides
 no exercise or grading features.
 
 ### Simulated processor
@@ -45,7 +44,7 @@ java -jar sysomat-dist/target/sysomat.jar    # start the application
 
 ### Examples
 
-Twelve executable Assembler and SysC examples with expected end states are
+Several executable assembler and SysC examples with expected end states are
 available in [`examples/`](examples/README.md). The bilingual overview there
 also contains the Maven command that verifies every example end to end.
 
@@ -105,3 +104,10 @@ confirmation before implementation:
 ### License
 
 European Union Public Licence (EUPL) v1.2, see [LICENCE](LICENCE).
+
+### Note on AI Coding
+
+This software is created using generative AI coding tools but under
+human direction. For the most part, *Mistral 5 Nano* and
+*Qwen4-35B-A3B* were used, running on a MacBook powered by solar energy.
+
