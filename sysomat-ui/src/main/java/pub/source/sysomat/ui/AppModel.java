@@ -38,6 +38,12 @@ import java.util.Map;
  * theme, editor texts or the user's breakpoints.</p>
  */
 public class AppModel {
+    private EventHistory loadingHistory = EventHistory.EMPTY;
+
+    EventHistory loadingHistory() {
+        return loadingHistory;
+    }
+
 
     /** Property name of a language change. */
     public static final String PROP_LOCALE = "locale";
@@ -638,14 +644,19 @@ public class AppModel {
      * @return the session bytes
      */
     public byte[] saveSession() {
+        return saveSession(EventHistory.EMPTY);
+    }
+
+    byte[] saveSession(EventHistory history) {
         byte[] snapshot = MachineSnapshot.saveForSession(loader);
         // Saving also establishes the reset baseline: reset returns to the
         // last saved (or loaded/created) machine and module configuration,
         // while the current editor texts remain untouched.
+        byte[] data = SessionStore.saveProject(getLocale(), getTheme(), snapshot,
+                projectModel, getActiveModules(), history);
         initialMachine = snapshot;
         initialModules = copyModules(activeModules);
-        return SessionStore.saveProject(getLocale(), getTheme(), snapshot,
-                projectModel, getActiveModules());
+        return data;
     }
 
     /**
@@ -688,8 +699,14 @@ public class AppModel {
         // Project replacement invalidates the views' read-only document
         // references. Rebind first; otherwise a locale event can retexture
         // those stale references before PROP_SESSION refreshes them.
-        support.firePropertyChange(PROP_SESSION, previousLoader,
-                this.loader);
+        // Only this synchronous rebind restores history. Reset, rebuild and
+        // New also fire PROP_SESSION and must start with a fresh event list.
+        loadingHistory = restored.history();
+        try {
+            support.firePropertyChange(PROP_SESSION, previousLoader, this.loader);
+        } finally {
+            loadingHistory = EventHistory.EMPTY;
+        }
         if (previousTheme != this.theme) {
             support.firePropertyChange(PROP_THEME, previousTheme,
                     this.theme);

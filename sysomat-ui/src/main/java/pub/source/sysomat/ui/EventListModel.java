@@ -56,7 +56,7 @@ public final class EventListModel {
         private final String normalizedText;
         private final long generation;
 
-        private Record(long sequence, long logicalTime,
+        Record(long sequence, long logicalTime,
                 EventLog.Entry.Kind kind, String text, long generation) {
             this.sequence = sequence;
             this.logicalTime = logicalTime;
@@ -235,6 +235,31 @@ public final class EventListModel {
         }
         evictSelectionIfNecessaryLocked();
         return record;
+    }
+
+    synchronized EventHistory snapshot(List<Record> instruction, int cursor) {
+        List<Record> records = List.copyOf(ring);
+        // Earlier instructions can have been evicted by later machine edits.
+        int start = instruction.isEmpty() ? -1 : records.indexOf(instruction.get(0));
+        if (start < 0) {
+            return new EventHistory(records, 0, 0, -1, selectedSequence);
+        }
+        return new EventHistory(records, start, instruction.size(), cursor, selectedSequence);
+    }
+
+    /** Restore in one batch without delivering historical events to live listeners. */
+    synchronized List<Record> restore(EventHistory history) {
+        clear();
+        if (!history.records().isEmpty()) {
+            nextSequence = history.records().get(0).sequence;
+            for (Record record : history.records()) {
+                addLocked(record.logicalTime, record.kind, record.text);
+            }
+            rebuildVisibleLocked();
+            select(history.selected());
+        }
+        return recordsSince(0).subList(history.stepStart(),
+                history.stepStart() + history.stepCount());
     }
 
     /** Registers a listener for records that may already be evicted later. */

@@ -27,8 +27,10 @@ import java.util.Set;
 
 /**
  * Serialises a session consisting of a machine snapshot, view settings, the
- * complete project, and installed OS-module records. The byte form has one
- * current version; file access lives in this UI module because AGENTS.md
+ * complete project, and installed OS-module records. Version 2 appends a bounded
+ * event history to version 1. Version 1 loads with an empty history and
+ * remains the output format for sessions without events.
+ * File access lives in this UI module because AGENTS.md
  * section 3.2 keeps file I/O out of core and lang.
  *
  * <p>Stable document IDs distinguish equal display names, and loader-local
@@ -44,7 +46,7 @@ public final class SessionStore {
     /** Magic of the session form, ASCII "SES1". */
     public static final int SESSION_MAGIC = 0x53455331;
     /** Current version of the session form. */
-    public static final int SESSION_VERSION = 1;
+    public static final int SESSION_VERSION = 2;
 
     private static final int MAX_COLLECTION_SIZE = 100_000;
     private static final int MAX_STRING_BYTES = 16 * 1024 * 1024;
@@ -66,6 +68,11 @@ public final class SessionStore {
      */
     static byte[] saveProject(Locale locale, Theme theme, byte[] snapshot,
             ProjectModel project, List<ModuleSession.Entry> modules) {
+        return saveProject(locale, theme, snapshot, project, modules, EventHistory.EMPTY);
+    }
+
+    static byte[] saveProject(Locale locale, Theme theme, byte[] snapshot,
+            ProjectModel project, List<ModuleSession.Entry> modules, EventHistory history) {
         if (project == null || modules == null) {
             throw new IllegalArgumentException(
                     "project and modules must not be null");
@@ -76,7 +83,9 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme);
+            // Keep history-free saves byte-compatible with version 1.
+            boolean hasEvents = !history.records().isEmpty();
+            writeHeader(out, locale, theme, hasEvents ? SESSION_VERSION : 1);
             writeBytes(out, snapshot);
             List<ProjectModel.Document> documents = project.getDocuments();
             int selected = selectedIndex(project, documents);
@@ -105,6 +114,9 @@ public final class SessionStore {
                     out.writeInt(vector);
                 }
             }
+            if (hasEvents) {
+                history.write(out);
+            }
         } catch (IOException e) {
             throw new IllegalStateException(
                     "session serialization failed", e);
@@ -124,9 +136,9 @@ public final class SessionStore {
     }
 
     private static void writeHeader(DataOutputStream out, Locale locale,
-            Theme theme) throws IOException {
+            Theme theme, int version) throws IOException {
         out.writeInt(SESSION_MAGIC);
-        out.writeInt(SESSION_VERSION);
+        out.writeInt(version);
         out.writeUTF(locale == null ? "en" : locale.getLanguage());
         out.writeUTF((theme == null ? Theme.WORKBENCH : theme).name());
     }
@@ -144,7 +156,7 @@ public final class SessionStore {
     }
 
     /**
-     * Reads version 1 session bytes back.
+     * Reads version 1 (empty history) and version 2 (bounded event history).
      *
      * @param data the session bytes
      * @return the restored session data
@@ -161,7 +173,7 @@ public final class SessionStore {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != SESSION_MAGIC || version != SESSION_VERSION) {
+            if (magic != SESSION_MAGIC || (version != 1 && version != SESSION_VERSION)) {
                 throw new IllegalArgumentException(
                         "unknown session format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -219,8 +231,9 @@ public final class SessionStore {
                         language, source, moduleId, functionAddress, vectors,
                         documentId));
             }
+            EventHistory history = version == 1 ? EventHistory.EMPTY : EventHistory.read(in);
             return new SessionData(locale, theme, snapshot, documents,
-                    selected, modules);
+                    selected, modules, history);
         } catch (IOException | RuntimeException e) {
             if (e instanceof IllegalArgumentException illegal) {
                 throw illegal;
@@ -295,11 +308,17 @@ public final class SessionStore {
         private final List<ProjectModel.Document> documents;
         private final int selectedDocumentIndex;
         private final List<ModuleSession.Entry> modules;
+        private final EventHistory history;
+
+        EventHistory history() {
+            return history;
+        }
 
         SessionData(Locale locale, Theme theme, byte[] snapshot,
                 List<ProjectModel.Document> documents,
                 int selectedDocumentIndex,
-                List<ModuleSession.Entry> modules) {
+                List<ModuleSession.Entry> modules, EventHistory history) {
+            this.history = history;
             this.locale = locale;
             this.theme = theme;
             this.snapshot = snapshot;

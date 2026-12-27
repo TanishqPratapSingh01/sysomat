@@ -107,22 +107,22 @@ public final class MachineController implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
-        attachLoader(loader);
+        attachLoader(loader, EventHistory.EMPTY);
         executor.scheduleAtFixedRate(this::runTickSafely, TICK_MILLIS,
                 TICK_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     /** Attaches a fresh protocol log; called before publication or on
      * the machine executor with the write lock held. */
-    private void attachLoader(Loader newLoader) {
+    private void attachLoader(Loader newLoader, EventHistory history) {
         loader = newLoader;
         breakpoints.clear();
         breakpoints.addAll(newLoader.getCpu().getBreakpoints());
         log = new EventLog();
         log.attach(newLoader.getCpu());
         newLoader.getKernel().setEventLog(log);
-        events.clear();
-        clearMicroStepsLocked();
+        instructionEvents = events.restore(history);
+        microStepIndex = history.cursor();
         tempoRemainder = 0;
         resumeBreakpoint = null;
         skipBreakpointOnce = false;
@@ -135,6 +135,14 @@ public final class MachineController implements AutoCloseable {
      * @param newLoader the new session machine, not {@code null}
      */
     public void setLoader(Loader newLoader) {
+        setLoader(newLoader, EventHistory.EMPTY);
+    }
+
+    EventHistory snapshotHistory() {
+        return readValue(() -> events.snapshot(instructionEvents, microStepIndex));
+    }
+
+    void setLoader(Loader newLoader, EventHistory history) {
         if (newLoader == null) {
             throw new IllegalArgumentException("loader must not be null");
         }
@@ -142,7 +150,7 @@ public final class MachineController implements AutoCloseable {
             running = false;
             stopReason = StopReason.NONE;
             lastError = null;
-            attachLoader(newLoader);
+            attachLoader(newLoader, history);
         });
     }
 

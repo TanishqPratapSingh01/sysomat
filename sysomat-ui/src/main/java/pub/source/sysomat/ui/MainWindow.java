@@ -164,7 +164,7 @@ public class MainWindow extends JFrame {
                 case AppModel.PROP_THEME -> applyTheme(true);
                 default -> {
                     // PROP_SESSION: rebind execution and all machine views
-                    controller.setLoader(model.getLoader());
+                    controller.setLoader(model.getLoader(), model.loadingHistory());
                     controller.read(() ->
                             machineViews.setLoader(model.getLoader()));
                     refreshMachine();
@@ -687,7 +687,8 @@ public class MainWindow extends JFrame {
             }
             try {
                 controller.pauseAndWait();
-                byte[] data = controller.readValue(model::saveSession);
+                byte[] data = controller.readValue(() ->
+                        model.saveSession(controller.snapshotHistory()));
                 SessionStore.write(file, data);
                 model.markSaved();
                 setStatus(model.getMessages().get("status.saved",
