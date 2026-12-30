@@ -71,9 +71,6 @@ public final class MachineControls extends JPanel {
     private final JLabel tempoCaption = new JLabel();
     /** Label showing the current controller stop state. */
     private final JLabel stateLabel = new JLabel();
-    /** Separator between tempo and machine state. */
-    private final JSeparator statusSeparator = new JSeparator(
-            SwingConstants.VERTICAL);
     /** Separator before the contextual breakpoint hint. */
     private final JSeparator breakpointSeparator = new JSeparator(
             SwingConstants.VERTICAL);
@@ -124,25 +121,25 @@ public final class MachineControls extends JPanel {
         this.controller = controller;
         setLayout(new BorderLayout());
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        buttons.add(stepButton);
-        buttons.add(microStepButton);
-        buttons.add(runButton);
-        buttons.add(pauseButton);
-        buttons.add(resetButton);
-        add(buttons, BorderLayout.CENTER);
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        controls.add(stepButton);
+        controls.add(microStepButton);
+        controls.add(runButton);
+        controls.add(pauseButton);
+        controls.add(resetButton);
+        controls.add(new JSeparator(SwingConstants.VERTICAL));
+        controls.add(tempoCaption);
+        controls.add(tempoSlider);
+        controls.add(tempoLabel);
+        controls.add(stateLabel);
+        add(controls, BorderLayout.NORTH);
 
-        JPanel settings = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        settings.add(tempoCaption);
-        settings.add(tempoSlider);
-        settings.add(tempoLabel);
-        settings.add(statusSeparator);
-        settings.add(stateLabel);
-        settings.add(breakpointSeparator);
-        settings.add(breakpointHint);
+        JPanel status = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        status.add(breakpointSeparator);
+        status.add(breakpointHint);
         breakpointSeparator.setVisible(false);
         breakpointHint.setVisible(false);
-        add(settings, BorderLayout.SOUTH);
+        add(status, BorderLayout.SOUTH);
 
         stepButton.addActionListener(event -> controller.step());
         microStepButton.addActionListener(event -> controller.microStep());

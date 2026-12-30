@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.lang.Loader;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.Locale;
@@ -85,6 +87,35 @@ class MachineControlsTest {
             panel.applyTexts();
             assertTrue(button(panel, "Run").isEnabled());
             assertFalse(button(panel, "Microstep").isEnabled());
+        }
+    }
+
+    @Test
+    @DisplayName("execution, tempo and state controls are grouped on the left")
+    void executionTempoAndStateControlsAreGroupedOnTheLeft() throws Exception {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        try (MachineController controller = new MachineController(
+                model.getLoader())) {
+            MachineControls panel = new MachineControls(model, controller);
+            BorderLayout layout = (BorderLayout) panel.getLayout();
+            JButton step = button(panel, "Schritt");
+            JSlider tempo = SwingTestSupport.find(panel, JSlider.class).get(0);
+            JLabel state = label(panel, "Pausiert");
+
+            assertEquals(BorderLayout.NORTH,
+                    layout.getConstraints(step.getParent()));
+            assertEquals(step.getParent(), tempo.getParent());
+            assertEquals(step.getParent(), state.getParent());
+            FlowLayout controlsLayout = (FlowLayout) step.getParent().getLayout();
+            assertEquals(FlowLayout.LEFT, controlsLayout.getAlignment());
+
+            panel.setSize(1000, 100);
+            panel.doLayout();
+            step.getParent().doLayout();
+            assertTrue(tempo.getX() > step.getX());
+            assertTrue(state.getX() > tempo.getX());
+            assertTrue(tempo.getX() + tempo.getWidth() <= panel.getWidth());
         }
     }
 
