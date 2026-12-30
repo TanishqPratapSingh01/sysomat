@@ -268,9 +268,9 @@ public class MainWindow extends JFrame {
     }
 
     /** Reserves initial height for the event log and gives the rest to the views. */
-    private static final class MainSplitPane extends JSplitPane {
+    static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
-        private static final int EVENT_LOG_HEIGHT = 160;
+        private static final int INITIAL_EVENT_LOG_HEIGHT = 60;
 
         private boolean initialLayout = true;
 
@@ -281,8 +281,10 @@ public class MainWindow extends JFrame {
         @Override
         public void doLayout() {
             if (initialLayout && getHeight() > 0) {
-                setDividerLocation(Math.max(0, getHeight() - EVENT_LOG_HEIGHT
-                        - getDividerSize()));
+                int eventHeight = Math.max(INITIAL_EVENT_LOG_HEIGHT,
+                        getBottomComponent().getMinimumSize().height);
+                setDividerLocation(Math.max(0, getHeight() - eventHeight
+                        - getDividerSize() - getInsets().bottom));
                 initialLayout = false;
             }
             super.doLayout();

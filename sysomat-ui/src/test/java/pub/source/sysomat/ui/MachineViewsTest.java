@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -161,6 +162,24 @@ class MachineViewsTest {
                 () -> assertEquals("Hexdump", memory.getTitleAt(0)),
                 () -> assertEquals("Speicher-Labor", memory.getTitleAt(1)),
                 () -> assertEquals("Seitenfehler", memory.getTitleAt(2)));
+    }
+
+    @Test
+    @DisplayName("breakpoint instructions belong to the disassembly tab and relocalize")
+    void disassemblyTabTooltipFollowsLocale() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model);
+        JTabbedPane cpu = groupOf(tabsOf(views), CPU_GROUP);
+        assertEquals(model.getMessages().get("view.disassembly.breakpoint.tip"),
+                cpu.getToolTipTextAt(1));
+        assertNull(cpu.getToolTipTextAt(0));
+        assertNull(cpu.getToolTipTextAt(2));
+
+        model.setLocale(Locale.ENGLISH);
+        views.applyTexts();
+        assertEquals(model.getMessages().get("view.disassembly.breakpoint.tip"),
+                cpu.getToolTipTextAt(1));
     }
 
     @Test

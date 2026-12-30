@@ -813,6 +813,8 @@ public final class MachineViews extends JPanel {
         cpuTabs.setTitleAt(CPU_REGISTER, messages.get("view.tab.register"));
         cpuTabs.setTitleAt(CPU_DISASSEMBLY,
                 messages.get("view.tab.disassembly"));
+        cpuTabs.setToolTipTextAt(CPU_DISASSEMBLY,
+                messages.get("view.disassembly.breakpoint.tip"));
         cpuTabs.setTitleAt(CPU_STACK, messages.get("view.tab.stack"));
         JTabbedPane memoryTabs = groupAt(GROUP_MEMORY);
         memoryTabs.setTitleAt(MEMORY_HEXDUMP,

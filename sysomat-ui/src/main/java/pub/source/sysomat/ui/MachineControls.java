@@ -12,6 +12,7 @@ package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -68,8 +69,6 @@ public final class MachineControls extends JPanel {
     private final JLabel tempoCaption = new JLabel();
     /** Label showing the current controller stop state. */
     private final JLabel stateLabel = new JLabel();
-    /** Label hinting at breakpoint handling. */
-    private final JLabel breakpointHint = new JLabel();
 
     /** Converts an instructions-per-second value to a slider position. */
     static int sliderValue(int instructionsPerSecond) {
@@ -123,12 +122,15 @@ public final class MachineControls extends JPanel {
         buttons.add(resetButton);
         add(buttons, BorderLayout.CENTER);
 
-        JPanel settings = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        settings.add(tempoCaption);
-        settings.add(tempoSlider);
-        settings.add(tempoLabel);
+        JPanel tempo = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        tempo.add(tempoCaption);
+        tempo.add(tempoSlider);
+        tempo.add(tempoLabel);
+
+        JPanel settings = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        settings.add(tempo);
+        stateLabel.setFont(stateLabel.getFont().deriveFont(Font.BOLD));
         settings.add(stateLabel);
-        settings.add(breakpointHint);
         add(settings, BorderLayout.SOUTH);
 
         stepButton.addActionListener(event -> controller.step());
@@ -212,8 +214,8 @@ public final class MachineControls extends JPanel {
         tempoSlider.setToolTipText(messages.get("control.tempo.tip"));
         tempoSlider.getAccessibleContext().setAccessibleName(
                 messages.get("access.tempo"));
-        breakpointHint.setText(messages.get("control.breakpoint.hint"));
         updateTempoLabel();
+        updateStateLabel(controller.isRunning());
     }
 
     private void updateTempoLabel() {
@@ -236,7 +238,10 @@ public final class MachineControls extends JPanel {
             adjustingTempo = false;
         }
         updateTempoLabel();
+        updateStateLabel(running);
+    }
 
+    private void updateStateLabel(boolean running) {
         Messages messages = model.getMessages();
         String stateKey;
         if (running) {
