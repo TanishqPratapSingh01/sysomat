@@ -35,6 +35,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSplitPane;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -116,6 +117,10 @@ public class MainWindow extends JFrame {
     private MachineControls controls;
     /** Filterable list of the machine events. */
     private EventPanel eventPanel;
+    /** Split pane controlling the event area's initial and toggled height. */
+    private MainSplitPane mainSplitPane;
+    /** Button showing and toggling the event area, including its event count. */
+    private JToggleButton eventLogToggle;
     /** Swing timer refreshing views during run batches only. */
     private Timer runRefreshTimer;
     /** Guard flag making {@link #dispose()} clean up exactly once. */
@@ -267,31 +272,125 @@ public class MainWindow extends JFrame {
         item.setDisplayedMnemonicIndex(index);
     }
 
-    /** Reserves initial height for the event log and gives the rest to the views. */
-    private static final class MainSplitPane extends JSplitPane {
+    /**
+     * Controls the event area without letting its content resize a windowed
+     * frame. The empty log starts collapsed; the first event opens it unless
+     * the user explicitly hid it.
+     */
+    static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
-        private static final int EVENT_LOG_HEIGHT = 160;
+        private static final int EMPTY_EVENT_LOG_HEIGHT = 160;
+        private static final int POPULATED_EVENT_LOG_HEIGHT = 160;
 
+        private int eventCount;
+        private int eventLogHeight;
+        private int savedEventLogHeight;
+        private boolean eventLogVisible;
+        private boolean manuallyHidden;
         private boolean initialLayout = true;
 
-        MainSplitPane(JComponent machineViews, JComponent eventPanel) {
+        MainSplitPane(JComponent machineViews, JComponent eventPanel,
+                int eventCount) {
             super(VERTICAL_SPLIT, machineViews, eventPanel);
+            this.eventCount = eventCount;
+            eventLogVisible = eventCount > 0;
+            eventLogHeight = eventCount == 0
+                    ? EMPTY_EVENT_LOG_HEIGHT : POPULATED_EVENT_LOG_HEIGHT;
+            savedEventLogHeight = eventLogHeight;
+            // Event rows must not change the split pane's preferred or minimum
+            // height: that would make a windowed frame grow instead of moving
+            // its divider. Explicit divider locations still control the height.
+            eventPanel.setMinimumSize(new Dimension(0, 0));
+            eventPanel.setPreferredSize(new Dimension(0, 0));
         }
 
         @Override
         public void doLayout() {
             if (initialLayout && getHeight() > 0) {
-                setDividerLocation(Math.max(0, getHeight() - EVENT_LOG_HEIGHT
-                        - getDividerSize()));
                 initialLayout = false;
+                applyEventLogHeight();
             }
             super.doLayout();
+        }
+
+        /** Opens or expands the log when the first event arrives on the EDT. */
+        void updateEventCount(int newEventCount) {
+            boolean firstEvent = eventCount == 0 && newEventCount > 0;
+            eventCount = newEventCount;
+            if (!firstEvent) {
+                return;
+            }
+            if (!eventLogVisible && !manuallyHidden) {
+                eventLogVisible = true;
+                eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
+                savedEventLogHeight = eventLogHeight;
+                if (!initialLayout) {
+                    applyEventLogHeight();
+                }
+            } else if (eventLogVisible) {
+                int currentHeight = currentEventLogHeight();
+                if (currentHeight < POPULATED_EVENT_LOG_HEIGHT) {
+                    eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
+                    savedEventLogHeight = eventLogHeight;
+                    if (!initialLayout) {
+                        applyEventLogHeight();
+                    }
+                } else {
+                    eventLogHeight = currentHeight;
+                    savedEventLogHeight = currentHeight;
+                }
+            } else {
+                eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
+                savedEventLogHeight = eventLogHeight;
+            }
+        }
+
+        /** Hides or restores the event area without disabling manual resizing. */
+        void toggleEventLog() {
+            if (eventLogVisible) {
+                int currentHeight = currentEventLogHeight();
+                savedEventLogHeight = currentHeight > 0
+                        ? currentHeight : eventLogHeight;
+                eventLogVisible = false;
+                manuallyHidden = true;
+            } else {
+                eventLogVisible = true;
+                manuallyHidden = false;
+                eventLogHeight = savedEventLogHeight;
+            }
+            if (!initialLayout) {
+                applyEventLogHeight();
+            }
+        }
+
+        /** @return whether the event area is currently shown */
+        boolean isEventLogVisible() {
+            return eventLogVisible;
+        }
+
+        private int currentEventLogHeight() {
+            int location = getDividerLocation();
+            if (getHeight() <= 0 || location < 0) {
+                return eventLogHeight;
+            }
+            return Math.max(0, getHeight() - location - getDividerSize());
+        }
+
+        private void applyEventLogHeight() {
+            int height = eventLogVisible ? eventLogHeight : 0;
+            setDividerLocation(Math.max(0,
+                    getHeight() - height - getDividerSize()));
         }
     }
 
     private void buildContent() {
         controls = new MachineControls(model, controller);
         machineViews = new MachineViews(model, controller.getEventModel());
+        machineViews.addTabSelectionListener(event ->
+                controls.setBreakpointHintVisible(
+                        machineViews.isDisassemblyTabSelected()));
+        controls.setBreakpointHintVisible(
+                machineViews.isDisassemblyTabSelected());
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
         machineViews.setKeyboardInputHandler(controller::injectKeyboardInput);
         machineViews.setMemoryLabActionHandler(
@@ -312,17 +411,27 @@ public class MainWindow extends JFrame {
         controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
-        JSplitPane split = new MainSplitPane(machineViews, eventPanel);
-        split.setResizeWeight(0.75);
-        split.setContinuousLayout(true);
+        mainSplitPane = new MainSplitPane(machineViews, eventPanel,
+                controller.getEventModel().size());
+        mainSplitPane.setResizeWeight(0.75);
+        mainSplitPane.setContinuousLayout(true);
 
         contentPanel = new JPanel(new BorderLayout());
         contentPanel.add(controls, BorderLayout.NORTH);
-        contentPanel.add(split, BorderLayout.CENTER);
+        contentPanel.add(mainSplitPane, BorderLayout.CENTER);
         statusLabel = new JLabel();
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        contentPanel.add(statusLabel, BorderLayout.SOUTH);
+        eventLogToggle = new JToggleButton();
+        eventLogToggle.addActionListener(event -> {
+            mainSplitPane.toggleEventLog();
+            updateEventLogToggle();
+        });
+        JPanel statusBar = new JPanel(new BorderLayout());
+        statusBar.add(statusLabel, BorderLayout.CENTER);
+        statusBar.add(eventLogToggle, BorderLayout.EAST);
+        contentPanel.add(statusBar, BorderLayout.SOUTH);
         setContentPane(contentPanel);
+        updateEventLogToggle();
 
         // Issue #102: the refresh timer only runs while the machine is
         // running. When paused/idle, views refresh on actual state changes
@@ -337,6 +446,24 @@ public class MainWindow extends JFrame {
         controller.read(machineViews::refresh);
         controls.refresh();
         eventPanel.refresh();
+        mainSplitPane.updateEventCount(controller.getEventModel().size());
+        updateEventLogToggle();
+    }
+
+    /** Updates the event toggle's count, state and localized texts. */
+    private void updateEventLogToggle() {
+        if (eventLogToggle == null || mainSplitPane == null) {
+            return;
+        }
+        Messages messages = model.getMessages();
+        int eventCount = controller.getEventModel().size();
+        eventLogToggle.setSelected(mainSplitPane.isEventLogVisible());
+        eventLogToggle.setText(messages.get("control.events.toggle",
+                eventCount));
+        eventLogToggle.setToolTipText(
+                messages.get("control.events.toggle.tip"));
+        eventLogToggle.getAccessibleContext().setAccessibleName(
+                eventLogToggle.getText());
     }
 
     /**
@@ -617,6 +744,7 @@ public class MainWindow extends JFrame {
         machineViews.applyTexts();
         controls.applyTexts();
         eventPanel.applyTexts();
+        updateEventLogToggle();
         if (statusLabel.getText() == null || statusLabel.getText().isBlank()) {
             setStatusKey("status.ready");
         } else {

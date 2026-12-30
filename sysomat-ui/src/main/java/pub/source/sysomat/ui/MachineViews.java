@@ -47,6 +47,7 @@ import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListModel;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.event.ChangeListener;
 import javax.swing.table.AbstractTableModel;
 
 import pub.source.sysomat.kernel.PageFaultHandler;
@@ -264,6 +265,21 @@ public final class MachineViews extends JPanel {
             throw new IllegalArgumentException("handler must not be null");
         }
         breakpointHandler = handler;
+    }
+
+    /** Adds a listener for top-level and CPU-tab selection changes. */
+    void addTabSelectionListener(ChangeListener listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException("listener must not be null");
+        }
+        tabs.addChangeListener(listener);
+        groupAt(GROUP_CPU).addChangeListener(listener);
+    }
+
+    /** Returns whether the disassembly tab is currently selected. */
+    boolean isDisassemblyTabSelected() {
+        return tabs.getSelectedIndex() == GROUP_CPU
+                && groupAt(GROUP_CPU).getSelectedIndex() == CPU_DISASSEMBLY;
     }
 
     /**

@@ -127,6 +127,25 @@ class MachineViewsTest {
     }
 
     @Test
+    @DisplayName("disassembly selection is observable for contextual controls")
+    void disassemblySelectionIsObservable() {
+        MachineViews views = germanViews();
+        int[] changes = {0};
+        views.addTabSelectionListener(event -> changes[0]++);
+        assertFalse(views.isDisassemblyTabSelected());
+
+        JTabbedPane tabs = tabsOf(views);
+        groupOf(tabs, CPU_GROUP).setSelectedIndex(1);
+        tabs.setSelectedIndex(CPU_GROUP);
+        assertTrue(views.isDisassemblyTabSelected());
+        assertEquals(2, changes[0]);
+
+        tabs.setSelectedIndex(OVERVIEW_TAB);
+        assertFalse(views.isDisassemblyTabSelected());
+        assertEquals(3, changes[0]);
+    }
+
+    @Test
     @DisplayName("top-level and grouped tabs use the hover-stable delegate")
     void machineTabsUseStableHoverDelegate() {
         JTabbedPane tabs = tabsOf(germanViews());
