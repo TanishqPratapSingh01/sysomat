@@ -298,6 +298,49 @@ class MachineViewsTest {
     }
 
     @Test
+    @DisplayName("the disassembly highlight follows EIP without hiding breakpoints")
+    void disassemblyHighlightFollowsStep() {
+        for (Theme theme : Theme.values()) {
+            Loader loader = TestMachines.sampleLoader();
+            loader.getCpu().addBreakpoint(Loader.TEXT_VA + Decoder.LENGTH);
+            MachineViews views = new MachineViews(
+                    new AppModel(Locale.ENGLISH, theme, loader));
+            JList<?> list = named(views, JList.class, "disassembly.list");
+
+            String dot = list.getFont().canDisplay('●') ? "●" : "B";
+            JLabel current = renderRow(list, 0, false);
+            assertEquals(list.getForeground(), current.getBackground());
+            assertEquals(list.getBackground(), current.getForeground());
+            assertTrue(current.getText().startsWith("> "));
+            JLabel next = renderRow(list, 1, false);
+            assertTrue(next.getText().startsWith(" " + dot + " "));
+            assertEquals(list.getBackground(), next.getBackground());
+
+            loader.getCpu().step();
+            assertEquals(list.getForeground(), renderRow(list, 0, false).getBackground());
+            views.refresh();
+            JLabel stopped = renderRow(list, 1, false);
+            assertTrue(stopped.getText().startsWith(">" + dot + " "));
+            assertEquals(list.getForeground(), stopped.getBackground());
+            JLabel selected = renderRow(list, 1, true);
+            assertTrue(selected.getText().startsWith(">" + dot + " "));
+            assertEquals(list.getSelectionBackground(), selected.getBackground());
+            assertEquals(list.getSelectionForeground(), selected.getForeground());
+
+            JLabel previous = renderRow(list, 0, false);
+            assertEquals(list.getBackground(), previous.getBackground());
+            assertEquals(list.getForeground(), previous.getForeground());
+            assertTrue(previous.getText().startsWith("   "));
+        }
+    }
+
+    private static <T> JLabel renderRow(JList<T> list, int index, boolean selected) {
+        T row = list.getModel().getElementAt(index);
+        return (JLabel) list.getCellRenderer().getListCellRendererComponent(
+                list, row, index, selected, false);
+    }
+
+    @Test
     @DisplayName("painting uses snapshots until the next locked refresh")
     void paintingUsesSnapshots() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,

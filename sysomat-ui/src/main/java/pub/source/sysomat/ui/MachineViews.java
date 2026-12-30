@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -30,6 +31,7 @@ import java.util.function.IntFunction;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -565,6 +567,7 @@ public final class MachineViews extends JPanel {
     private JPanel buildDisassemblyTab() {
         disasmModel = new RowListModel();
         disasmList = monoList(disasmModel);
+        disasmList.setCellRenderer(new DisassemblyRenderer());
         disasmList.setName("disassembly.list");
         disasmList.addMouseListener(new MouseAdapter() {
             @Override
@@ -586,6 +589,35 @@ public final class MachineViews extends JPanel {
         panel.add(disasmNavigation.controls(), BorderLayout.NORTH);
         panel.add(scrollOf(disasmList), BorderLayout.CENTER);
         return panel;
+    }
+
+    /**
+     * Render the two flags from the published DisassemblyModel row. Reading
+     * the CPU here could put a new EIP on an old instruction snapshot.
+     */
+    private static final class DisassemblyRenderer extends DefaultListCellRenderer {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value,
+                int index, boolean selected, boolean focused) {
+            super.getListCellRendererComponent(list, value, index, selected, focused);
+            String row = getText();
+            if (row == null || row.length() < 2) {
+                return this;
+            }
+            char marker = row.charAt(0);
+            boolean current = marker == '>' || marker == '*';
+            boolean breakpoint = marker == 'B' || marker == '*';
+            // Keep separate gutter columns even when both flags are set.
+            String dot = breakpoint ? (getFont().canDisplay('●') ? "●" : "B") : " ";
+            setText((current ? ">" : " ") + dot + row.substring(1));
+            if (current && !selected) {
+                setBackground(list.getForeground());
+                setForeground(list.getBackground());
+            }
+            return this;
+        }
     }
 
     /** Makes the selected disassembly row operable without a mouse. */
