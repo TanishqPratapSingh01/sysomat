@@ -189,6 +189,11 @@ public final class Assembler {
                         AssemblerException.Reason.UNEXPECTED_TOKEN,
                         "a line must start with a label or a mnemonic");
             }
+            if (first.text.equalsIgnoreCase("equ")) {
+                throw new AssemblerException(i + 1,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "equ requires a label: 'name: equ expression'");
+            }
             if (pos + 1 < tokens.size() && tokens.get(pos + 1).kind == KIND_IDENT
                     && tokens.get(pos + 1).text.equalsIgnoreCase("equ")) {
                 line.keyword = "equ";
@@ -209,12 +214,23 @@ public final class Assembler {
             while (pos < tokens.size()) {
                 Token token = tokens.get(pos);
                 if (token.isPunct(",")) {
+                    if (current.isEmpty()) {
+                        throw new AssemblerException(token.line,
+                                AssemblerException.Reason.INVALID_OPERANDS,
+                                "empty operand (consecutive commas)");
+                    }
                     line.operands.add(current);
                     current = new ArrayList<>();
                 } else {
                     current.add(token);
                 }
                 pos++;
+            }
+            if (current.isEmpty() && !line.operands.isEmpty()) {
+                // Trailing comma: "op a, b," leaves an empty group.
+                throw new AssemblerException(line.number,
+                        AssemblerException.Reason.INVALID_OPERANDS,
+                        "trailing comma");
             }
             if (!current.isEmpty()) {
                 line.operands.add(current);
@@ -259,6 +275,12 @@ public final class Assembler {
                                 AssemblerException.Reason.INVALID_EXPRESSION,
                                 "hex number without digits");
                     }
+                    if (digits.length() > 8) {
+                        throw new AssemblerException(lineNumber,
+                                AssemblerException.Reason.VALUE_OUT_OF_RANGE,
+                                "hex literal exceeds 32 bits: " + digits.length()
+                                        + " digits");
+                    }
                     tokens.add(new Token(KIND_NUMBER, line.substring(start, pos),
                             (int) Long.parseLong(digits, 16), lineNumber));
                 } else {
@@ -266,8 +288,16 @@ public final class Assembler {
                     while (pos < line.length() && Character.isDigit(line.charAt(pos))) {
                         pos++;
                     }
-                    tokens.add(new Token(KIND_NUMBER, line.substring(start, pos),
-                            Integer.parseInt(line.substring(start, pos)), lineNumber));
+                    String digits = line.substring(start, pos);
+                    int value;
+                    try {
+                        value = Integer.parseInt(digits);
+                    } catch (NumberFormatException e) {
+                        throw new AssemblerException(lineNumber,
+                                AssemblerException.Reason.VALUE_OUT_OF_RANGE,
+                                "decimal literal out of 32-bit range: " + digits);
+                    }
+                    tokens.add(new Token(KIND_NUMBER, digits, value, lineNumber));
                 }
             } else if (",+-*/():[]".indexOf(c) >= 0) {
                 tokens.add(new Token(KIND_PUNCT, String.valueOf(c), 0, lineNumber));
@@ -459,6 +489,11 @@ public final class Assembler {
     private void advance(RawLine line, Layout layout, String section)
             throws AssemblerException {
         if (line.keyword.equals("org")) {
+            if (line.operands.size() != 1) {
+                throw new AssemblerException(line.number,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "org expects exactly one operand");
+            }
             List<Token> operand = line.operands.get(0);
             // Every int bit pattern names an unsigned 32-bit address. This
             // also permits symbolic kernel addresses such as base+16.
@@ -546,7 +581,10 @@ public final class Assembler {
     private int evalTokens(List<Token> tokens, Layout layout, boolean partial)
             throws AssemblerException {
         if (tokens.isEmpty()) {
-            throw new AssemblerException(layout.symbols.isEmpty() ? 0 : tokens.get(0).line,
+            // No tokens to derive a line from; use line 0 as a
+            // fallback. Callers should reject empty operand groups
+            // earlier with a proper source line.
+            throw new AssemblerException(0,
                     AssemblerException.Reason.INVALID_EXPRESSION,
                     "empty expression");
         }
@@ -952,6 +990,11 @@ public final class Assembler {
             ByteSegment target = section.equals(".text") ? text
                     : section.equals(".data") ? data : shared;
             if (line.keyword.equals("org")) {
+                if (line.operands.size() != 1) {
+                    throw new AssemblerException(line.number,
+                            AssemblerException.Reason.INVALID_DIRECTIVE,
+                            "org expects exactly one operand");
+                }
                 int value = evalTokens(line.operands.get(0), layout, false);
                 if (section.equals(".text")) {
                     textCounter = value;
@@ -1260,11 +1303,17 @@ public final class Assembler {
             return; // [base]
         }
         boolean hasSign = inner.get(pos).isPunct("+") || inner.get(pos).isPunct("-");
-        boolean hasIndex = hasSign && pos + 1 < inner.size()
+        boolean hasIndex = hasSign && pos + 3 < inner.size()
                 && inner.get(pos + 1).kind == KIND_IDENT
                 && REGISTERS.containsKey(inner.get(pos + 1).text.toLowerCase(Locale.ROOT))
-                && pos + 2 < inner.size() && inner.get(pos + 2).isPunct("*");
+                && inner.get(pos + 2).isPunct("*");
         if (hasIndex) {
+            // The CPU has no subtract-index mode; reject '-' here.
+            if (inner.get(pos).isPunct("-")) {
+                throw new AssemblerException(lineNumber,
+                        AssemblerException.Reason.INVALID_OPERANDS,
+                        "subtract-index addressing is not supported");
+            }
             operand.indexCode = REGISTERS.get(inner.get(pos + 1).text.toLowerCase(Locale.ROOT));
             Token scaleToken = inner.get(pos + 3);
             if (scaleToken.kind != KIND_NUMBER
